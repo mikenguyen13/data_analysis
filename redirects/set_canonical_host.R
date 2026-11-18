@@ -73,7 +73,9 @@ file.create(file.path(dir, ".nojekyll"))
 # llms.txt lists every chapter by URL for AI assistants; point it at the same host.
 for (txt in c("llms.txt", "llms-full.txt")) {
   p <- file.path(dir, txt)
-  if (file.exists(p)) write_text(gsub("https://mike-data-analysis.share.connect.posit.cloud/", base,
-                                      read_text(p), fixed = TRUE, useBytes = TRUE), p)
+  if (file.exists(p) && file.size(p) > 0) {
+    x <- read_text(p)  # read before write_text() opens (and truncates) the file
+    write_text(gsub("https://mike-data-analysis.share.connect.posit.cloud/", base, x, fixed = TRUE, useBytes = TRUE), p)
+  }
 }
 cat("canonical base:", base, "\n", n_pages, "content pages,", n_stubs, "stubs rewritten; sitemap.xml has", length(pages), "urls\n")
