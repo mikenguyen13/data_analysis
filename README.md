@@ -232,6 +232,7 @@ Then publish the same `_book/` to GitHub Pages as a single-commit orphan `gh-pag
 - `redirects/redirect_map.json` is the source of truth: old filename -> `to` (new page, optionally `#section`), plus how it was matched and the old title.
 - `redirects/stubs/*.html` are generated from the map and committed. After editing the map, regenerate them with `Rscript redirects/build_redirects.R stubs`.
 - A stub never overwrites a page the render produced. If a chapter later reuses an old filename, the real page wins and the pre-deploy step prints a warning. It also warns when a stub points at a page missing from `_book/`.
+- Render into an empty `_book/` (delete it first). bookdown does not remove pages from earlier builds, so a chapter that was renamed keeps its old page there; the stub for that filename is then skipped as a "real page", and the stale copy is deployed instead of the redirect. This is how `mediation.html` and the old sensitivity, reporting, EDA, replication and HPC pages stayed live after their chapters moved.
 - Stubs are kept out of `sitemap.xml`.
 
 ## Repository layout
