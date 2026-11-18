@@ -218,6 +218,7 @@ Google indexes almost nothing on `share.connect.posit.cloud`: in Nov 2026, Searc
 
 ```r
 bookdown::render_book("index.Rmd", output_format = "bookdown::bs4_book")
+bookdown::render_book("index.Rmd", output_format = "bookdown::pdf_book")  # _book/data_analysis.pdf, named in every page's citation_pdf_url
 source("gen_sitemap_posit.R")   # llms.txt, vi.html, chapter cite boxes and related links, redirect stubs -> _book/
 system("Rscript redirects/set_canonical_host.R _book https://mikenguyen13.github.io/data_analysis/")
 #   canonical links, og:url, JSON-LD, sitemap.xml, robots.txt, .nojekyll

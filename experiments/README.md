@@ -53,6 +53,7 @@ then moves them, with everything else, to the canonical host. Skipping
 
 ## E10 and the PDF
 
-`data_analysis.pdf` (27 MB) is served at the site root on both hosts but not linked from
-the book. `citation_pdf_url` is left out until the owner confirms that the PDF is meant
-to be public under the publisher's preview terms.
+Every page's `citation_pdf_url` names `data_analysis.pdf` at the site root (27 MB on
+both hosts as of 2026-11-17, last modified 2026-11-16). The deploy has to render
+`bookdown::pdf_book` into `_book/` along with the HTML, especially now that `_book/` is
+emptied before each render; `gen_sitemap_posit.R` warns when the PDF is missing.

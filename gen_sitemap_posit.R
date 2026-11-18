@@ -25,6 +25,12 @@ site_files <- c("sitemap.xml", "robots.txt", "llms.txt", "vi.html")  # vi.html: 
 file.copy(site_files, "_book", overwrite = TRUE)
 cat("copied", paste(site_files, collapse = ", "), "into _book\n")
 
+# Every page's citation_pdf_url (_scholar_meta.html, E10) names the PDF build at the
+# site root; Google Scholar drops a citation whose PDF link is dead.
+if (!file.exists("_book/data_analysis.pdf"))
+  warning("_book/data_analysis.pdf is missing: render bookdown::pdf_book before deploying, ",
+          "or citation_pdf_url on every page points at a 404")
+
 # Growth experiments E7 and E9: chapter-specific "Cite this section" boxes and
 # "Related in other books" lists (tools/page_extras.R, experiments/e9-related.csv).
 source("tools/page_extras.R")
