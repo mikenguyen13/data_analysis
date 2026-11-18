@@ -29,20 +29,26 @@ then moves them, with everything else, to the canonical host. Skipping
 ## E7 assignment
 
 - 30 method chapters, one per method, in 15 pairs matched on topic and on length (prose
-  words outside code chunks, measured on the text before the experiment). One chapter per
-  pair is treated at random with `set.seed(20261123)`.
+  words outside code chunks). One chapter per pair is treated at random with
+  `set.seed(20261123)`. The pairs were drawn on the `main` text; this branch starts from
+  `lit-review/2026-08-12`, where some chapters grew (instrumental variables 21k to 36k
+  words, machine learning for causal inference 8k to 27k). The pairs and the draw are
+  kept as they were, matched on topic; the CSV records the lengths on the text this
+  branch starts from (commit 9432e4c0e). Unequal lengths within a pair cost precision,
+  not validity, since treatment within each pair is random.
 - "Opening paragraph" means the first prose paragraph after the chapter heading; a
-  callout box before it (the note at the top of Synthetic DiD) is left alone.
+  callout box before it (the note at the top of Synthetic DiD, the abstract at the top of
+  Clustered and Robust Inference) is left alone.
 - In a treated chapter the opening paragraph now starts with a sentence that says what the
   method is and when it applies; the rest of the paragraph is kept, with at most the
   first original sentence reworded to avoid repeating the new one. Nothing else changes.
 - Because bs4_book builds each page's meta description from its first words, the treated
   pages' search snippets change too. The comparison is treated vs held-out pages, so
   this is part of the treatment, not a confound between arms.
-- URLs: `sec-mediation.html` and `sec-sensitivity-robustness.html` follow the heading ids
-  on `lit-review/2026-08-12`. Before the change the live site served the mediation
-  chapter at both `mediation.html` and `sec-mediation.html`, and the sensitivity chapter
-  at `sensitivity-analysis-and-robustness-checks.html`; count those old URLs in the
+- URLs: as of 2026-11-17 the live site serves the mediation chapter at both
+  `mediation.html` (built 2026-07-14) and `sec-mediation.html`, and the sensitivity
+  chapter at `sensitivity-analysis-and-robustness-checks.html`; the next build from this
+  branch serves it at `sec-sensitivity-robustness.html`. Count the old URLs in the
   pre-period.
 
 ## E10 and the PDF
