@@ -1,0 +1,827 @@
+# Moderated Mediation and Conditional Process Analysis {#sec-conditional-process}
+
+The previous chapter treated moderation on its own: the effect of $X$ on $Y$ depends on a third variable $W$. The next chapter treats mediation on its own: the effect of $X$ on $Y$ runs through an intermediate variable $M$. Applied work almost never stays in either pure case. The question a manager, a regulator, or a referee actually asks is *whether the mechanism itself differs across people, markets, or conditions*. Does the advertising campaign raise sales through brand awareness for new customers but through price salience for repeat customers? Does a job training program work through skill acquisition in tight labor markets and through job search intensity in slack ones? Does an anxiety appeal shift immigration attitudes through emotion among the young and through something else among the old?
+
+These are questions about a mechanism that is contingent. The statistical literature calls the corresponding model **moderated mediation**, and the family of models that combine mediating and moderating paths in a single system is called **conditional process analysis** [@hayes2020conditional]. A closely related and much older term, **mediated moderation**, describes what looks like a different question: whether an interaction effect is itself transmitted through a mediator. Section \@ref(sec-cpa-mediated-moderation) shows that under the standard linear specification the two questions are algebraically the same question asked from different ends, which is why the second term has largely fallen out of careful use.
+
+This chapter does four things. It sets up the general conditional process model and derives the conditional indirect effect and the index of moderated mediation. It shows why probing a mechanism at conventional values of the moderator is not a test of moderated mediation, and quantifies how badly the common substitute fails. It gives the counterfactual reading of the whole apparatus, including the result that moderated mediation is identified under *weaker* confounding assumptions than mediation itself. And it works the whole machinery through a replication of a canonical framing experiment, with an extension to machine learning estimates of mechanism heterogeneity and an honest accounting of the sample sizes these questions require.
+
+Readers should have the [moderation](#sec-moderation) chapter and the [mediation](#sec-mediation) chapter in hand. The identification vocabulary of controlled, natural, and interventional direct and indirect effects is developed in the mediation chapter and used freely here.
+
+## The General Conditional Process Model {#sec-cpa-general-model}
+
+Let $X$ be the focal predictor or treatment, $M$ a single mediator, $Y$ the outcome, and $W$ a moderator measured before $X$. Write $C$ for a vector of covariates. The general linear conditional process model allows $W$ to enter every structural path:
+
+$$
+M = a_0 + a_1 X + a_2 W + a_3 XW + \boldsymbol{a}_c' C + \varepsilon_M,
+$$
+
+$$
+Y = c_0 + c_1' X + c_2' W + c_3' XW + b_1 M + b_2 MW + \boldsymbol{c}_c' C + \varepsilon_Y .
+$$
+
+Three coefficients carry the contingency. The term $a_3$ moderates the **first stage**, the path from treatment to mediator. The term $b_2$ moderates the **second stage**, the path from mediator to outcome. The term $c_3'$ moderates the **direct path** that bypasses $M$ altogether. Setting all three to zero recovers ordinary mediation; setting $b_1 = b_2 = 0$ recovers ordinary moderation.
+
+Substituting the mediator equation into the outcome equation and collecting terms in $X$ gives the quantity of interest. The **conditional indirect effect** of $X$ on $Y$ through $M$ at moderator value $W = w$ is the product of the two conditional path coefficients,
+
+$$
+\theta(w) \;=\; \underbrace{(a_1 + a_3 w)}_{\text{conditional } a\text{-path}} \times \underbrace{(b_1 + b_2 w)}_{\text{conditional } b\text{-path}},
+$$
+
+and the conditional direct effect is $c_1' + c_3' w$. Their sum is the conditional total effect. The decomposition holds pointwise in $w$: at every value of the moderator, the total effect splits into a part that runs through the mediator and a part that does not, exactly as in ordinary mediation, but with both parts now functions of $w$.
+
+That expression already contains the chapter's first substantive lesson. The conditional indirect effect is a **product of two linear functions of $w$**, which is quadratic in $w$ whenever both stages are moderated. It is linear in $w$ only in the two special cases where exactly one stage is moderated:
+
+$$
+\theta(w) = \begin{cases}
+(a_1 + a_3 w)\, b_1 & \text{first stage only } (b_2 = 0), \\[4pt]
+a_1 (b_1 + b_2 w) & \text{second stage only } (a_3 = 0), \\[4pt]
+(a_1 + a_3 w)(b_1 + b_2 w) & \text{both stages}.
+\end{cases}
+$$
+
+In the first two cases the derivative $\partial \theta / \partial w$ is a constant, and @hayes2015index calls that constant the **index of moderated mediation**:
+
+$$
+\text{index} = \frac{\partial \theta(w)}{\partial w} = \begin{cases} a_3 b_1 & \text{first stage only},\\ a_1 b_2 & \text{second stage only}.\end{cases}
+$$
+
+A test of $\text{index} = 0$ is a test of the hypothesis that the mechanism is invariant to the moderator, and it is the correct single test of moderated mediation in the linear model. In the both-stages case there is no single index, because $\partial \theta / \partial w = a_3 b_1 + a_1 b_2 + 2 a_3 b_2 w$ still depends on $w$. Papers that report "the index of moderated mediation" from a model with both $a_3$ and $b_2$ free are reporting a quantity that does not describe the model they fit. The correct object there is the whole function $\theta(\cdot)$ with a simultaneous confidence band, or a test of the joint null $a_3 = b_2 = 0$.
+
+### Where the Moderator Can Sit
+
+It helps to keep the possible configurations straight, because they answer genuinely different substantive questions and they are not equally credible.
+
+| Configuration | Free parameter | Substantive claim | Identification burden |
+|:--------------|:---------------|:------------------|:----------------------|
+| First stage | $a_3$ | The treatment moves the mediator more for some units than others | Lightest. If $X$ is randomized, $a_3$ is a causal interaction |
+| Second stage | $b_2$ | A given change in the mediator translates into more outcome for some units | Heaviest. $M$ is not randomized, so $b_2$ mixes moderation with confounding |
+| Direct path | $c_3'$ | Whatever bypasses $M$ is itself contingent | Light if $X$ randomized, but $c_3'$ is a controlled direct effect contrast |
+| First and second | $a_3, b_2$ | Both, and the conditional indirect effect is quadratic | Heaviest, and no single index exists |
+
+Table: (\#tab:cpa-configurations) Where a moderator can enter a conditional process model, what each configuration claims, and how much identification each demands. Second-stage moderation is the most commonly estimated and the least defensible, because the mediator whose slope is being moderated was never assigned.
+
+The asymmetry in the last column is the reason a great deal of published conditional process analysis is weaker than it appears. Randomizing $X$ buys a causal interpretation of $a_1$ and $a_3$ and of the total effect and its moderation. It buys nothing at all for $b_1$ and $b_2$, because no experiment assigned $M$. A significant $b_2$ is consistent with genuine second-stage moderation and equally consistent with a $W$-dependent pattern of mediator-outcome confounding, and nothing in the fitted model distinguishes them. Section \@ref(sec-cpa-counterfactual) makes this precise.
+
+## Mediated Moderation, and Why the Term Is Retired {#sec-cpa-mediated-moderation}
+
+The older literature posed a question that sounds different. Suppose the interaction $XW$ has an effect on $Y$. Is that *interaction effect* transmitted through $M$? This is **mediated moderation** [@baron1986moderator; @judd1981process; @muller2005moderation].
+
+Formalize it in the obvious way. Fit a total-effect equation
+
+$$
+Y = \tilde c_0 + \tilde c_1 X + \tilde c_2 W + \tilde c_3 XW + \boldsymbol{\tilde c}_c' C + \varepsilon,
+$$
+
+so $\tilde c_3$ is the total interaction effect, and compare it with $c_3'$ from the outcome equation above, the interaction effect that survives conditioning on $M$. In the first-stage-only model ($b_2 = 0$), the algebra of ordinary mediation applies coefficient by coefficient, and
+
+$$
+\tilde c_3 - c_3' = a_3 b_1 .
+$$
+
+The mediated part of the interaction effect is $a_3 b_1$. That is exactly the index of moderated mediation defined above. The two literatures had been computing the same number and giving it two names [@preacher2007addressing; @edwards2007methods].
+
+@muller2005moderation is the paper that made the equivalence explicit and, in doing so, clarified what does distinguish the two framings. It is not the arithmetic; it is which quantity the analyst declares to be the causal agent. Moderated mediation treats $X$ as the cause and asks whether its mechanism varies with $w$. Mediated moderation treats the *product* $XW$ as the cause and asks what channel it flows through. The second framing is difficult to sustain, because an interaction term is not a manipulable quantity: there is no intervention that sets $XW$ to a value while leaving $X$ and $W$ alone. @preacher2007addressing recommend abandoning the term for exactly this reason, and modern treatments follow them [@hayes2020conditional].
+
+Two practical consequences follow, and both are worth stating because they are the reason to care about a terminological dispute.
+
+First, if your design randomizes $X$ within levels of a naturally occurring $W$, the causal agent is $X$ and the correct framing is moderated mediation. Report $\theta(w)$ and the index. Do not report $\tilde c_3 - c_3'$ as though the interaction had been assigned.
+
+Second, if your design is a genuine two-factor experiment in which both $X$ and $W$ are randomized, then the interaction *is* a legitimate causal contrast, because the factorial design assigns the cell. In that case the mediated-moderation question is well posed, and the identity $\tilde c_3 - c_3' = a_3 b_1$ decomposes a causal interaction into a mediated and an unmediated part. This is the same structure that the [factorial difference-in-differences](#sec-factorial-did) section treats in a panel setting, and it is why factorial experiments are worth more than the sum of two single-factor experiments. Outside that case the framing does not survive contact with the potential-outcomes notation.
+
+## Mediator, Moderator, or Both? {#sec-cpa-role}
+
+Everything so far has taken the roles as given: $X$ is the treatment, $M$ the mediator, $W$ the moderator. In practice the role of a variable is often the contested part of a paper. Is customer trust a moderator of a loyalty program's effect, or the channel through which the program works? Is perceived risk a moderator of a price promotion, or a mediator? Reviewers ask for "evidence" of the role, and authors respond with the regression whose result they already know. This section asks what evidence for a role can actually look like.
+
+### A Short History of "Both" {#sec-cpa-role-history}
+
+@james1984mediators were among the first to argue that a variable can be both a mediator and a moderator, in nonadditive models where the mediator interacts with the cause. @baron1986moderator, one of the most cited methods papers in the social sciences, separated the two functions conceptually: a moderator affects the direction or strength of a relation, a mediator accounts for it. Their operational criteria, however, put no requirement on when a moderator is measured and did not require it to be independent of the treatment; @kraemer2008how point out that without such eligibility rules the same data can support calling one variable a mediator of a second and the second a moderator of the first. A good deal of the confusion in applied work, including the folk rule that a mediator which interacts with treatment "is both," descends from that gap.
+
+The MacArthur framework [@kraemer2002mediators; @kraemer2008how] closed it by making the roles depend on timing and on the treatment's effect. Write the outcome model as $Y = \beta_0 + \beta_1 T + \beta_2 Z + \beta_3 T Z$ and the third-variable model as $Z = \gamma_0 + \gamma_1 T$, with a binary treatment coded $\pm \tfrac12$.
+
+| Role | Timing | Relation to treatment | Outcome model |
+|:-----|:-------|:----------------------|:--------------|
+| Moderator | $Z$ precedes $T$ | Uncorrelated with $T$ ($\gamma_1 = 0$) | $\beta_3 \neq 0$ |
+| Mediator | $T$ precedes $Z$ | Affected by $T$ ($\gamma_1 \neq 0$) | $\beta_2 \neq 0$ or $\beta_3 \neq 0$ |
+
+Table: (\#tab:cpa-macarthur) The MacArthur operational definitions of moderators and mediators in a randomized trial, following @kraemer2008how.
+
+Two consequences follow. First, an interaction between treatment and a variable that the treatment moves is evidence of *mediation*, not of moderation. The four-way decomposition of the mediation chapter (Section \@ref(sec-med-fourway)) formalizes this: when the exposure and the mediator interact, the interaction splits into a reference interaction and a mediated interaction, both of which are parts of how the treatment works, not statements about who it works for [@vanderweele2014unification]. Second, the same *variable* cannot be both, but the same *construct* can. Baseline social support can moderate a therapy's effect while the change in social support during therapy mediates it; baseline brand trust can moderate a loyalty program while the program's effect on trust mediates its effect on spending. The two roles then belong to two measurements taken at two times, and the question "is trust a moderator or a mediator" dissolves into two separate, answerable questions.
+
+The distinction between effect modification and interaction (Section \@ref(sec-cpa-counterfactual)) completes the picture. A moderator in the MacArthur sense is an effect modifier: a pre-treatment characteristic across which the effect varies, with no claim that changing it would change anything.
+
+### What the Data Can and Cannot Say {#sec-cpa-role-evidence}
+
+Because the roles are defined by arrows, a role is a causal claim, and the question is which arrows the data can see. The single arrow that separates a moderator from a mediator is the one from $X$ to $Z$.
+
+In observational data, the dependence between $X$ and $Z$ can arise from $X \to Z$ (a candidate mediator), from $Z \to X$ (a confounder, which may also moderate), or from a common cause. Conditional independence cannot orient a chain against a fork, so the mediator and confounder readings are observationally equivalent (Section \@ref(sec-dag-equivalence)). Methods based on higher moments can orient the edge, but only under non-Gaussianity and no-confounding assumptions that real data often fail, and the published third-variable classifiers do not include moderation at all (Section \@ref(sec-dag-third-variable-roles)).
+
+In a randomized experiment the arrow from $X$ to $Z$ becomes testable, and this is the most useful fact in this section. If $Z$ is measured after treatment, the MacArthur moderator criterion has a testable implication: the treatment must not have moved $Z$. Under randomization, the sharp null hypothesis that $Z_i(1) = Z_i(0)$ for every unit can be tested exactly with a randomization test, using any statistic. Two refinements matter. A test on the mean of $Z$ misses treatment effects on $Z$ that cancel out, for example a message that raises perceived risk for some respondents and lowers it for others, so the statistic should be sensitive to the whole distribution. And failing to reject is not evidence that the treatment left $Z$ alone; that claim requires an equivalence test, which reverses the burden of proof exactly as it does for balance and placebo checks (Section \@ref(sec-placebo-etd-framework); @hartman2018equivalence). What no experiment on $X$ alone can deliver is the second half of the mediator claim, the effect of $Z$ on $Y$, which needs sequential ignorability or a design that manipulates $Z$ (Chapter \@ref(sec-mechanism-designs)).
+
+### Moderators Measured After Treatment {#sec-cpa-posttreatment-moderators}
+
+The practical stakes are set by how often moderators are measured after treatment. @montgomery2018conditioning coded every experimental article published in the *American Political Science Review*, the *American Journal of Political Science*, and the *Journal of Politics* from 2012 to 2014, 75 articles in all. Nearly half, 35 of the 75, conditioned on a post-treatment variable: by controlling for it or interacting it with treatment, by dropping cases on a post-treatment criterion such as a failed manipulation check or attention screener, or by subsetting on it. In nine articles the variable conditioned on was one the article itself analyzed as an outcome of the treatment.
+
+The mechanism is selection. Randomization balances the treated and control groups on everything, measured or not. Conditioning on a variable that the treatment affects compares treated and control units that have the same value of that variable, which, because treatment moved it, are different kinds of people. The resulting bias depends on unobservables and can have either sign; it is not removed by a nonsignificant test of the treatment's effect on the conditioning variable, because that test has power against only some departures and is not evidence for the null.
+
+#### Replication: A Judicial Nominee Experiment
+
+@montgomery2018conditioning illustrate the bias with an original survey experiment, and their replication archive makes it reproducible. Respondents (N = 1,234 recruited online in 2017) read about a state supreme court justice; the treatment group also learned that she had been named as a possible Supreme Court nominee by President Trump. The outcome is support for retaining her on a four-point scale. After treatment, respondents placed the justice and themselves on a seven-point ideology scale, and the distance between the two is the kind of variable an analyst might treat as a moderator.
+
+```{r cpa-judges-replication, message=FALSE, warning=FALSE}
+judges <- read.delim("data/montgomery_posttreatment/AJPS_judges.tab")
+
+est <- function(f, d) {
+    m <- lm(f, data = d)
+    round(c(Estimate = coef(m)[["treatment"]], confint(m)["treatment", ]), 3)
+}
+knitr::kable(rbind(
+    "Unconditional ATE"                     = est(eidretain ~ treatment, judges),
+    "Controlling for ideological distance"  = est(eidretain ~ treatment + distideol, judges),
+    "Subset: close to the justice (dist <= 1)" =
+        est(eidretain ~ treatment, subset(judges, distideol <= 1)),
+    "Subset: far from the justice (dist > 1)"  =
+        est(eidretain ~ treatment, subset(judges, distideol > 1))),
+    caption = "Effect of the nominee cue on support for retention, with and without conditioning on a post-treatment variable. Replicates Montgomery, Nyhan, and Torres (2018).")
+```
+
+The unconditional effect is $-0.214$ with a confidence interval well away from zero. Controlling for ideological distance shrinks it to $-0.057$ and makes it insignificant, and the two subsets have opposite signs, $+0.257$ among respondents who feel close to the justice and $-0.460$ among those who feel far from her. All four numbers match the published ones. Read as moderation, the subsets say the cue polarized respondents by ideological proximity. The design says something else: the cue changed where respondents placed the justice.
+
+The `causalverse` package implements the tests of this section. `shift_test()` is the randomization test of the sharp null that treatment left $Z$ unchanged for every respondent. Its statistic combines the difference in means, the log ratio of variances, and the Kolmogorov-Smirnov distance, calibrated jointly against the same permutations, so it also detects treatments that move $Z$ in opposite directions for different respondents; it handles missing values and the ties of a seven-point scale.
+
+```{r cpa-judges-role-test, message=FALSE, warning=FALSE}
+library(causalverse)
+
+candidates <- c(`Perceived ideology of the justice` = "eidideology",
+                `Ideological distance`             = "distideol",
+                `Respondent's own ideology`        = "respideol")
+role_tests <- t(sapply(candidates, function(v) {
+    st <- shift_test(judges[[v]], judges$treatment, B = 1999, seed = 181)
+    eq <- equivalence_shift(judges[[v]], judges$treatment, margin = 0.2)
+    c(`Control mean` = st$desc$mean0, `Treated mean` = st$desc$mean1,
+      `Randomization p` = st$p.value, `Shift (SD)` = eq$estimate,
+      `90% CI low` = eq$conf.int[1], `90% CI high` = eq$conf.int[2])
+}))
+knitr::kable(round(role_tests, 3), caption = "Did the treatment move the candidate moderator? Randomization tests of the sharp null of no effect for any respondent, and equivalence intervals for the standardized shift.")
+```
+
+The treatment moved the perceived ideology of the justice by well over a scale point, and with it the ideological distance, so distance fails the first MacArthur criterion and cannot be read as a moderator; it is a mediator candidate at best. The respondent's own ideology, measured after treatment as well, shows no detectable movement, and here the equivalence interval does the work that a nonsignificant test cannot: it lies inside $\pm 0.2$ standard deviations, so self-placement passes the gate with a stated margin rather than by default. `role_test()` runs the whole gated sequence for one candidate and reports each step.
+
+```{r cpa-judges-role-verdicts, message=FALSE, warning=FALSE}
+role_test(judges, treat = "treatment", outcome = "eidretain",
+          z_post = "distideol", margin = 0.2, B = 1999, seed = 183)
+role_test(judges, treat = "treatment", outcome = "eidretain",
+          z_post = "respideol", margin = 0.2, B = 1999, seed = 184)
+```
+
+The two verdicts tell the story the subsets garbled. Ideological distance has a large and significant interaction with treatment, the kind of coefficient that gets reported as moderation, but the gate never lets it be read that way, because the treatment moved distance; it is a mediator candidate, with the usual caveat that its path to the outcome is not randomized. The respondent's own ideology passes both checks: the randomization test does not reject, the shift is certified to be smaller than a fifth of a standard deviation, and the interaction, about 0.23 points of the retention scale per step of the ideology scale, can be read as effect modification. The polarization a reader might have taken from the distance subsets is real, but it runs through who the respondent is, not through where the cue moved the judge.
+
+#### Priming Bias Versus Post-Treatment Bias
+
+If measuring the moderator afterward is dangerous, the obvious remedy is to measure it before. The objection is priming: asking about racial attitudes, partisanship, or land insecurity before the treatment may change how respondents react to it, which changes the treatment effect being studied [@klar2020studying]. @blackwell2025priming formalize the trade-off. They compare a pre-test design, a post-test design, and a design that randomizes the placement of the moderator question, and derive sharp nonparametric bounds on the treatment-by-moderator interaction under each. With randomization alone the bounds are wide; three substantive assumptions narrow them: that priming moves outcomes in a known direction, that treatment can move the moderator in only one direction, and that the moderator is stable under control. Each is indexed by a sensitivity parameter: $\theta$, the share of respondents primed by the pre-test, and $\gamma$, the share whose moderator is moved by the treatment in the post-test.
+
+Their application is a survey experiment in Kenya in which respondents heard a political appeal that either did or did not invoke land grievances, and the moderator is whether the respondent is land insecure. The moderator was measured before treatment for a random half of the sample and after treatment for the other half, and the data ship with the `prepost` package.
+
+```{r cpa-prepost-replication, message=FALSE, warning=FALSE}
+library(prepost)
+data(land_experiment)
+pre  <- subset(land_experiment, prepost == 0)
+post <- subset(land_experiment, prepost == 1)
+
+naive <- sapply(list(`Pre-test arm` = pre, `Post-test arm` = post,
+                     `Pooled` = land_experiment), function(d)
+    coef(summary(lm(support ~ treat_comb * land_insecure, data = d)))[
+        "treat_comb:land_insecure", c("Estimate", "Std. Error", "Pr(>|t|)")])
+knitr::kable(t(round(naive, 3)), caption = "Naive regression interaction between the land appeal and land insecurity, by where the moderator was measured.")
+
+# The bootstrap over a grid of gamma values takes several minutes, so the result
+# is cached; delete the file to recompute.
+sens_file <- "data/blackwell_land_post_sens.rds"
+if (file.exists(sens_file)) {
+    sens <- readRDS(sens_file)
+} else {
+    set.seed(182)
+    # causalverse::role_bounds() wraps prepost::post_sens() and prepost::pre_sens()
+    sens <- role_bounds(post, treat = "treat_comb", outcome = "support",
+                        moderator = "land_insecure", design = "post",
+                        sensitivity = TRUE, g_max = 0.2, sims = 500)
+    saveRDS(sens, sens_file)
+}
+show_rows <- sapply(c(min(sens$gamma), 0.07, 0.12), function(g) which.min(abs(sens$gamma - g)))
+knitr::kable(round(sens[show_rows, ], 2), caption = "Post-test bounds on the interaction as a function of gamma, the share of respondents whose moderator the treatment moved.")
+```
+
+The naive interaction is large and positive in both arms, and significant only in the post-test arm and the pooled sample. The bounds show how little that number is worth once the post-test measurement is taken seriously. At the smallest $\gamma$ consistent with the data, about 0.02, the bounds exclude zero but the confidence interval does not. The lower bound reaches zero once 6 to 7 percent of respondents could have had their land-insecurity answer moved by the appeal (the published analysis, on a coarser grid, reports 7 percent), and at $\gamma \approx 0.12$ the bounds span roughly $[-1.02, 1.14]$, which matches the published interval and is uninformative. Note also what the first-stage evidence says: the share reporting land insecurity in the post-test arm is a little higher among treated respondents, and with under 200 respondents a test of that difference has almost no power, which is why a nonsignificant check could never have certified the moderator.
+
+How large is priming bias in practice? Two large studies suggest it is usually small. @albertson2023moderator randomized whether a racial resentment battery came before or after a classic welfare question-wording experiment ($N = 1{,}590$) and found no detectable difference in the interaction, with the caveat that the study cannot rule out differences of the size that would matter. @sheagley2025measuring re-measured moderators immediately before the experiment for a random half of respondents in seven two-wave panels, against a measure taken in an earlier wave for everyone, and found no evidence that measuring the moderator changes the treatment effect. Their design compares two pre-treatment placements, so it speaks to priming rather than to post-treatment bias. The working rule that follows is to measure moderators before treatment, preferably in an earlier wave or an earlier session, and when that is impossible, to report bounds rather than the naive interaction.
+
+### A Gated Procedure, and What It Buys {#sec-cpa-role-procedure}
+
+The pieces above can be assembled into a decision rule for a randomized experiment that returns one of five verdicts for a candidate third variable: moderator, mediator, both, neither, or undetermined. The components are all published; the assembly and the simulations below are this book's.
+
+1. **Does treatment move $Z$?** Run the distributional randomization test of the sharp null $Z_i(1) = Z_i(0)$. If $Z$ was also measured at baseline, test the post-treatment measure after residualizing it on the baseline measure, which is still exact under the sharp null and far more powerful.
+2. **If it rejects,** $Z$ is post-treatment in the sense that matters. It cannot be a moderator. Test the $Z$ to $Y$ path (conditional on baseline $Z$ when available) and call $Z$ a mediator candidate, with the sensitivity analysis of the mediation chapter attached.
+3. **If it does not reject,** require an equivalence test with a pre-registered margin before treating $Z$ as unaffected. If equivalence fails, the verdict is undetermined.
+4. **Moderation** is tested on the baseline measure whenever one exists, because effect modification by a pre-treatment variable needs no gate at all. Only in a post-only design is the moderation test gated behind steps 1 and 3.
+
+The simulation compares this procedure with the naive rule that reads a significant $X \times Z_{\text{post}}$ interaction as moderation, in six worlds with $n = 400$ and $Z$ measured with error. Two worlds carry the lesson. In the *cancelling* world, treatment pushes $Z$ up for some units and down for others, the units it pushes up also benefit more from treatment, and baseline $Z$ modifies nothing: there is no moderator. In the *curved mediator* world, $Z$ mediates and its effect on $Y$ is convex, which, as the section on functional form warned [@simonsohn2024interacting], makes the effect of $X$ depend on where a unit starts, so baseline $Z$ is a genuine effect modifier and the truth is "both."
+
+The worlds are generated by `simulate_role_data()`, which returns a randomized treatment, a baseline and a post-treatment measure of $Z$ (each with measurement error), and an outcome, together with the true role. `role_simulation()` applies the three rules to repeated draws from each world.
+
+```{r cpa-role-sim-example}
+head(simulate_role_data("cancelling", n = 400, seed = 1), 3)
+```
+
+```{r cpa-role-sim, message=FALSE}
+# 1,000 replications per world take several minutes on a multicore machine,
+# so the result is cached; delete the file to recompute.
+sim_file <- "data/role_simulation_experiment.rds"
+if (file.exists(sim_file)) {
+    sims <- readRDS(sim_file)
+} else {
+    sims <- role_simulation(n = 400, reps = 1000, B = 499, margin = 0.25,
+                            cores = max(1, parallel::detectCores() - 2), seed = 2026)
+    saveRDS(sims, sim_file)
+}
+s <- summary(sims)
+worlds <- c(neither = "Neither", moderator = "Moderator", mediator = "Mediator",
+            curved_mediator = "Curved mediator (truth: both)",
+            cancelling = "Cancelling effects on Z (no moderator)", both = "Both")
+rules <- c(naive = "Naive", post_only = "Gated, post only", pre_post = "Gated, pre and post")
+cells <- with(s, sprintf("%.0f / %.0f / %.0f", pct_correct, pct_moderator, pct_undetermined))
+out <- matrix(cells[match(outer(names(worlds), names(rules), paste),
+                          paste(s$world, s$rule))],
+              nrow = length(worlds), dimnames = list(unname(worlds), unname(rules)))
+knitr::kable(out, caption = "Percent of 1,000 replications in which each rule returns the correct verdict / calls Z a moderator / returns undetermined. n = 400, Z measured with error.")
+```
+
+Three findings stand out. The naive rule calls $Z$ a moderator in roughly 42 percent of samples from the cancelling world, where there is no moderator, and it reduces the curved mediator and the "both" world to "moderator," missing the mechanism entirely. A post-only design with the gate cuts the false moderator claims in the cancelling world by more than half and never mistakes a mediator for a moderator, but it pays twice: it cannot see moderation by a variable the treatment has moved, and its equivalence step leaves about a third of genuine moderators and genuine nulls undetermined at this sample size. Measuring $Z$ at baseline as well as afterward removes nearly all of these problems at once: false moderator claims in the cancelling world disappear, "both" is recovered in about 95 percent of samples, and the undetermined verdict essentially vanishes because moderation is tested on the baseline measure without a gate. The curved mediator is the hard case even for the pre/post design, which finds the mediation every time but detects the curvature-induced moderation only about half the time at $n = 400$.
+
+The cost of the equivalence gate in a post-only design can be computed in closed form. With $n/2$ units per arm, the standardized difference in means has a standard error of about $2/\sqrt n$, and a two one-sided tests procedure at the 5 percent level declares equivalence when the 90 percent interval lies inside the margin.
+
+```{r cpa-role-equivalence-cost}
+grid <- expand.grid(n = c(200, 400, 800, 1600, 3200), margin = c(0.1, 0.2, 0.25, 0.3))
+se <- 2 / sqrt(grid$n)
+grid$p_equiv <- pmax(0, 2 * pnorm((grid$margin - qnorm(0.95) * se) / se) - 1)
+knitr::kable(round(xtabs(p_equiv ~ n + margin, grid), 2),
+             caption = "Probability that a post-only design certifies a truly unaffected moderator as unaffected, by total sample size (rows) and equivalence margin in standard deviations (columns).")
+```
+
+A margin of a fifth of a standard deviation needs about 800 respondents to certify an untouched moderator three times in four; a tenth of a standard deviation needs several thousand. That arithmetic is a second argument, alongside bias, for measuring moderators before treatment.
+
+### Auditing a Literature for Post-Treatment Moderators {#sec-cpa-role-audit}
+
+The audit of @montgomery2018conditioning is itself replicable from their coding file, which is the template for auditing any other literature.
+
+```{r cpa-montgomery-audit}
+papers <- read.delim("data/montgomery_posttreatment/final_coding_papers.tab")
+audit <- table(papers$Final_coding)
+knitr::kable(data.frame(Practice = names(audit), Articles = as.vector(audit),
+                        Percent = round(100 * as.vector(audit) / nrow(papers), 1)),
+             caption = "Post-treatment conditioning in 75 experimental articles, APSR, AJPS, and JOP, 2012 to 2014. Replicates Table 1 of Montgomery, Nyhan, and Torres (2018).")
+```
+
+The coding scheme has five fields per article, and each transfers directly to marketing, management, and information systems experiments:
+
+1. Whether any regression controls for, or interacts treatment with, a variable measured after treatment (`CONTROL_POST`).
+2. Whether cases are dropped or the sample is subset on a post-treatment criterion, and which one: attrition, a manipulation or attention check, another post-treatment criterion, or an explicit subset (`DROP_CASES`, `Specific`).
+3. Whether the conditioning variable is one the article itself analyzes as an outcome of the treatment (`CONDITION_DV`), the clearest case because the article documents the first-stage effect.
+4. Whether a mediation analysis is reported, and of which kind (`Mediation`).
+5. The overall verdict, with "unclear" reserved for articles that do not report when variables were measured.
+
+A business-school audit would add two fields that matter more there than in political science: whether the claimed moderator is a construct the manipulation plausibly targets (involvement, perceived risk, construal level, trust), and whether the paper reports any test, with any power, that the manipulation left the moderator alone. Where data are posted, the reanalysis protocol is the one used above: re-estimate without conditioning, run the randomization test on the moderator, and report the post-test bounds of @blackwell2025priming. In information systems, @tafti2020beyond make the related argument that covariates in randomized experiments, including those used to study heterogeneity, should be chosen with an explicit causal graph that separates pre-treatment from post-treatment variables.
+
+Outside academia the same failure is common and expensive. Platform A/B tests are routinely sliced by engagement measured after exposure ("among users who opened the email, the new subject line lowered conversion"), which conditions on a variable the treatment moved. In litigation, damages experts sometimes estimate a conduct effect only among customers who remained after the conduct began. In both settings the remedy is the one this section recommends: define segments on pre-exposure characteristics, and when that is impossible, test whether exposure moved the segmenting variable and bound the comparison rather than report it.
+
+## Probing Is Not Testing {#sec-cpa-probing}
+
+The dominant reporting convention in applied conditional process analysis is to estimate the conditional indirect effect at a small number of moderator values, conventionally the mean and one standard deviation on either side, bootstrap a confidence interval at each, and declare moderated mediation when the intervals differ in whether they contain zero. Sometimes the values are chosen instead by the Johnson-Neyman procedure, which at least locates the boundary of significance rather than imposing three arbitrary points.
+
+Neither convention is a test. The claim "the mechanism operates for the young but not for the old" is a claim about the *difference* between two conditional indirect effects, and the difference has its own sampling distribution. Two intervals that differ in whether they cover zero can easily be statistically indistinguishable from one another; this is the general point of @gelman2006difference applied to a mediation model. In the linear case the difference between $\theta(w_1)$ and $\theta(w_2)$ is $(w_1 - w_2)$ times the index, so testing the index *is* testing the difference, and reporting the index costs nothing.
+
+The following simulation puts a number on how bad the substitute is. It constructs a world in which the indirect effect is genuinely identical in two groups, so the true index of moderated mediation is exactly zero, and the only difference between groups is sample size: 400 units in one, 100 in the other. This is the ordinary situation of a moderator with unbalanced categories, an experiment with an oversampled majority group, or a platform test where one segment simply has more traffic. It then applies both rules: the differential-significance rule, and the index test.
+
+```{r cpa-probing-sim, message=FALSE, warning=FALSE}
+# True indirect effect is IDENTICAL in both groups; only n differs.
+sim_one <- function(n1 = 400, n2 = 100, a = 0.35, b = 0.35) {
+    n <- n1 + n2
+    W <- c(rep(0, n1), rep(1, n2))
+    X <- rbinom(n, 1, 0.5)
+    M <- a * X + rnorm(n)
+    Y <- b * M + 0.2 * X + rnorm(n)
+    d <- data.frame(X, M, Y, W)
+
+    # Rule 1: probe within each group, compare significance (the common practice)
+    pv <- sapply(0:1, function(g) {
+        dg <- d[d$W == g, ]
+        am <- summary(lm(M ~ X, dg))$coef["X", ]
+        bm <- summary(lm(Y ~ M + X, dg))$coef["M", ]
+        z <- (am[1] * bm[1]) /
+            sqrt(am[1]^2 * bm[2]^2 + bm[1]^2 * am[2]^2)   # Sobel
+        2 * pnorm(-abs(z))
+    })
+
+    # Rule 2: test the index of moderated mediation directly
+    mm <- lm(M ~ X * W, d)
+    mo <- lm(Y ~ M + X * W, d)
+    ix <- coef(mm)[["X:W"]] * coef(mo)[["M"]]
+    se <- abs(coef(mo)[["M"]]) * summary(mm)$coef["X:W", 2]
+
+    c(
+        differential_significance = as.numeric((pv[1] < 0.05) != (pv[2] < 0.05)),
+        index_test                = as.numeric(abs(ix / se) > 1.96)
+    )
+}
+
+set.seed(11)
+res <- t(replicate(1000, sim_one()))
+round(colMeans(res), 3)
+```
+
+The differential-significance rule declares moderated mediation in roughly three quarters of samples drawn from a world with no moderated mediation whatsoever. The index test rejects at close to its nominal five percent. The gap is not a subtle finite-sample distortion; it is the difference between a valid test and a procedure that mostly detects differences in group size. Any published claim of the form "the indirect effect was significant for group A ($p < .05$) but not for group B ($p = .21$), supporting moderated mediation" is, on this evidence, uninformative about the mechanism unless it is accompanied by a test of the difference.
+
+The corrective is cheap. Report the index with a bootstrap or Monte Carlo confidence interval [@preacher2012advantages], report the conditional effects as description rather than as evidence, and report the component paths $a_3$ and $b_1$ separately so a reader can see which stage is driving the result [@yzerbyt2018new].
+
+## The Counterfactual Reading {#sec-cpa-counterfactual}
+
+The regression algebra above is a description of a linear model, not of a causal quantity. Translating it requires the potential-outcomes notation from the mediation chapter. Write $M_i(x)$ for the mediator that unit $i$ would display under treatment $x$, and $Y_i(x, m)$ for the outcome under treatment $x$ and mediator value $m$. The natural indirect effect conditional on $W = w$ is
+
+$$
+\mathrm{NIE}(w) \;=\; \mathbb{E}\big[\,Y_i(1, M_i(1)) - Y_i(1, M_i(0)) \;\big|\; W_i = w\,\big],
+$$
+
+and moderated mediation is the statement that $\mathrm{NIE}(w)$ is not constant in $w$. In the linear model with no exposure-mediator interaction, $\mathrm{NIE}(w) = \theta(w)$ as defined above, which is what licenses reading the regression output causally. Once an $X \times M$ interaction is present in the outcome equation, the correspondence breaks, and the four-way decomposition of @vanderweele2014unification is the right frame: the total effect splits into a controlled direct effect, a reference interaction, a mediated interaction, and a pure indirect effect, and a moderator can shift any of the four. The mediation chapter develops that decomposition; here the point is only that "moderated mediation" in a model with exposure-mediator interaction is ambiguous until the analyst says which of the four components is supposed to be moderated.
+
+### Effect Modification Is Not Interaction
+
+The single most useful conceptual distinction in this area is @vanderweele2009distinction's separation of **interaction** from **effect modification**. Interaction concerns two variables that are both, at least in principle, subject to intervention: the question is what happens when you set $X = x$ and $W = w$ jointly. Effect modification concerns a variable that merely *stratifies* the population: the question is whether the effect of $X$ differs across strata defined by $W$, with no claim that $W$ could be set.
+
+Nearly all applied moderated mediation is effect modification. Age, prior purchase history, baseline severity, firm size, and market concentration are not assigned. This has three implications that are routinely ignored.
+
+Effect modification by $W$ requires no assumption about confounding of $W$ itself. If $X$ is randomized, $\mathrm{NIE}(w)$ is a well-defined conditional causal quantity for each $w$, and comparing across $w$ is a legitimate description of who the mechanism works for.
+
+Effect modification does not license a policy statement about changing $W$. "The mechanism is stronger for high-trust customers" does not imply "raising trust would strengthen the mechanism." That second claim requires $W$ to be manipulable and unconfounded, which is a separate design problem. @bansak2021estimating gives the formal treatment of what can and cannot be recovered when the treatment is randomized and the moderator is not, and provides estimators for the causal moderation effect under explicit sensitivity assumptions.
+
+Effect-modification estimates inherit whatever functional-form error the interaction specification carries. @blackwell2022reducing show that the ordinary multiplicative interaction model is badly non-robust to misspecification of how the covariates enter, and propose estimating interactions with methods that model the covariate function flexibly. Combined with the finding of @hainmueller2019much that multiplicative interactions frequently rest on regions of the moderator with almost no common support, and @simonsohn2024interacting's demonstration that a spurious linear interaction is the generic consequence of an unmodeled nonlinear main effect, the practical upshot is that a moderated mediation result should be probed for functional form before it is interpreted. The binning versus generalized additive model debate in the [moderation](#sec-moderation) chapter is directly relevant, and its conclusions carry over unchanged to the $a$-path and $b$-path of a mediation model.
+
+### Moderated Mediation Needs Weaker Assumptions Than Mediation
+
+There is a genuinely encouraging result in this literature, and it is not widely enough known. Mediation analysis requires the mediator-outcome relationship to be unconfounded, an assumption that is untestable and usually implausible. @loeys2016assessing show that assessing *moderated* mediation in linear models requires strictly fewer such assumptions than assessing mediation itself.
+
+The intuition is a differencing argument. Suppose there is unmeasured confounding $U$ of the mediator-outcome relationship, so the estimated $b$-path is biased by some amount $\delta$. Then $\hat\theta(w)$ is biased by $(a_1 + a_3 w)\delta$ at every $w$. If the confounding bias $\delta$ does not itself depend on $w$, the *difference* $\hat\theta(w_1) - \hat\theta(w_2) = (w_1 - w_2) a_3 (b_1 + \delta)$ is still contaminated through $\delta$, but the *sign and the presence* of first-stage moderated mediation are governed by $a_3$, which is identified from the randomized treatment alone. In the important special case where the analyst asks only whether the mechanism differs across levels of $w$ rather than how large it is, the $a_3$ coefficient carries the answer, and $a_3$ is a randomized-treatment interaction requiring no mediator-outcome assumption at all.
+
+This reverses the usual pecking order. A study that cannot credibly estimate an indirect effect may still be able to say something defensible about whether the treatment moves the candidate mediator differentially across groups. That is a weaker claim than "the mechanism is X," but it is a claim the data can support, and it is exactly the kind of evidence @yzerbyt2018new argue should be reported alongside, rather than buried beneath, the product term.
+
+The counterpart caution: none of this rescues second-stage moderation. A $W$-varying $b$-path is confounded by any $W$-varying mediator-outcome confounder, and there is no differencing trick that removes it. @coffman2012assessing develop marginal structural model estimators for mediation in the presence of both confounding and moderation, which is the principled route when second-stage moderation is genuinely the target; the [mediation](#sec-mediation) chapter develops the weighting machinery those estimators use.
+
+## Replication: Anxiety, Framing, and Immigration Attitudes {#sec-cpa-replication}
+
+@brader2008triggers ran a survey experiment on a nationally representative sample of white American adults. Respondents read a news story about immigration whose tone (positive or negative) and whose pictured immigrant (European or Latino) were randomly varied. The paper's argument is explicitly mechanistic: a negatively framed story featuring a Latino immigrant increases opposition to immigration *because* it induces anxiety, not merely because it conveys information. The design is the standard reference case for causal mediation analysis, and the data ship with the `mediation` package [@tingley2014mediation].
+
+The treatment `treat` is the negative-tone Latino-image condition. The mediator `emo` is self-reported anxiety on a scale from 3 to 12. Two outcomes are available: `cong_mesg`, a binary indicator of whether the respondent chose to send an anti-immigration message to Congress, and `immigr`, a four-point scale of support for restricting immigration. We use `immigr` for the closed-form work because a linear outcome makes the index of moderated mediation exactly the coefficient product derived above, and we return to the binary outcome when we use the design-based estimator.
+
+The moderator is age. The substantive hypothesis is that emotional appeals about immigration work differently across generations, which is a first-stage claim: the same story should provoke more anxiety in some age groups than others.
+
+```{r cpa-setup, message=FALSE, warning=FALSE}
+library(mediation)
+data("framing", package = "mediation")
+
+fr <- transform(framing, age_c = age - mean(age))
+c(n = nrow(fr), mean_age = round(mean(fr$age), 1),
+  min_age = min(fr$age), max_age = max(fr$age))
+```
+
+### The Conditional Process Model
+
+Fit the mediator and outcome equations of the first-stage-moderated model, setting $b_2 = 0$.
+
+```{r cpa-fit, message=FALSE, warning=FALSE}
+m_med <- lm(emo ~ treat * age_c + educ + gender + income, data = fr)
+m_out <- lm(immigr ~ emo + treat * age_c + educ + gender + income, data = fr)
+
+a1 <- coef(m_med)[["treat"]]        # a-path at mean age
+a3 <- coef(m_med)[["treat:age_c"]]  # first-stage moderation
+b1 <- coef(m_out)[["emo"]]          # b-path
+
+round(c(a1 = a1, a3 = a3, b1 = b1, index = a3 * b1), 4)
+```
+
+The treatment raises anxiety by about `r round(a1, 2)` scale points at the average age of `r round(mean(fr$age), 0)`, and that effect declines by about `r abs(round(a3, 3))` points per additional year of age. Each additional point of anxiety translates into about `r round(b1, 3)` scale points of additional restrictionism. The index of moderated mediation is the product of the second and third of those numbers.
+
+### Show and Tell: Conditional Effects Versus the Index
+
+Now bootstrap all three quantities together, so the conditional indirect effects and the index come from the same resamples and can be compared honestly. Table \@ref(tab:cpa-bootstrap) reports them.
+
+```{r cpa-bootstrap, message=FALSE, warning=FALSE}
+boot_stat <- function(d) {
+    mm <- lm(emo ~ treat * age_c + educ + gender + income, data = d)
+    mo <- lm(immigr ~ emo + treat * age_c + educ + gender + income, data = d)
+    a1 <- coef(mm)[["treat"]]
+    a3 <- coef(mm)[["treat:age_c"]]
+    b1 <- coef(mo)[["emo"]]
+    ctr <- mean(framing$age)
+    c(index      = a3 * b1,
+      theta_25   = (a1 + a3 * (25 - ctr)) * b1,
+      theta_65   = (a1 + a3 * (65 - ctr)) * b1,
+      difference = (a1 + a3 * (25 - ctr)) * b1 - (a1 + a3 * (65 - ctr)) * b1)
+}
+
+set.seed(3)
+B  <- 2000
+bs <- t(replicate(B, boot_stat(fr[sample(nrow(fr), replace = TRUE), ])))
+
+cpa_tab <- data.frame(
+    quantity = c("Index of moderated mediation (per year)",
+                 "Conditional indirect effect at age 25",
+                 "Conditional indirect effect at age 65",
+                 "Difference, age 25 minus age 65"),
+    estimate = round(boot_stat(fr), 4),
+    lower    = round(apply(bs, 2, quantile, 0.025), 4),
+    upper    = round(apply(bs, 2, quantile, 0.975), 4),
+    row.names = NULL
+)
+knitr::kable(
+    cpa_tab,
+    col.names = c("Quantity", "Estimate", "2.5%", "97.5%"),
+    caption = paste("Percentile bootstrap (2000 resamples) of the conditional",
+                    "indirect effect of the anxiety framing treatment on",
+                    "restrictionist immigration attitudes, at two ages, together",
+                    "with the index of moderated mediation. Both conditional",
+                    "effects are individually distinguishable from zero; their",
+                    "difference is not.")
+)
+```
+
+This is the pattern the simulation in Section \@ref(sec-cpa-probing) warned about, appearing in real data. The mechanism is present at both ages: anxiety mediates the framing effect for the young and for the old, and both conditional intervals exclude zero. A paper that stopped at the two conditional effects, noted that the point estimate at 25 is larger than at 65, and concluded that the emotional mechanism is stronger among younger respondents would have made a claim the data do not support. The index interval covers zero comfortably, and so does the interval for the difference. The correct summary is that the framing effect runs through anxiety, and that this study cannot detect any variation in that mechanism with age.
+
+Note also that the difference row and the index row carry the same information: the difference is exactly $40 \times \text{index}$, because the moderator enters linearly. Reporting both is redundant, but reporting the difference makes the comparison the reader cares about explicit in the units they care about.
+
+### Both Stages Moderated
+
+Freeing the second stage as well shows what happens to the index when the model no longer supports one.
+
+```{r cpa-both-stages, message=FALSE, warning=FALSE}
+m_out2 <- lm(immigr ~ emo * age_c + treat * age_c + educ + gender + income,
+             data = fr)
+b1f <- coef(m_out2)[["emo"]]
+b2f <- coef(m_out2)[["emo:age_c"]]
+
+ctr  <- mean(fr$age)
+ages <- seq(20, 80, by = 10)
+theta_quad <- (a1 + a3 * (ages - ctr)) * (b1f + b2f * (ages - ctr))
+
+round(rbind(age = ages, conditional_indirect = theta_quad), 4)
+```
+
+The conditional indirect effect is now a genuine quadratic in age, and $\partial\theta/\partial w = a_3 b_1 + a_1 b_2 + 2 a_3 b_2 w$ varies over the range of the data. Empirically the curvature here is slight, because $\hat b_2$ is close to zero, so the practical conclusion is unchanged. The structural point stands: in this specification there is no scalar index to report, and software that prints one is applying the first-stage formula to a model that has two moderated stages.
+
+There is also an identification point. The second-stage coefficient $b_2$ compares the outcome slope on anxiety across age groups, and anxiety was never assigned. Older and younger respondents who report the same anxiety level differ systematically in ways the model does not capture, so $\hat b_2$ absorbs any age-varying mediator-outcome confounding. Even a large and precisely estimated $\hat b_2$ would not by itself be evidence that the same emotional state translates into different attitudes at different ages.
+
+### The Design-Based Estimator
+
+The closed-form index requires a linear outcome. For the binary outcome `cong_mesg`, the natural-effects definitions no longer reduce to a coefficient product, and the simulation-based estimator of @imai2010general and @imai2010identsens is the appropriate tool. The `mediate` function estimates the average causal mediation effect at a fixed covariate profile, and `test.modmed` compares two profiles with a bootstrap test of the difference, which is the design-based analogue of the index test.
+
+```{r cpa-modmed, message=FALSE, warning=FALSE}
+med_fit <- lm(emo ~ treat * age_c + educ + gender + income, data = fr)
+out_fit <- glm(cong_mesg ~ emo + treat * age_c + educ + gender + income,
+               data = fr, family = binomial("probit"))
+
+set.seed(1)
+ctr <- mean(fr$age)
+m_young <- mediate(med_fit, out_fit, treat = "treat", mediator = "emo",
+                   covariates = list(age_c = 25 - ctr), sims = 500)
+m_old   <- mediate(med_fit, out_fit, treat = "treat", mediator = "emo",
+                   covariates = list(age_c = 65 - ctr), sims = 500)
+
+rbind(
+    `age 25` = c(ACME = m_young$d.avg, m_young$d.avg.ci),
+    `age 65` = c(ACME = m_old$d.avg,   m_old$d.avg.ci)
+) |> round(4)
+```
+
+```{r cpa-modmed-test, message=FALSE, warning=FALSE}
+m_init <- mediate(med_fit, out_fit, treat = "treat", mediator = "emo", sims = 2)
+set.seed(2)
+test.modmed(m_init,
+            covariates.1 = list(age_c = 25 - ctr),
+            covariates.2 = list(age_c = 65 - ctr),
+            sims = 500)
+```
+
+The binary-outcome analysis reproduces the linear one and adds something to it. Both conditional mediation effects are positive and individually significant. The test of their difference does not reject: the mechanism does not measurably vary with age. The *direct* effect, however, does differ across ages, and that difference is significant. Substantively this says that whatever the framing treatment does to congressional-message behavior that does not run through anxiety is age-dependent, while the anxiety channel itself is not. That is a sharper and more interesting finding than "the effect is moderated by age," and it is invisible to any analysis that reports only the indirect effect.
+
+## Extension: Machine Learning Estimates of Mechanism Heterogeneity {#sec-cpa-ml}
+
+The conditional process model imposes a functional form. It says the mechanism varies linearly in one pre-specified moderator. Two problems follow. The moderator has to be chosen in advance, which invites specification search across the covariates until one interaction is significant. And the linear form is a strong restriction, precisely the restriction that @hainmueller2019much and @simonsohn2024interacting show to be unreliable.
+
+The heterogeneous-treatment-effect machinery from the [machine learning for causal inference](#sec-ml-causal) chapter addresses both. Because the treatment is randomized, the conditional average treatment effect of the framing manipulation *on the mediator* is nonparametrically identified. This is the $a$-path, estimated without assuming a moderator, a functional form, or even that the heterogeneity is one-dimensional.
+
+```{r cpa-forest, message=FALSE, warning=FALSE}
+library(grf)
+
+Xm <- model.matrix(~ age + educ + gender + income - 1, data = fr)
+
+set.seed(5)
+cf_a <- causal_forest(Xm, Y = fr$emo,    W = fr$treat, num.trees = 2000)
+cf_t <- causal_forest(Xm, Y = fr$immigr, W = fr$treat, num.trees = 2000)
+
+cal <- rbind(
+    `a-path (treatment on anxiety)`  = test_calibration(cf_a)[2, ],
+    `total (treatment on attitudes)` = test_calibration(cf_t)[2, ]
+)
+round(cal, 3)
+```
+
+The `differential.forest.prediction` coefficient tests whether the forest's estimated heterogeneity has any out-of-sample predictive content. A coefficient near one with a small $p$-value indicates real, well-calibrated heterogeneity. Here both coefficients are negative with $p$-values at the wrong end of the scale, which is the signature of no detectable heterogeneity: the forest's ranking of units by estimated effect does not survive cross-fitting. The nonparametric answer agrees with the parametric one, and it does so without having been told to look at age.
+
+Two cautions are essential before this becomes a general recipe.
+
+The forest identifies heterogeneity in the $a$-path because the treatment was randomized. It cannot identify heterogeneity in the $b$-path, because the mediator was not. A forest fit with the mediator as the treatment variable would estimate a conditional association, not a conditional effect, no matter how flexible the estimator. Flexibility does not substitute for identification.
+
+The product of a nonparametric $a$-path CATE and a $b$-path coefficient is not a nonparametric indirect effect. Recovering conditional natural indirect effects with machine learning requires the orthogonal score functions of @farbmacher2022causal, which the [mediation](#sec-mediation) chapter develops. What the forest delivers here is a valid, assumption-light screen for *whether* mechanism heterogeneity is present at all, which is exactly the question that should be asked before a conditional process model is fit.
+
+## How Much Data This Requires {#sec-cpa-power}
+
+The null results above are not a failure of the analysis. They are what a sample of 265 respondents can be expected to deliver, and the point is worth quantifying, because the mismatch between the sample sizes that support moderated mediation claims and the sample sizes that appear in published papers is large.
+
+An interaction is estimated from variation in a product term, and its standard error is inflated relative to a main effect. @sommet2023how work through the arithmetic and its consequences for design; the rough rule is that detecting an interaction of half the size of a main effect requires roughly sixteen times the sample. Moderated mediation compounds this, because the index is a product of an interaction coefficient and a path coefficient, and the product inherits both sources of noise.
+
+```{r cpa-power, message=FALSE, warning=FALSE}
+power_cpa <- function(n, a1 = 0.4, a3 = 0.2, b = 0.4, R = 600) {
+    hits <- replicate(R, {
+        W <- rnorm(n)
+        X <- rbinom(n, 1, 0.5)
+        M <- a1 * X + a3 * X * W + 0.2 * W + rnorm(n)
+        Y <- b * M + 0.2 * X + 0.1 * W + rnorm(n)
+
+        sm <- summary(lm(M ~ X * W))$coef
+        so <- summary(lm(Y ~ M + X * W))$coef
+
+        ie    <- sm["X", 1] * so["M", 1]
+        se_ie <- sqrt(sm["X", 1]^2 * so["M", 2]^2 + so["M", 1]^2 * sm["X", 2]^2)
+        ix    <- sm["X:W", 1] * so["M", 1]
+        se_ix <- sqrt(sm["X:W", 1]^2 * so["M", 2]^2 + so["M", 1]^2 * sm["X:W", 2]^2)
+
+        c(abs(ie / se_ie) > 1.96, abs(ix / se_ix) > 1.96)
+    })
+    rowMeans(hits)
+}
+
+set.seed(7)
+grid <- c(100, 200, 400, 800, 1600, 3200)
+pw <- t(sapply(grid, power_cpa))
+
+knitr::kable(
+    data.frame(n = grid,
+               indirect = round(pw[, 1], 2),
+               index    = round(pw[, 2], 2)),
+    col.names = c("n", "Power: indirect effect", "Power: index"),
+    caption = paste("Simulated power to detect an indirect effect and to detect",
+                    "moderated mediation, when the first-stage interaction is",
+                    "half the size of the first-stage main effect. Reaching 80",
+                    "percent power for the index takes roughly four times the",
+                    "sample that suffices for the indirect effect.")
+)
+```
+
+In Table \@ref(tab:cpa-power) a study with 200 observations has good power for the indirect effect and almost none for the index. This is why the literature is full of papers that establish a mechanism convincingly and then make an underpowered claim about whose mechanism it is. It is also why the differential-significance rule is so attractive and so damaging: it converts an underpowered comparison into an apparently decisive one at no cost in sample size.
+
+Three design responses follow. Power the study for the index rather than the effect, which usually means a materially larger sample than the mediation analysis alone would require. Choose the moderator on theory and pre-register it, since the effective multiplicity across candidate moderators is otherwise unbounded [@rohrer2022process]. And when the sample cannot support the interaction, report the conditional effects descriptively and say so, rather than converting a null difference into a positive claim.
+
+## Design-First Moderated Mediation: An Industry Application {#sec-cpa-design-first}
+
+The replication above is a laboratory experiment, where the treatment is randomized and the mediator is measured. Most industry and strategy questions do not come that way. The treatment is a firm decision, adopted at different times by different firms, and the mechanism is an operational variable that nobody randomized. The temptation is to fit the conditional process model directly on observational data and report the index. That inherits every confounding problem the chapter has warned about, all at once.
+
+The disciplined alternative is to establish the total effect with a credible design first, and only then decompose it. @singh2026profitability is a good template for how that reads in a top journal.
+
+The substantive setting is open-source product development. Studying 977 United States high technology firms from 2001 to 2025, the paper reports that adopting open-source product development raised gross margins by 4 to 5 percent on average. The conditional process structure is:
+
+| Role | Variable |
+|:-------------|:-----------------------------------------------------|
+| Treatment | Adoption of open-source product development on GitHub |
+| Outcome | Gross margin |
+| Mediator | Labor productivity |
+| Moderator | Share of work supplied by external contributors |
+| Moderator location | First stage, treatment to mediator |
+
+The reported mechanism is knowledge integration: firms absorb the diverse knowledge of outside contributors into internal workflows, which broadens the organizational knowledge base without a matching rise in labor costs. The mediator is therefore labor productivity, measured in the tradition of @brynjolfsson2003computing.
+
+The finding that makes it a moderated mediation rather than a mediation is the threshold. The payoff appears only when outside volunteers supply a meaningful share of the work, around 35 percent in this sample. Below that share the indirect path is not operative. This is first-stage moderation, which Section \@ref(sec-cpa-counterfactual) identified as the credible case: the moderator conditions the path from treatment to mediator, and a design that identifies the treatment effect also identifies how that effect varies.
+
+### What Makes the Design Credible
+
+Three features are worth copying.
+
+The causal design is separate from, and prior to, the mediation model. Firms adopt open source at different times, which is a staggered adoption setting, and the paper draws on the staggered difference in differences literature covered in this book, including @callaway2021difference for group-time effects and the intertemporal estimators that handle heterogeneous timing, together with the generalized synthetic control approach of @xu2017generalized and dynamic panel estimation in the tradition of @blundell1998initial. The point is not that any one of these is decisive. It is that the total effect survives estimators with different failure modes before any decomposition is attempted.
+
+The mediator is constructed, not assumed. More than 323,000 project level contributions across more than 44,000 repositories are decomposed into internal employee and external volunteer sources. The moderator is not a survey scale, it is a measured share of observed work. When the moderator is built from the same granular data as the treatment, the threshold has a concrete meaning.
+
+The claim is bounded by the design. Identifying the total effect does not identify the indirect effect. No staggered adoption design randomizes labor productivity, so the mediator to outcome path still rests on a sequential ignorability assumption of the kind Section \@ref(sec-cpa-counterfactual) sets out, and the honest reading is that the decomposition is conditional on that assumption while the total effect is not. A paper that says so is more credible than one that reports an index with three stars and no such sentence.
+
+### The Template
+
+For a mechanism claim in an observational industry setting:
+
+1.  Identify and defend the total effect with a design, and show it under at least two estimators with different assumptions.
+2.  Build the mediator and the moderator from data granular enough that the threshold means something.
+3.  Fit the conditional process model, and test the index of moderated mediation rather than probing at conventional values.
+4.  State which parts of the decomposition are design based and which rest on selection on observables.
+5.  Report the magnitude, not only the sign and the significance, and see Section \@ref(sec-causal-r-squared) on what share of outcome variation the mechanism actually accounts for.
+
+## Configurational Analysis and Equifinality {#sec-cpa-configurational}
+
+@singh2026profitability adds a second analysis that does not fit the regression framework at all: the payoff depends on the firm's resource configuration, there are multiple pathways to high profitability, and sustained internal research and development is a core condition present in all of them.
+
+That sentence contains three claims a moderated mediation model cannot express. Multiple pathways is equifinality: different combinations of conditions reach the same outcome. A core condition present in all configurations is a near necessity claim, not an average marginal effect. And configurations are conjunctural: conditions work in combination, not additively.
+
+Configurational analysis, usually fuzzy set qualitative comparative analysis, is the set-theoretic method built for these claims. @ragin2008redesigning is the foundational treatment, @fiss2011building brought it into organizational research, and @misangyi2017embracing reviews the modern practice.
+
+### How It Differs From Interaction Terms
+
+The distinction is not cosmetic.
+
+| | Regression with interactions | Configurational analysis |
+|:-----------------|:-------------------------|:---------------------------|
+| Question | What is the average marginal effect of $X$, possibly varying with $M$? | Which combinations of conditions are sufficient for a high outcome? |
+| Causal form | Net effects, additive with product terms | Conjunctural, combinations as units |
+| Multiple paths | One functional form for all units | Equifinality is native |
+| Symmetry | Conditions for high $Y$ are the mirror of conditions for low $Y$ | Asymmetric, the two are analyzed separately |
+| Output | Coefficients and intervals | Solutions with consistency and coverage |
+
+The symmetry point is the one applied readers most often miss. In a linear model, whatever raises the outcome lowers it when reversed, by construction. In a set-theoretic analysis the conditions sufficient for high profitability and the conditions sufficient for low profitability are separate analyses that routinely produce non-mirrored answers.
+
+### The Machinery
+
+Three ideas carry the method.
+
+Calibration turns a raw variable into degree of membership in a set, on a zero to one scale, using three substantive anchors: full membership, the crossover point of maximum ambiguity, and full non-membership. Calibration is a theoretical act, not a statistical one, and it is where most of the researcher degrees of freedom live.
+
+Consistency measures how close a configuration comes to being a subset of the outcome, which is the set-theoretic expression of sufficiency. For configuration membership $c_i$ and outcome membership $y_i$,
+
+$$\text{Consistency} = \frac{\sum_i \min(c_i, y_i)}{\sum_i c_i}.$$
+
+Coverage measures how much of the outcome a configuration accounts for, which is the set-theoretic analogue of empirical importance:
+
+$$\text{Coverage} = \frac{\sum_i \min(c_i, y_i)}{\sum_i y_i}.$$
+
+Necessity reverses the containment: a condition is necessary if the outcome is a subset of it, so the same ratio is taken over $\sum_i y_i$ instead.
+
+### A Worked Configurational Analysis
+
+The following implements calibration, necessity, and a truth table from scratch, so that every quantity is visible. The data are simulated to match the structure reported in @singh2026profitability: research and development intensity is required, and it pays off either through external contributors or through scale.
+
+```{r cpa-qca-core}
+# Direct calibration into fuzzy set membership, anchored at
+# full non-membership, the crossover point, and full membership.
+calibrate_fuzzy <- function(x, full_out, crossover, full_in) {
+  dev      <- x - crossover
+  scale_up <- log(0.95 / 0.05) / (full_in - crossover)
+  scale_dn <- log(0.95 / 0.05) / (crossover - full_out)
+  z <- ifelse(dev >= 0, dev * scale_up, dev * scale_dn)
+  1 / (1 + exp(-z))
+}
+
+# Consistency and coverage of each condition as a necessary condition.
+necessity <- function(conditions, outcome) {
+  data.frame(
+    condition   = colnames(conditions),
+    consistency = apply(conditions, 2, function(x) sum(pmin(x, outcome)) / sum(outcome)),
+    coverage    = apply(conditions, 2, function(x) sum(pmin(x, outcome)) / sum(x)),
+    row.names   = NULL
+  )
+}
+
+# Truth table: every corner of the property space, with the consistency
+# and coverage of that configuration as a sufficient condition.
+truth_table <- function(conditions, outcome, freq_cutoff = 10, cons_cutoff = 0.80) {
+  k  <- ncol(conditions)
+  nm <- colnames(conditions)
+  corners <- expand.grid(rep(list(c(0, 1)), k))
+  colnames(corners) <- nm
+
+  rows <- lapply(seq_len(nrow(corners)), function(r) {
+    bits <- as.numeric(corners[r, ])
+    # Membership in a corner is the minimum over conditions, negating
+    # those the corner sets to zero.
+    memb <- do.call(pmin, lapply(seq_len(k), function(j) {
+      if (bits[j] == 1) conditions[, j] else 1 - conditions[, j]
+    }))
+    data.frame(
+      as.list(setNames(bits, nm)),
+      n           = sum(memb > 0.5),
+      consistency = sum(pmin(memb, outcome)) / sum(memb),
+      coverage    = sum(pmin(memb, outcome)) / sum(outcome)
+    )
+  })
+
+  tt <- do.call(rbind, rows)
+  tt$sufficient <- as.integer(tt$n >= freq_cutoff & tt$consistency >= cons_cutoff)
+  tt[order(-tt$consistency), ]
+}
+```
+
+```{r cpa-qca-data}
+set.seed(11)
+n <- 500
+
+rnd  <- rgamma(n, 2.2, 0.4)   # R&D intensity
+ext  <- runif(n, 0, 70)       # external contributor share, percent
+size <- rlnorm(n, 6, 1.1)     # firm scale
+oss  <- rbinom(n, 1, 0.5)     # open-source adoption
+
+# Two equifinal paths to a high gross margin, both requiring R&D.
+hi_rnd  <- rnd > 5
+hi_ext  <- ext > 35 & oss == 1
+hi_size <- size > 500
+
+margin <- 18 + 12 * (hi_rnd & hi_ext) + 12 * (hi_rnd & hi_size) + rnorm(n, 0, 2)
+
+cond <- data.frame(
+  RND  = calibrate_fuzzy(rnd,       full_out = 3.5, crossover = 5,   full_in = 7),
+  EXT  = calibrate_fuzzy(ext * oss, full_out = 25,  crossover = 35,  full_in = 45),
+  SIZE = calibrate_fuzzy(size,      full_out = 400, crossover = 500, full_in = 640)
+)
+y_high <- calibrate_fuzzy(margin, full_out = 22, crossover = 25, full_in = 29)
+```
+
+Necessity comes first, because a condition that is necessary will appear in every sufficient configuration and should be interpreted as such rather than as one path among many.
+
+```{r cpa-qca-necessity}
+nec <- necessity(cond, y_high)
+nec[, 2:3] <- round(nec[, 2:3], 3)
+nec
+```
+
+Research and development intensity has a necessity consistency of about 0.91, which is the conventional territory for a near necessary condition. External contribution and scale are nowhere close, so neither is necessary on its own.
+
+```{r cpa-qca-truthtable}
+tt_high <- truth_table(cond, y_high, freq_cutoff = 10, cons_cutoff = 0.80)
+print(round(tt_high, 3), row.names = FALSE)
+```
+
+Three configurations clear the consistency threshold, and research and development is present in all three. Two substantively distinct paths emerge. High research and development combined with a high external contributor share is sufficient whether or not the firm is large. High research and development combined with scale is sufficient without external contributors, and it has the largest coverage, at about 0.47, meaning it accounts for the largest share of high margin firms.
+
+That is equifinality stated precisely: there is no single path, but there is a common core.
+
+Now the asymmetry. If the method were merely a re-encoding of a regression, the conditions for a low margin would be the negation of the conditions for a high margin.
+
+```{r cpa-qca-asymmetry}
+tt_low <- truth_table(cond, 1 - y_high, freq_cutoff = 10, cons_cutoff = 0.80)
+print(round(tt_low, 3), row.names = FALSE)
+```
+
+They are not. Five configurations are sufficient for a low margin, and one of them has high research and development. Investing in research and development without either an external contributor community or scale is sufficient for a low margin, with a consistency of about 0.94. The core condition for success is not protective on its own. A linear model with interaction terms cannot represent that, because it forces the low outcome analysis to be the arithmetic negative of the high outcome analysis.
+
+### What Configurational Analysis Does Not Give You
+
+It is not a causal identification strategy. Consistency and coverage are descriptions of set relations in the observed data, and they inherit every confounding problem present in the sample. A configuration that is consistently associated with high profitability is not thereby shown to cause it. This is why the structure in @singh2026profitability is the right one: a design based estimate of the total effect carries the causal claim, and the configurational analysis characterizes heterogeneity in who benefits.
+
+It has substantial researcher degrees of freedom. The calibration anchors, the frequency cutoff, and the consistency cutoff are all choices, and the solution can change with them. Note that in the truth table above, the third configuration sits at 0.803 against a cutoff of 0.80. Report the sensitivity of the solution to these choices in the same spirit as the specification curve analysis in Section \@ref(sec-publication-bias-phacking).
+
+It does not produce a standard error. There is no sampling theory attached to the solution in standard practice, so a configurational result is evidence about pattern, not a hypothesis test.
+
+### Choosing Between Them
+
+Use moderated mediation when the theory is about a mechanism whose strength varies, when a single functional form is plausible, and when you can defend the moderator's placement in the causal chain. Use configurational analysis when the theory is about combinations, when you expect several routes to the same outcome, and when you suspect the conditions for success differ in kind from the conditions for failure. The two answer different questions, and @singh2026profitability reports both because the substantive claim requires both: a mechanism that operates above a threshold, and a set of resource configurations in which the mechanism can operate at all.
+
+## Practice {#sec-cpa-practice}
+
+Applied conditional process analysis has accumulated a set of habits that survive mainly because software makes them easy. @rohrer2022process catalogue the main ones, and the following consolidates them into what a defensible report contains.
+
+State the causal target before fitting. Is the claim about effect modification, meaning who the mechanism works for, or about interaction, meaning what happens when two things are set jointly? Only the second requires both variables to be manipulable, and only a factorial design delivers it.
+
+Report the component paths. @yzerbyt2018new show that the product term alone hides which stage carries the result, and that a significant product with an insignificant $a$-path is a different empirical situation from a significant product with an insignificant $b$-path. Report $\hat a_1$, $\hat a_3$, $\hat b_1$, and $\hat b_2$ with their standard errors, not just $\hat\theta(w)$.
+
+Test the index, not the significance pattern. Bootstrap or Monte Carlo the index and report its interval [@hayes2015index; @preacher2012advantages]. If both stages are moderated, report the conditional-effect function with a simultaneous band and do not report an index.
+
+Say what identifies the $b$-path. The mediator was not randomized in almost every applied study. State the mediator-outcome confounding assumption in words, and run a sensitivity analysis for it; the mediation chapter develops both the @imai2010identsens correlation-based approach and the E-value.
+
+Check functional form before interpreting. Apply the diagnostics of @hainmueller2019much and the nonlinear alternatives discussed in the moderation chapter to both the $a$-path and the direct path. An interaction that disappears under a flexible main-effect specification was a functional-form artifact.
+
+Do not claim policy leverage over a non-manipulable moderator. "The mechanism is stronger among high-trust customers" is a targeting statement, not an intervention statement.
+
+### Where This Shows Up in Practice
+
+The industrial value of a conditional process model is almost always targeting rather than explanation, and framing it that way improves both the analysis and its reception.
+
+In marketing, the recurring question is which creative works through which channel for which segment. A brand campaign may raise purchase intent through awareness for category entrants and through reassurance for lapsed buyers. Getting this right determines media allocation, and the honest version of the analysis is a first-stage moderated mediation: the campaign is randomized, so the differential effect on the awareness measure across segments is identified, while the awareness-to-purchase slope is not. The [uplift modeling](#sec-uplift-modeling) chapter treats the targeting problem directly, and the conditional process model is best read as supplying the mechanistic story behind an uplift ranking rather than as a competing estimator.
+
+In platform and operations settings, the moderator is often a system state rather than a person: network congestion, inventory depth, marketplace thickness. Here the moderator sometimes *is* manipulable, because the platform sets it, and the interaction framing becomes legitimate. A two-factor experiment that randomizes both the intervention and the system state converts a fragile effect-modification claim into a genuine causal interaction, and makes the mediated-moderation decomposition of Section \@ref(sec-cpa-mediated-moderation) well posed. This is usually worth the extra design cost.
+
+In litigation and regulatory work, moderated mediation claims attract scrutiny precisely at their weakest point. An expert who testifies that a disclosure worked through comprehension for sophisticated investors but not for retail investors is making a claim about a difference between two indirect effects, and opposing counsel will ask whether that difference was tested. On the evidence in Section \@ref(sec-cpa-probing), the answer in most submitted analyses is no. The defensible version reports the index with its interval, states the mediator-outcome confounding assumption explicitly, and presents the sensitivity analysis alongside the point estimate.
+
+In policy evaluation, the analogue is heterogeneity of mechanism across sites. Multi-site trials routinely find that a program works everywhere but appears to work through different channels in different places. Before that becomes an implementation recommendation it needs the index test, because site sample sizes vary enormously and the differential-significance artifact of Section \@ref(sec-cpa-probing) is precisely a sample-size artifact.
+
+## Summary {#sec-cpa-summary}
+
+Moderated mediation asks whether a mechanism is contingent, and conditional process analysis is the family of models that answers it. The conditional indirect effect is the product of the conditional first-stage and second-stage paths, which makes it linear in the moderator only when exactly one stage is moderated; in that case its slope is the index of moderated mediation, and testing the index is the correct test. Mediated moderation, under the standard linear specification, computes the same number from the other direction, and the term has been retired because an interaction product is not a manipulable cause outside a factorial design.
+
+The dominant reporting practice, probing the indirect effect at conventional moderator values and comparing which intervals exclude zero, is not a test and behaves very badly: in a simulation where the true index is zero and the only difference between groups is sample size, it claims moderated mediation three quarters of the time. The index test holds its nominal level.
+
+Counterfactually, most applied moderation of a mechanism is effect modification rather than interaction, which is both weaker and easier: it needs no assumption about the moderator's own confounding, but it licenses no statement about changing the moderator. First-stage moderated mediation is the credible case, because a randomized treatment identifies the interaction that drives it, and @loeys2016assessing show that this makes moderated mediation identifiable under weaker assumptions than mediation itself. Second-stage moderation carries the full burden of mediator-outcome confounding and no differencing argument relieves it.
+
+The replication of @brader2008triggers shows the whole apparatus at work and delivers a result worth keeping: the framing treatment operates through anxiety at every age, the mechanism does not measurably vary with age, and what does vary with age is the direct path that bypasses anxiety entirely. A causal forest reaches the same conclusion without being told to look at age. The power simulation explains why: detecting moderated mediation takes roughly four times the sample that detecting mediation takes, and most published conditional process analyses are not built at that scale.
+
+Outside the laboratory the order of operations matters more than the model. @singh2026profitability is the template: establish the total effect with a design that survives estimators with different failure modes, build the mediator and the moderator from data granular enough that a threshold means something, and then decompose, stating plainly which parts of the decomposition are design based and which rest on selection on observables.
+
+Some mechanism claims do not fit a regression at all. When the theory says that several distinct combinations of conditions reach the same outcome, that one condition is present in all of them, and that the conditions for failure are not the mirror image of the conditions for success, the set-theoretic tools are the right ones. Configurational analysis expresses equifinality, conjunctural causation, and asymmetry natively, at the cost of giving up standard errors and inheriting every confounder in the sample. It characterizes heterogeneity; it does not identify effects. Used alongside a credible design rather than in place of one, it answers the question a coefficient cannot: not how large the average effect is, but in which configurations the mechanism operates at all.
