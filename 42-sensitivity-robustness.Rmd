@@ -1,8 +1,8 @@
 # Sensitivity Analysis and Robustness Checks {#sec-sensitivity-robustness}
 ::: {.chapter-abstract}
-**Abstract.** A finding that survives only one specification is not a finding. This chapter organizes the robustness toolkit around the assumption each check interrogates, then works through the leading methods with runnable code. Specification curve and multiverse analysis come first, estimating a result across the full grid of defensible analytic choices rather than a hand-picked few, with implementations in starbility, specr, and rdfanalysis. Coefficient stability follows, developing the Oster approach that reads movement in a coefficient and in R-squared as observable evidence about the bias an unobserved confounder could produce. Formal omitted variable sensitivity analysis comes next, covering the konfound framework and the Cinelli and Hazlett robustness value with its contour plots, followed by Rosenbaum bounds for matched observational designs. Sensitivity to outliers and to measurement error close the technical material, and a section on reporting explains how to present these results so a reader can judge fragility without rerunning the analysis. Two extended sections cover placebo, falsification, and negative-control tests, and publication bias and p-hacking.
+**Abstract.** A finding that survives only one specification is not a finding. This chapter organizes the robustness toolkit around the assumption each check interrogates, then works through the leading methods with runnable code. Specification curve and multiverse analysis come first, estimating a result across the full grid of defensible analytic choices rather than a hand-picked few, with implementations in starbility, specr, and rdfanalysis. Coefficient stability follows, developing the Oster approach that reads movement in a coefficient and in R-squared as observable evidence about the bias an unobserved confounder could produce. Formal omitted variable sensitivity analysis comes next, covering the konfound framework and the Cinelli and Hazlett robustness value with its contour plots, followed by Rosenbaum bounds for matched observational designs. A section on partial identification then reframes these tools as identified sets, building bounds on a treatment effect one assumption at a time, covering inference on a bounded parameter, and showing by simulation how a slightly invalid instrument can be precise and wrong where bounds are imprecise and right. Sensitivity to outliers and to measurement error close the technical material, and a section on reporting explains how to present these results so a reader can judge fragility without rerunning the analysis. Two extended sections cover placebo, falsification, and negative-control tests, and publication bias and p-hacking.
 
-**Keywords:** Sensitivity analysis, Robustness checks, Specification curve, Multiverse analysis, Robustness value, Rosenbaum bounds
+**Keywords:** Sensitivity analysis, Robustness checks, Specification curve, Multiverse analysis, Robustness value, Rosenbaum bounds, Partial identification
 :::
 
 Chapter \@ref(sec-reporting) sets out how to report an analysis so that a reader
@@ -33,7 +33,7 @@ Table \@ref(tab:robustness-families) organizes the landscape.
 | Family              | Threat addressed           | Representative methods                | Where treated |
 |:---------------|:-------------|:---------------------------|:-------------|
 | Unobserved confounding | Hidden bias remaining after adjustment for observables | Rosenbaum $\Gamma$ bounds, Oster's $\delta$, Cinelli-Hazlett robustness value, ITCV, E-value [@vanderweele2017sensitivity] | Section \@ref(sec-rosenbaum-bounds-sensitivity) |
-| Partial identification | Point identification rests on unverifiable assumptions | Manski natural bounds, monotone instrumental variable bounds [@manski1990nonparametric; @manskipepper2000monotone] | [Partial identification in DiD](#sec-partial-identification-did) |
+| Partial identification | Point identification rests on unverifiable assumptions | Manski natural bounds, monotone instrumental variable bounds [@manski1989anatomy; @manskipepper2000monotone] | Section \@ref(sec-partial-identification) |
 | Specification stability | Results hinge on discretionary modeling choices | Specification curve, multiverse analysis, coefficient stability | Sections \@ref(sec-specification-curve-analysis) and \@ref(sec-coefficient-stability) |
 | Sample restriction and influence | A few units, clusters, or outliers drive the estimate | Leave-one-out, cluster dropping, winsorizing, influence diagnostics | This chapter, and Chapter \@ref(sec-clustered-inference) |
 | Measurement error sensitivity | Mismeasured treatment, outcome, or covariates | SIMEX, regression calibration, validation subsamples | This chapter |
@@ -59,6 +59,23 @@ A specification curve typically consists of two panels:
 2.  The specification panel: Shows which modeling choices were made in each specification (e.g., which controls were included, which fixed effects were used)
 
 This visualization makes it easy to see whether results are driven by particular specification choices and whether the finding is robust across the specification space.
+
+### Beyond Control Variables: The Multiverse of Design Choices
+
+The worked examples below vary control variables, because that is the easiest dimension to illustrate. The idea is broader. @steegen2016increasing coined the term *multiverse analysis* for choices made while building the data set: which observations to exclude, how to transform a variable, how to code a category. They showed that a single processed data set can mislead and that running the analysis across every reasonable version reveals which choices the conclusion is fragile to.
+
+In quasi-experimental work the consequential choices are often design choices rather than covariates, and they are the ones a control-variable grid never touches:
+
+-   **Comparison group.** All untreated units, only units with no related policy change, or a donor pool screened on some criterion.
+-   **Treatment date.** Announcement, enactment, or implementation. Anticipation moves the right answer earlier than the date the rule took effect.
+-   **Horizon and estimand.** An average over all post-treatment periods, or the effect at a fixed one- or two-year horizon. When the outcome adjusts gradually these differ, and estimates of different estimands should not be compared as if they disagreed.
+-   **Outcome measure and scale.** Which data source, and levels, logs, or per capita.
+-   **Trend and seasonality handling.** Unit-specific trends, year-over-year comparisons of the same month or quarter, or explicit seasonal adjustment.
+-   **Estimator and its tuning parameters.** DiD, synthetic control, or [synthetic DiD](#sec-synthetic-difference-in-differences), and for the synthetic methods the matching window, the predictors matched on, and the regularization penalties. An optimizer that chooses weights does not remove the analyst's discretion, it relocates it to these inputs [@ferman2020cherry].
+
+Two practices follow. First, vary the choices *jointly*. A robustness table that changes one decision at a time around a preferred specification visits a thin slice of the space, and two changes that each look harmless alone can move the estimate a long way together. Enumerate the full grid of defensible combinations, estimate all of them, and report the distribution, as the packages below do. Where some combinations are not admissible (a convex-hull synthetic control cannot reproduce a treated unit that lies outside the range of the donors), drop them and say so. Second, anchor everything to the raw data. Show the unadjusted treated and comparison series first, then add each adjustment in turn, so that every estimate in the distribution can be traced back to something the reader has seen.
+
+The reason to take this seriously is that the spread across reasonable analyses is real uncertainty that conventional standard errors leave out. @breznau2022observing gave 73 research teams the same data and the same hypothesis. The teams reached widely diverging numerical results and substantive conclusions, and more than 95 percent of the variance in their results remained unexplained even after coding every identifiable decision in each team's workflow. @menkveld2024nonstandard ran the same exercise with 164 teams in finance and found the resulting *nonstandard errors* sizable, smaller for more reproducible work, and underestimated by the participants themselves. @stevenson2026humans place this implementation variation, together with the incentives that shape which estimates get produced and published, at the center of the next stage of the credibility revolution. A specification curve over design choices is the single-study version of these many-analyst exercises: it cannot capture every path a different analyst might take, but it shows the reader how much of the conclusion rides on the paths this analyst did.
 
 ### The `starbility` Package
 
@@ -1472,7 +1489,7 @@ model = lm(mpg ~ wt + hp + qsec, data = mtcars)
 konfound(model, wt)  # Assess robustness for the 'wt' coefficient
 ```
 
-## Cinelli-Hazlett Robustness Value (`sensemakr`)
+## Cinelli-Hazlett Robustness Value (`sensemakr`) {#sec-robustness-value}
 
 While Oster's $\delta$ summarizes selection on unobservables relative to observables, and `konfound` rephrases the question in terms of the share of cases that would need to be replaced, @cinelli2020making provide a complementary and now widely adopted answer. They ask: *how strong would an unobserved confounder need to be, in terms of partial $R^2$ with both the treatment and the outcome, before the estimated effect would lose statistical significance, or be reduced to zero?* Their `sensemakr` package operationalizes this question with two interpretable summaries that can be reported alongside any regression-based effect estimate.
 
@@ -1630,6 +1647,239 @@ The basic Rosenbaum bound has been extended in several directions that are incre
 -   **Sensitivity for matched comparative studies with multiple control groups, instruments, or regression discontinuity-style designs** is implemented in `sensitivitymv`, `sensitivitymw`, and related packages, which generalize `rbounds` to weighted M-estimators and to studies with more than one matched control per treated unit.
 
 In practice, the Rosenbaum framework and the Cinelli-Hazlett RV framework are usually run side by side. They probe overlapping but distinct aspects of unmeasured confounding: $\Gamma$ speaks the language of treatment-assignment odds within matched sets, while RV speaks the language of partial $R^2$ in the regression that produced the point estimate. Reporting both gives the reader a much more complete picture of how fragile or robust a causal claim really is.
+
+## Partial Identification {#sec-partial-identification}
+
+Every method in this chapter so far starts from a point estimate and asks how far it moves when an assumption is relaxed. Partial identification turns that question around. Instead of asking which assumptions are needed to pin the effect down to a single number, it asks which assumptions the analyst actually believes, and reports the full set of effects consistent with the data under those assumptions alone [@tamer2010partial; @molinari2020microeconometrics]. That set is the *identified set*. When the assumptions are strong enough, it collapses to a point and the familiar estimator is recovered. When they are weaker, the set is an interval, and its width is an honest measure of how much the data cannot say.
+
+The idea is already scattered across this book. Bounds that relax parallel trends appear in Section \@ref(sec-partial-identification-did), bounds that allow an instrument to enter the outcome equation appear in Section \@ref(sec-plausibly-exogenous), and trimming bounds for selected samples appear in the experiments chapter. This section collects the common logic in one place.
+
+### From a Point to a Set
+
+Write the target parameter as something the data reveal plus something they do not,
+
+$$
+\theta = \mu + \delta,
+$$
+
+where $\mu$ is identified (a population mean, a regression coefficient, a difference in means) and $\delta$ is the part that depends on unobservables (the outcome that treated units would have had without treatment, the bias from an omitted confounder, the post-treatment deviation from parallel trends). Point identification sets $\delta$ to a known value, almost always zero. Partial identification only restricts it to a set $\mathcal{D}$ that the analyst is willing to defend, and the identified set for $\theta$ is
+
+$$
+\Theta_I = \{\mu + \delta : \delta \in \mathcal{D}\}.
+$$
+
+If $\mathcal{D} = \{0\}$, $\Theta_I = \{\mu\}$. If $\mathcal{D} = [0, 3]$, then $\Theta_I = [\mu, \mu + 3]$. Every assumption added shrinks $\mathcal{D}$, and so shrinks $\Theta_I$. The analyst's job is to choose the assumptions on credibility, not on whether they deliver a point.
+
+### Worst-Case Bounds
+
+The starting point is to assume nothing about the unobservables beyond the range of the outcome [@manski1989anatomy]. With a binary treatment $D$, an outcome bounded in $[y_L, y_U]$, $p = P(D = 1)$, and $m_d = E[Y \mid D = d]$, the mean potential outcome under treatment splits into an observed piece and an unobserved one,
+
+$$
+E[Y(1)] = m_1 \, p + E[Y(1) \mid D = 0] \, (1 - p).
+$$
+
+The data say nothing about $E[Y(1) \mid D = 0]$, the treated outcome of the untreated, except that it lies in $[y_L, y_U]$. Doing the same for $E[Y(0)]$ and subtracting gives the worst-case bounds on the average treatment effect,
+
+$$
+\mathrm{ATE} \in \Big[\, m_1 p + y_L (1-p) - m_0 (1-p) - y_U\, p, \;\; m_1 p + y_U (1-p) - m_0 (1-p) - y_L\, p \,\Big].
+$$
+
+The width of this interval is always $y_U - y_L$, whatever the data look like. For a binary outcome it is exactly 1, and the interval always contains zero. The worst-case bounds therefore never sign an effect on their own. Their role is to show what the data alone deliver, so that the contribution of each later assumption is visible.
+
+### Adding Assumptions One at a Time
+
+Two assumptions that applied researchers often find credible tighten the worst-case bounds in opposite directions.
+
+-   *Monotone treatment response* (MTR) says that treatment never hurts anyone: $Y_i(1) \ge Y_i(0)$ for every unit [@manski1997monotone]. It raises the lower bound on the ATE to zero and leaves the upper bound unchanged.
+-   *Monotone treatment selection* (MTS) says that units who select into treatment would have done at least as well under either treatment as those who do not: $E[Y(d) \mid D = 1] \ge E[Y(d) \mid D = 0]$ for $d \in \{0, 1\}$ [@manskipepper2000monotone]. This is positive selection, the usual story of ability bias. It lowers the upper bound to the naive difference $m_1 - m_0$, which under positive selection can only overstate the effect.
+
+Together they give $\mathrm{ATE} \in [0, m_1 - m_0]$. Neither assumption is testable, but each is far weaker than the exogeneity assumption $E[Y(d) \mid D = 1] = E[Y(d) \mid D = 0]$, which collapses the set to the point $m_1 - m_0$. A monotone instrumental variable, which only requires mean potential outcomes to move weakly in one direction with an observed variable, tightens the bounds further [@manskipepper2000monotone].
+
+The simulation below makes the ladder concrete. Each unit has an unobserved ability $U$ that raises both the chance of treatment and the outcome, so selection is positive, and the treatment raises every unit's latent outcome index, so MTR holds.
+
+```{r partial-id-bounds-data}
+set.seed(42)
+n <- 5000
+
+U  <- rnorm(n)                                # unobserved ability
+e  <- rnorm(n)
+D  <- as.integer(U + rnorm(n) > 0)            # positive selection on U
+Y0 <- as.integer(U + e > 0.5)                 # potential outcomes share U and e,
+Y1 <- as.integer(0.4 + U + e > 0.5)           # so Y1 >= Y0 for every unit
+Y  <- ifelse(D == 1, Y1, Y0)
+
+true_ate <- mean(Y1 - Y0)
+
+# Bounds on the ATE for an outcome in [yL, yU] under four sets of assumptions
+manski_bounds <- function(y, d, yL = 0, yU = 1) {
+  p  <- mean(d)
+  m1 <- mean(y[d == 1])
+  m0 <- mean(y[d == 0])
+  naive <- m1 - m0
+  wc_lo <- m1 * p + yL * (1 - p) - (m0 * (1 - p) + yU * p)
+  wc_hi <- m1 * p + yU * (1 - p) - (m0 * (1 - p) + yL * p)
+  rbind(
+    "No assumptions" = c(wc_lo, wc_hi),
+    "MTR"            = c(0,     wc_hi),
+    "MTS"            = c(wc_lo, naive),
+    "MTR + MTS"      = c(0,     naive),
+    "Exogeneity"     = c(naive, naive)
+  )
+}
+
+bounds <- manski_bounds(Y, D)
+colnames(bounds) <- c("lower", "upper")
+round(cbind(bounds, width = bounds[, "upper"] - bounds[, "lower"]), 3)
+```
+
+The true ATE is `r round(true_ate, 3)`. The worst-case interval has width exactly 1, as the formula promises. MTR alone removes every negative value, MTS alone removes every value above the naive difference, and together they bound the effect between zero and `r round(bounds["MTR + MTS", "upper"], 3)`, an interval that contains the truth. The exogeneity row is the point estimate that ignores selection, and it sits at the top of that interval, overstating the effect.
+
+#### Inference on a Bounded Parameter
+
+The bounds above are estimates, so they need confidence statements. Two different objects can be covered. A confidence region for the identified set must contain the whole interval with 95% probability, which a union of one-sided intervals at each endpoint delivers. A confidence interval for the parameter $\theta$ itself only needs to contain the single true value, which lies somewhere inside the set. Because $\theta$ cannot be near both endpoints at once, each endpoint needs only one-sided coverage once the interval is wide relative to sampling noise. @imbens2004confidence show that the interval
+
+$$
+\Big[\, \hat\theta_L - c\, \hat\sigma_L, \;\; \hat\theta_U + c\, \hat\sigma_U \,\Big],
+\qquad
+\Phi\!\left(c + \frac{\hat\theta_U - \hat\theta_L}{\max(\hat\sigma_L, \hat\sigma_U)}\right) - \Phi(-c) = 1 - \alpha,
+$$
+
+covers $\theta$ with probability $1 - \alpha$. The critical value $c$ moves from $1.96$ when the set is a point to $1.645$ when it is wide. Their interval can undercover when the true set is close to a point, and @stoye2009more gives a version that stays valid uniformly in the width of the set.
+
+```{r partial-id-imbens-manski}
+# Bootstrap standard errors for each endpoint
+B <- 500
+boot <- replicate(B, {
+  i <- sample.int(n, n, replace = TRUE)
+  as.vector(manski_bounds(Y[i], D[i]))
+})
+se <- matrix(apply(boot, 1, sd), ncol = 2)
+
+# Imbens-Manski critical value for a parameter in [lo, hi]
+im_crit <- function(width, sd_max, alpha = 0.05) {
+  if (sd_max == 0) return(qnorm(1 - alpha / 2))
+  uniroot(function(c) pnorm(c + width / sd_max) - pnorm(-c) - (1 - alpha),
+          interval = c(0, 5))$root
+}
+
+im <- t(sapply(seq_len(nrow(bounds)), function(k) {
+  lo <- bounds[k, 1]; hi <- bounds[k, 2]
+  c_im <- im_crit(hi - lo, max(se[k, ]))
+  c(c_im, lo - c_im * se[k, 1], hi + c_im * se[k, 2])
+}))
+dimnames(im) <- list(rownames(bounds), c("crit", "ci_lower", "ci_upper"))
+round(im, 3)
+```
+
+For the wide sets the critical value is essentially $1.645$, and for the exogeneity row, which is a point, it returns to $1.96$. Reporting the estimated set together with this interval separates the two sources of uncertainty: the width of the set is ignorance that more data cannot remove, and the extra margin of the confidence interval is sampling noise that more data would.
+
+```{r partial-id-ladder, fig.cap="Identified sets for the average treatment effect under successively stronger assumptions. Thick bars are the estimated bounds, thin bars the Imbens-Manski 95 percent confidence intervals, and the dashed line the true effect.", fig.alt="Horizontal interval chart with five rows. The no-assumption interval runs from about minus 0.3 to 0.7, a width of exactly 1. Monotone treatment response keeps the upper end and moves the lower end to zero. Monotone treatment selection keeps the lower end and moves the upper end down to the naive difference in means. Combining both leaves an interval from zero to the naive difference, which contains the dashed true-effect line. Exogeneity is a single point at the naive difference, to the right of the true effect."}
+library(ggplot2)
+
+ladder <- data.frame(
+  assumption = factor(rownames(bounds), levels = rev(rownames(bounds))),
+  lower = bounds[, 1], upper = bounds[, 2],
+  ci_lower = im[, "ci_lower"], ci_upper = im[, "ci_upper"]
+)
+
+ggplot(ladder, aes(y = assumption)) +
+  geom_vline(xintercept = 0, colour = "grey70") +
+  geom_vline(xintercept = true_ate, linetype = "dashed") +
+  geom_errorbar(aes(xmin = ci_lower, xmax = ci_upper), width = 0.25,
+                orientation = "y") +
+  geom_linerange(aes(xmin = lower, xmax = upper), linewidth = 4,
+                 colour = "#1f4e79") +
+  geom_point(aes(x = upper), data = subset(ladder, lower == upper),
+             size = 3, colour = "#1f4e79") +
+  annotate("text", x = true_ate, y = 5.45, label = "true ATE",
+           hjust = -0.1, size = 3.5) +
+  labs(x = "Average treatment effect", y = NULL) +
+  theme_minimal(base_size = 12)
+```
+
+### Bounded Confounding Is Partial Identification
+
+The sensitivity tools earlier in the chapter are partial identification in a different parameterization. The Cinelli-Hazlett framework of Section \@ref(sec-robustness-value) writes the omitted variable bias of an OLS coefficient as a function of two partial $R^2$ values. Stating that an omitted confounder is no stronger than a benchmark covariate restricts those two values, which bounds the bias $|\delta| \le b$ and yields the identified set $[\hat\beta - b, \hat\beta + b]$ [@cinelli2020making]. Adding a sign restriction, that confounding pushes the estimate up, halves the set to $[\hat\beta - b, \hat\beta]$. Oster's $\delta$ and its breakdown points [@masten2022effect] play the same role under a different restriction, the Conley bounds for instruments in Section \@ref(sec-plausibly-exogenous) restrict the direct effect of the instrument [@conley2012plausibly], and the HonestDiD bounds restrict post-treatment violations of parallel trends relative to pre-treatment ones [@rambachan2023more].
+
+What changes is the reporting stance. A sensitivity analysis is usually presented as a defense of a point estimate. Partial identification presents the set as the result, and the point estimate as the special case that requires the extra assumption $\delta = 0$.
+
+### Precise and Wrong Versus Imprecise and Right
+
+The case for partial identification is sharpest when a point-identifying assumption is almost, but not exactly, true. Consider an instrument that is strong but slightly invalid. Its bias, $\operatorname{Cov}(Z, \varepsilon) / \operatorname{Cov}(Z, X)$, does not shrink with the sample size, while its standard error does. As $n$ grows the confidence interval tightens around the wrong value, and coverage of the true effect falls toward zero. The same logic makes weak-instrument bias immune to sample size, as noted in Chapter \@ref(sec-instrumental-variables).
+
+The simulation below sets up such a case. The true effect of $X$ on $Y$ is 1. Six confounders, $A$ through $F$, raise both; only $A$, $B$, and $C$ are observed. An instrument $Z$ has a strong first stage but is mildly correlated with the unobserved $F$. Each replication estimates the effect two ways, with $A$, $B$, and $C$ as controls in both:
+
+1.  Two-stage least squares with $Z$ as the instrument.
+2.  OLS, followed by the Cinelli-Hazlett bounds under the assumption that the omitted confounders together are no stronger than $A$, $B$, and $C$ together. The reported interval runs from the lower confidence limit of the downward-adjusted estimate to the upper limit of the upward-adjusted one.
+
+By construction the benchmark assumption holds in this design, since the omitted confounders enter with smaller coefficients than the observed ones and are independent of them.
+
+```{r partial-id-iv-vs-bounds, message=FALSE, warning=FALSE}
+library(sensemakr)
+library(fixest)
+
+sim_once <- function(n) {
+  A <- rnorm(n); B <- rnorm(n); C <- rnorm(n)   # observed confounders
+  D <- rnorm(n); E <- rnorm(n); F <- rnorm(n)   # unobserved confounders
+  Z <- 0.15 * F + rnorm(n)                      # strong but slightly invalid
+  X <- Z + 0.5 * (A + B + C) + 0.4 * (D + E + F) + rnorm(n)
+  Y <- 1 * X + 0.5 * (A + B + C) + 0.4 * (D + E + F) + rnorm(n)
+  dat <- data.frame(Y, X, Z, A, B, C)
+
+  iv    <- feols(Y ~ A + B + C | X ~ Z, data = dat)
+  iv_ci <- confint(iv)["fit_X", ]
+
+  ols   <- lm(Y ~ X + A + B + C, data = dat)
+  bench <- list(ABC = c("A", "B", "C"))
+  down  <- ovb_bounds(ols, treatment = "X", benchmark_covariates = bench,
+                      kd = 1, ky = 1, reduce = TRUE)
+  up    <- ovb_bounds(ols, treatment = "X", benchmark_covariates = bench,
+                      kd = 1, ky = 1, reduce = FALSE)
+
+  c(n = n,
+    iv_lo = iv_ci[[1]], iv_hi = iv_ci[[2]],
+    ols = unname(coef(ols)["X"]),
+    set_lo = down$adjusted_estimate, set_hi = up$adjusted_estimate,
+    pi_lo = down$adjusted_lower_CI, pi_hi = up$adjusted_upper_CI)
+}
+
+set.seed(2026)
+sims <- do.call(rbind, lapply(c(500, 2000, 8000), function(n)
+  as.data.frame(t(replicate(200, sim_once(n))))))
+
+coverage <- do.call(rbind, lapply(split(sims, sims$n), function(s) data.frame(
+  n          = s$n[1],
+  iv_covers  = mean(s$iv_lo <= 1 & s$iv_hi >= 1),
+  iv_width   = mean(s$iv_hi - s$iv_lo),
+  pid_covers = mean(s$pi_lo <= 1 & s$pi_hi >= 1),
+  pid_width  = mean(s$pi_hi - s$pi_lo),
+  set_width  = mean(s$set_hi - s$set_lo)
+)))
+rownames(coverage) <- NULL
+round(coverage, 3)
+```
+
+```{r partial-id-coverage-values, include=FALSE}
+cov_at <- function(col, nn) round(coverage[coverage$n == nn, col], 2)
+```
+
+The instrumental-variable interval is the narrow one, and it is wrong more often as the sample grows: its coverage of the true effect falls from `r cov_at("iv_covers", 500)` at $n = 500$ to `r cov_at("iv_covers", 8000)` at $n = 8000$, as the interval tightens around a value slightly above 1. The bounded-confounding interval covers the truth in at least `r round(min(coverage$pid_covers), 3)` of replications at every sample size. The price is width. The identified set alone is about `r cov_at("set_width", 8000)` wide at $n = 8000$, and that part does not shrink with more data, because it reflects what the assumption leaves unknown rather than sampling noise.
+
+Three cautions keep this comparison honest.
+
+-   The simulation is built so that the benchmark assumption is true. In real data, the claim that omitted confounders are no stronger than the observed ones is exactly as unverifiable as the exclusion restriction it replaces. It is weaker, which is the point, but it is still an assumption, and @cinelli2020making stress that benchmarks calibrate judgment rather than test it.
+-   Coverage that comes from width is not accuracy. An interval that covers the truth because it also covers values twice as large has told the reader less, and that should be said plainly rather than presented as a win.
+-   The fair comparison for an imperfect instrument is not OLS with bounds but the instrument with bounds. The Conley union-of-intervals approach in Section \@ref(sec-plausibly-exogenous) and the one-sided bounds of @nevo2012identification keep the instrument's strength while admitting its imperfection, and they will usually beat both estimators above.
+
+### When Bounds Are Worth Reporting
+
+Partial identification is underused partly for good reasons. Worst-case bounds are rarely informative, readers and decision makers want a number, and a set that contains zero can look like a null result even when the data are informative about magnitude. Some practices make bounds more useful:
+
+1.  *State the assumptions in substantive terms before estimating.* "Treatment does not lower anyone's earnings" or "no omitted confounder explains more variation than parental education" can be argued about. A restriction chosen after seeing which one excludes zero cannot.
+2.  *Show the ladder.* Report the set under each assumption, from none to point identification, as in Figure \@ref(fig:partial-id-ladder). Readers who reject one rung can stop at the one below.
+3.  *Report the breakdown point.* The weakest restriction under which the set excludes zero (the robustness value, the critical $\bar{M}$ in HonestDiD, the largest $\gamma$ in the Conley analysis) is a single number that summarizes the whole ladder.
+4.  *Separate identification from inference.* Report the estimated set and a confidence interval for the parameter [@imbens2004confidence; @stoye2009more], so readers can see which part of the uncertainty more data would remove.
+5.  *Keep the point estimate.* It remains the right summary under the stronger assumption. Partial identification adds what follows from weaker ones; it does not replace the point estimate.
 
 ## Advanced Topics in Sensitivity Analysis
 

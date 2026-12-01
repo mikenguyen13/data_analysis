@@ -194,7 +194,7 @@ This helps achieve parallel pre-treatment trends rather than requiring an exact 
 
 Time weights $\hat{\lambda}_t^{sdid}$ ensure that post-treatment deviations are balanced relative to pre-treatment trends. This minimizes bias by down-weighting time periods that are vastly different from the post-treatment period. The motivation is straightforward: if you want to know what the treated unit's post-period would have looked like absent treatment, you should anchor the counterfactual on pre-periods that resemble the post-period along whatever latent factors govern the donors' outcomes, not on a generic average of all pre-periods.
 
--   Unlike unit weights, time weights do not require regularization because outcomes within the same time period are highly correlated across units. The cross-sectional correlation structure already pins the solution down, so the regularizer would be solving a problem that does not exist.
+-   Unlike unit weights, time weights do not require regularization because outcomes within the same time period are highly correlated across units. The cross-sectional correlation structure already pins the solution down, so the regularizer would be solving a problem that does not exist. In practice the `synthdid` package still adds a negligible ridge penalty, $\zeta_\lambda = 10^{-6}\hat{\sigma}$, to keep the optimization numerically stable. That default is a choice like any other. Raising it spreads the time weights across more pre-periods and can move the estimate, so a non-default value should be reported and justified (Section \@ref(sec-synthdid-show-weights) shows how much it moves the Proposition 99 estimate).
 -   Time weights improve the precision of SDID estimates by preventing certain periods from dominating the estimation process. This is the source of the variance reduction relative to ordinary [DID](#sec-difference-in-differences): noisy pre-periods that would have inflated the residual variance get demoted, and the estimator is left with a cleaner baseline against which to measure the post-treatment shift.
 
 ------------------------------------------------------------------------
@@ -431,6 +431,39 @@ Figure \@ref(fig:synthdid-treat-synthetic-counterfactual) shows the trajectories
 plot(tau.hat) + causalverse::ama_theme()
 ```
 
+#### Showing the Weights {#sec-synthdid-show-weights}
+
+The figure encodes the weights, but a reader should not have to infer them from the shading. Print both sets. The unit weights say which states make up synthetic California, and the time weights say which pre-treatment years anchor the comparison. A synthetic comparison that leans on two or three donors, or on two or three years, is not wrong for that reason, but the reader needs to see it to judge whether those donors and years are a credible stand-in for the counterfactual.
+
+```{r synthdid-show-weights}
+# Unit weights (omega): the donors that make up the synthetic control
+synthdid::synthdid_controls(tau.hat, weight.type = "omega", mass = 0.8)
+
+# Time weights (lambda): the pre-treatment years that anchor the baseline
+synthdid::synthdid_controls(tau.hat, weight.type = "lambda", mass = 1)
+
+# The penalties actually used
+attr(tau.hat, "opts")[c("zeta.omega", "zeta.lambda")]
+```
+
+On this panel the time weights fall entirely on 1986 to 1988, the last three years before Proposition 99. The tuning parameters behind them are inputs the analyst controls, so it is worth seeing how much they matter. The chunk below re-estimates the effect with progressively larger time-weight penalties and reports the effective number of pre-periods in use, $1/\sum_t \hat{\lambda}_t^2$.
+
+```{r synthdid-time-penalty}
+noise <- sd(apply(setup$Y[1:setup$N0, 1:setup$T0], 1, diff))
+
+do.call(rbind, lapply(c(1e-6, 1, 10), function(eta) {
+  fit <- synthdid::synthdid_estimate(setup$Y, setup$N0, setup$T0,
+                                     zeta.lambda = eta * noise)
+  lambda <- attr(fit, "weights")$lambda
+  data.frame(eta_lambda        = eta,
+             estimate          = round(c(fit), 2),
+             effective_periods = round(1 / sum(lambda^2), 1),
+             largest_weight    = round(max(lambda), 2))
+}))
+```
+
+Here the estimate barely moves, from about $-15.6$ to $-15.9$ packs per capita, even as the effective number of pre-periods rises from about 3 to 15. Proposition 99 is a well-behaved panel with a long, smooth pre-period. In shorter or noisier panels, or where the treated unit's pre-trend bends, spreading the time weights can change the answer by much more, which is why the penalty belongs in the write-up.
+
 ```{r compare between different estimators, collapse=TRUE}
 setup = synthdid::panel.matrices(synthdid::california_prop99)
 
@@ -605,4 +638,14 @@ Donor weights identify a comparison group, they do not identify a mechanism. A d
 
 And SDID does not rescue every failed DiD. If treatment is endogenous to a time-varying shock that affects all donors similarly, SDID will still misattribute the shock to the treatment effect. In that case, the design-level failure is upstream of whichever estimator you choose, [IV](#sec-instrumental-variables) or [RD](#sec-regression-discontinuity) is the appropriate move.
 
-For reporting, a clean SDID writeup includes the pre-treatment fit plot (treated series vs. synthetic treated series), the ATT estimate with its block-bootstrap or jackknife standard error, a side-by-side comparison against DiD and SC on the same panel, leave-one-out robustness to donor composition, and whichever placebo tests (in-time, in-space) the data support.
+For reporting, a clean SDID writeup includes:
+
+-   The unadjusted treated and comparison series, before any weighting, so the reader can see what problem the weights are solving.
+-   The pre-treatment fit plot (treated series vs. synthetic treated series).
+-   Both sets of weights, unit and time (Section \@ref(sec-synthdid-show-weights)), along with the donor pool, the pre-treatment window used for matching, and the regularization parameters $\zeta_\omega$ and $\zeta_\lambda$, flagging any departure from the defaults.
+-   The treatment date and why it was chosen. If agents could respond when a policy was announced or enacted, dating treatment at implementation will put anticipation effects into the pre-period.
+-   The ATT estimate with its block-bootstrap or jackknife standard error.
+-   A statement of what the estimate averages over. The SDID ATT is an average across all post-treatment periods, which is not the same quantity as the effect at a one- or two-year horizon when the outcome adjusts gradually. Compare estimates only when they answer the same question.
+-   A side-by-side comparison against DiD and SC on the same panel.
+-   Leave-one-out robustness to donor composition, and whichever placebo tests (in-time, in-space) the data support.
+-   Sensitivity to the inputs changed together rather than one at a time: donor pool, matching window, outcome scale (levels, logs, per capita), and trend handling. Section \@ref(sec-specification-curve-analysis) shows how to organize and plot such a grid.
