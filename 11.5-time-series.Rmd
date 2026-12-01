@@ -206,6 +206,55 @@ fit <- garchFit(~ garch(1, 1), data = r, trace = FALSE)
 summary(fit)
 ```
 
+### Large Conditional Covariance Matrices
+
+A portfolio of $N$ assets needs the whole conditional covariance matrix $\Sigma_t$, not only $N$ univariate variances. Multivariate GARCH models extend the recursion above to $\Sigma_t$, but the number of distinct elements, $N(N+1)/2$, grows quadratically while the time series stays short and noisy, so joint likelihood estimation becomes impractical once the cross-section reaches hundreds of assets. @zhu2026machine take a "divide and conquer" route instead. Their graph-based quantiled (GRAND) estimator uses a deep network, fed with a large set of asset characteristics, to learn conditional quantiles of returns; it then converts those quantiles into each variance and covariance one element at a time through a quantiled conditional moment (QCM) step, and finally projects the assembled matrix onto the positive semidefinite cone, because a matrix built element by element need not be a valid covariance matrix. In the Chinese stock market their estimator produces better tangency portfolios than competing covariance estimators.
+
+The logic of the element-wise step is easiest to see under a location-scale model. If $y = \mu(x) + \sigma(x)\,\varepsilon$ with $\varepsilon$ drawn from a fixed reference distribution, then $Q_\tau(y \mid x) = \mu(x) + \sigma(x)\, q_\tau$, so the conditional standard deviation is the slope of the conditional quantiles, across levels $\tau$, on the reference quantiles $q_\tau$. Applying this to the sum and the difference of two returns gives each covariance through the polarization identity $\operatorname{Cov}(y_i, y_j \mid x) = [\operatorname{Var}(y_i + y_j \mid x) - \operatorname{Var}(y_i - y_j \mid x)]/4$. The sketch below keeps the three steps (conditional quantiles, element-wise moments, projection) and replaces the network with linear quantile regression on a single observed state variable, so it shows the mechanics rather than the authors' implementation.
+
+```{r ts-qcm-covariance}
+set.seed(1)
+N <- 8; n <- 1500
+L <- matrix(rnorm(N * 2), N, 2)
+Sigma0 <- L %*% t(L) + diag(0.5, N)
+x <- runif(n, 0, 2)                                # observed state variable
+Z <- matrix(rnorm(n * N), n, N) %*% chol(Sigma0)
+Y <- (1 + 0.5 * x) * Z                             # true Sigma(x) = (1 + 0.5x)^2 Sigma0
+
+taus <- seq(0.1, 0.9, by = 0.1)
+qr_lin <- function(y, x, tau) {                    # linear quantile regression by check loss
+  loss <- function(b) { u <- y - b[1] - b[2] * x; sum(u * (tau - (u < 0))) }
+  optim(c(quantile(y, tau), 0), loss, control = list(reltol = 1e-10))$par
+}
+scale_at <- function(y, x, x0) {                   # QCM step: slope of fitted quantiles on normal quantiles
+  q <- sapply(taus, function(t) sum(qr_lin(y, x, t) * c(1, x0)))
+  unname(coef(lm(q ~ qnorm(taus)))[2])
+}
+
+x0 <- 1.8                                          # forecast the covariance matrix at this state
+S <- matrix(0, N, N)
+for (i in 1:N) S[i, i] <- scale_at(Y[, i], x, x0)^2
+for (i in 1:(N - 1)) for (j in (i + 1):N) {
+  v_sum  <- scale_at(Y[, i] + Y[, j], x, x0)^2
+  v_diff <- scale_at(Y[, i] - Y[, j], x, x0)^2
+  S[i, j] <- S[j, i] <- (v_sum - v_diff) / 4
+}
+
+psd_project <- function(S) {                       # clip negative eigenvalues at zero
+  e <- eigen(S, symmetric = TRUE)
+  e$vectors %*% diag(pmax(e$values, 0)) %*% t(e$vectors)
+}
+S_psd <- psd_project(S)
+
+Sigma_true <- (1 + 0.5 * x0)^2 * Sigma0
+rel_err <- function(A) sqrt(sum((A - Sigma_true)^2)) / sqrt(sum(Sigma_true^2))
+round(c(min_eigen_before_projection = min(eigen(S, symmetric = TRUE)$values),
+        rel_error_elementwise_qcm  = rel_err(S_psd),
+        rel_error_unconditional    = rel_err(cov(Y))), 3)
+```
+
+The unconditional sample covariance averages over all states and so understates risk at a high-volatility state, while the element-wise quantile estimate tracks the conditional matrix. With eight assets the raw assembled matrix is usually already positive definite; the projection matters as $N$ grows and estimation error in the many off-diagonal elements accumulates.
+
 ## Distributed Lag and Autoregressive Distributed Lag Models
 
 ### Distributed Lag Models
