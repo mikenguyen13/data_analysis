@@ -67,71 +67,75 @@ The book is organized into five parts plus an appendix. This section is auto-gen
 19. Hypothesis Testing
 20. Marginal Effects
 21. Moderation
-22. Mediation
-23. Prediction and Estimation
+22. Moderated Mediation and Conditional Process Analysis
+23. Mediation
+24. Designing for Mechanisms
+25. Decomposition Methods
+26. Prediction and Estimation
+27. Prediction Under Distribution Shift
 
 **Part IV. Causal Inference**
 
-24. Causal Inference
+28. Causal Inference
 
 - *A. Experimental Design*
 
-25. Experimental Design
-26. Interference and Spillover Effects
-27. Sampling
-28. Survey and Response Quality
-29. Analysis of Variance
-30. Multivariate Methods
+29. Experimental Design
+30. Interference and Spillover Effects
+31. Sampling
+32. Survey and Response Quality
+33. Analysis of Variance
+34. Multivariate Methods
 
 - *B. Quasi-Experimental Design*
 
-31. Quasi-Experimental Methods
-32. Regression Discontinuity
-33. Temporal Discontinuity Designs
-34. Synthetic Difference-in-Differences
-35. Difference-in-Differences
-36. Changes-in-Changes
-37. Synthetic Control
-38. Event Studies
-39. Instrumental Variables
-40. Matching Methods
-41. Machine Learning for Causal Inference
-42. Uplift Modeling and Heterogeneous Treatment Effects
-43. Text as Data and NLP for Causal Inference
+35. Quasi-Experimental Methods
+36. Regression Discontinuity
+37. Temporal Discontinuity Designs
+38. Synthetic Difference-in-Differences
+39. Difference-in-Differences
+40. Changes-in-Changes
+41. Synthetic Control
+42. Event Studies
+43. Instrumental Variables
+44. Matching Methods
+45. Machine Learning for Causal Inference
+46. Uplift Modeling and Heterogeneous Treatment Effects
+47. Text as Data and NLP for Causal Inference
 
 - *C. Other Concerns*
 
-44. Endogeneity
-45. Biases
-46. Directed Acyclic Graphs
-47. Controls
+48. Endogeneity
+49. Biases
+50. Directed Acyclic Graphs
+51. Controls
 
 **Part V. Miscellaneous**
 
-48. Reporting Your Analysis
-49. Exploratory Data Analysis
-50. Sensitivity Analysis and Robustness Checks
-51. Replication and Synthetic Data
-52. Differential Privacy
-53. High-Performance Computing
-54. Clustered and Robust Inference
+52. Reporting Your Analysis
+53. Exploratory Data Analysis
+54. Sensitivity Analysis and Robustness Checks
+55. Replication and Synthetic Data
+56. Differential Privacy
+57. High-Performance Computing
+58. Clustered and Robust Inference
 
 **Part VI. Structural Econometrics**
 
-55. Estimation Methods for Structural Models
-56. Structural Econometrics and Demand Estimation
-57. Dynamic Discrete Choice
-58. Dynamic Games
-59. Structural Models of Selection and Unobserved Heterogeneity
-60. Production Functions and Productivity
-61. Frontier and Efficiency Analysis
-62. Markups, Market Power, and Mergers
-63. Demand Systems
-64. Structural Models of Auctions
-65. Machine Learning and AI for Structural Estimation
-66. Structural Models in Marketing
-67. Branding and Brand Equity
-68. Structural Models in Finance
+59. Estimation Methods for Structural Models
+60. Structural Econometrics and Demand Estimation
+61. Dynamic Discrete Choice
+62. Dynamic Games
+63. Structural Models of Selection and Unobserved Heterogeneity
+64. Production Functions and Productivity
+65. Frontier and Efficiency Analysis
+66. Markups, Market Power, and Mergers
+67. Demand Systems
+68. Structural Models of Auctions
+69. Machine Learning and AI for Structural Estimation
+70. Structural Models in Marketing
+71. Branding and Brand Equity
+72. Structural Models in Finance
 
 **Appendix**
 
@@ -181,6 +185,33 @@ The PDF route requires a working LaTeX installation with LuaLaTeX. On Windows, [
 
 The repo uses [renv](https://rstudio.github.io/renv/) for package version pinning. After cloning, run `renv::restore()` to recreate the package environment used by the book.
 
+## Deploying the online edition
+
+The online edition is the bs4_book HTML in `_book/`. The same files are published to two hosts:
+
+- **GitHub Pages** (`https://mikenguyen13.github.io/data_analysis/`, branch `gh-pages`) is the canonical copy that search engines index.
+- **Posit Connect Cloud** (`https://mike-data-analysis.share.connect.posit.cloud/`) keeps serving readers who arrive there, including every old bookdown.org link, which Posit redirects there.
+
+Google indexes almost nothing on `share.connect.posit.cloud`: in Nov 2026, Search Console showed 1 of 161 pages indexed. So every page carries `<link rel="canonical">` pointing at GitHub Pages. After rendering, run both pre-deploy steps from the repo root, then deploy `_book/` to both hosts:
+
+```r
+bookdown::render_book("index.Rmd", output_format = "bookdown::bs4_book")
+source("gen_sitemap_posit.R")   # llms.txt, redirect stubs -> _book/
+system("Rscript redirects/set_canonical_host.R _book https://mikenguyen13.github.io/data_analysis/")
+#   canonical links, og:url, JSON-LD, sitemap.xml, robots.txt, .nojekyll
+rsconnect::deployApp(appDir = "_book", appId = "019b4ef3-ffbb-c7d8-9465-334d7a28631e",
+                     account = "mike", server = "connect.posit.cloud", contentCategory = "site")
+```
+
+Then publish the same `_book/` to GitHub Pages as a single-commit orphan `gh-pages` branch. Leave out `_book/rsconnect/`. The `.nojekyll` file must be included, or GitHub Pages drops `libs/` and the `*_files/` folders. A force-push is fine here: `gh-pages` holds only the built site, and nothing else depends on its history.
+
+**Do not skip `gen_sitemap_posit.R`.** Besides the sitemap, it copies the redirect stubs in [`redirects/`](redirects/) into `_book/`. The book moved from bookdown.org to Posit Connect Cloud in May 2026, and many chapter filenames changed. Each stub is a small HTML page (meta refresh, canonical link and `location.replace`) that sends an old bookdown.org filename to its new page or section. Without them, the old URLs that search engines still rank return 404, which is what cut traffic by about three quarters before the stubs went live.
+
+- `redirects/redirect_map.json` is the source of truth: old filename -> `to` (new page, optionally `#section`), plus how it was matched and the old title.
+- `redirects/stubs/*.html` are generated from the map and committed. After editing the map, regenerate them with `Rscript redirects/build_redirects.R stubs`.
+- A stub never overwrites a page the render produced. If a chapter later reuses an old filename, the real page wins and the pre-deploy step prints a warning. It also warns when a stub points at a page missing from `_book/`.
+- Stubs are kept out of `sitemap.xml`.
+
 ## Repository layout
 
 ```
@@ -194,6 +225,8 @@ The repo uses [renv](https://rstudio.github.io/renv/) for package version pinnin
 ├── images/                 # figures and cover art
 ├── data/                   # datasets used in examples
 ├── renv/, renv.lock        # pinned package environment
+├── gen_sitemap_posit.R     # pre-deploy step (sitemap, site files, redirect stubs)
+├── redirects/              # old bookdown.org URL -> new page map and generated stubs
 └── _book/                  # rendered output (git-ignored)
 ```
 
