@@ -1,7 +1,8 @@
 # A Guide on Data Analysis
 
-[![Read online](https://img.shields.io/badge/read-online-blue?logo=bookstack&logoColor=white)](https://mike-data-analysis.share.connect.posit.cloud/)
+[![Read online](https://img.shields.io/badge/read-online-blue?logo=bookstack&logoColor=white)](https://mikenguyen13.github.io/data_analysis/)
 [![Springer DOI](https://img.shields.io/badge/Springer-10.1007%2F978--3--032--01858--8-red)](https://doi.org/10.1007/978-3-032-01858-8)
+[![MCP server](https://img.shields.io/badge/MCP-use_with_your_AI_assistant-6E56CF)](#use-this-book-with-your-ai-assistant)
 [![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 [![Made with bookdown](https://img.shields.io/badge/Made%20with-bookdown-1f425f.svg)](https://bookdown.org/)
 [![R](https://img.shields.io/badge/Built%20with-R-276DC3?logo=r&logoColor=white)](https://www.r-project.org/)
@@ -11,26 +12,38 @@
 [![Issues](https://img.shields.io/github/issues/mikenguyen13/data_analysis)](https://github.com/mikenguyen13/data_analysis/issues)
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](https://github.com/mikenguyen13/data_analysis/issues)
 
+A free online book on data analysis, causal inference, and econometrics in R, written for readers with little to no prior background who want both statistical intuition and practical R skills, and deep enough for theses, research, and applied work. The print edition is published by Springer Cham as a four-volume series; this repository holds the open online edition the volumes are drawn from.
+
+**Read it online**: <https://mikenguyen13.github.io/data_analysis/> · Tóm tắt tiếng Việt: <https://mikenguyen13.github.io/data_analysis/vi.html>
+
 <p align="center">
-  <img src="logo.png" alt="A Guide on Data Analysis logo" width="200"/>
+  <a href="https://mikenguyen13.github.io/data_analysis/sec-difference-in-differences.html"><img src="images/readme-preview.png" alt="The Difference-in-Differences chapter of the online book: table of contents on the left, chapter text in the middle, section links on the right" width="820"/></a>
 </p>
-
-A book on data analysis, causal inference, and econometrics, written for readers with little to no prior background who want to develop both statistical intuition and practical R skills. The print edition is published by Springer Cham as a four-volume series, and this repository hosts the open online edition that the print volumes are drawn from.
-
-**Read it online**: <https://mike-data-analysis.share.connect.posit.cloud/>
 
 ## What the book covers
 
-The online edition runs from descriptive statistics through inference, regression, and causal inference, with a strong emphasis on the methods that have come to define modern empirical practice.
+The online edition runs from descriptive statistics through inference, regression, causal inference, and structural econometrics, with a strong emphasis on the methods that define modern empirical practice and runnable R code throughout.
 
-* **Foundations**: descriptive statistics, basic inference, hypothesis testing, sampling, ANOVA.
-* **Regression**: OLS, GLS, MLE, penalized, robust, partial least squares.
-* **Generalized linear and mixed models**: logistic, count, hierarchical.
-* **Modeling workflow**: variable transformation, imputation, model specification, variable selection.
-* **Effects and decomposition**: marginal effects, moderation, mediation, prediction vs. estimation.
-* **Causal inference**: difference-in-differences with the modern staggered estimators (Goodman-Bacon, Callaway-Sant'Anna, Sun-Abraham, de Chaisemartin-D'Haultfoeuille, Borusyak-Jaravel-Spiess), regression discontinuity (incl. `rdrobust`), interrupted time series, synthetic control, synthetic DiD, changes-in-changes, event studies, instrumental variables (incl. examiner designs and proxies), matching, and DAGs.
-* **Sensitivity and robustness**: specification curves, Oster coefficient stability, Cinelli-Hazlett robustness value (`sensemakr`), Rosenbaum bounds.
-* **Workflow and reporting**: experimental design, EDA, reproducibility, synthetic data, HPC.
+* **Foundations**: descriptive statistics, basic inference, likelihood, hypothesis testing, sampling, survey quality, ANOVA, multivariate methods.
+* **Regression**: OLS, GLS, MLE, penalized, robust, partial least squares, nonlinear regression, GLMs, discrete choice and limited dependent variables, Tweedie, mixed models, nonparametric and quantile regression, time series.
+* **Modeling workflow**: data types and panel data, variable transformation, imputation, model specification, variable selection, marginal effects, moderation and conditional process analysis, mediation and mechanism designs, decomposition methods, prediction vs. estimation, prediction under distribution shift.
+* **Causal inference**: experiments and interference, difference-in-differences with the modern staggered estimators (Goodman-Bacon, Callaway-Sant'Anna, Sun-Abraham, de Chaisemartin-D'Haultfoeuille, Borusyak-Jaravel-Spiess), regression discontinuity (incl. `rdrobust`), interrupted time series, synthetic control, synthetic DiD, changes-in-changes, event studies, instrumental variables (incl. shift-share, examiner designs and proxies), matching, double machine learning and causal forests, uplift modeling, text as data, DAGs, endogeneity, and good and bad controls.
+* **Sensitivity and robustness**: specification curves, Oster coefficient stability, Cinelli-Hazlett robustness value (`sensemakr`), Rosenbaum bounds, placebo tests, publication bias, clustered and robust inference.
+* **Structural econometrics**: estimation methods, BLP demand, dynamic discrete choice, dynamic games, selection models, production functions, frontier analysis, markups and mergers, demand systems, auctions, and applications in marketing and finance.
+* **Workflow and reporting**: EDA, reporting, replication and synthetic data, differential privacy, HPC.
+
+## Use this book with your AI assistant
+
+The book is indexed by the [Research Methods Library](https://research-methods-mcp.vercel.app/), a free Model Context Protocol (MCP) server. Ask questions about this book in Claude, Cursor, VS Code, or ChatGPT, with answers that cite the section; the server also recommends study designs, states their assumptions, and returns runnable R and Python code. No account or API key.
+
+**Endpoint:** `https://research-methods-mcp.vercel.app/mcp?src=book-data-analysis`
+
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=research-methods&config=eyJ1cmwiOiJodHRwczovL3Jlc2VhcmNoLW1ldGhvZHMtbWNwLnZlcmNlbC5hcHAvbWNwP3NyYz1ib29rLWRhdGEtYW5hbHlzaXMifQ%3D%3D)
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_server-0098FF?logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=research-methods&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fresearch-methods-mcp.vercel.app%2Fmcp%3Fsrc%3Dbook-data-analysis%22%7D)
+
+* **Claude** (web, desktop, mobile): Settings → Connectors → Add custom connector, and paste the endpoint.
+* **Claude Code**: `claude mcp add --transport http research-methods https://research-methods-mcp.vercel.app/mcp?src=book-data-analysis`
+* **ChatGPT**: enable developer mode, then add a custom MCP connector with the endpoint and no authentication.
 
 ## Table of contents
 
@@ -170,7 +183,20 @@ The book is published in four volumes by Springer Cham:
 }
 ```
 
-Citation entries for Volumes 2 to 4 are listed in the [preface of the online edition](https://mike-data-analysis.share.connect.posit.cloud/#how-to-cite-these-books).
+Citation entries for Volumes 2 to 4 are listed in the [preface of the online edition](https://mikenguyen13.github.io/data_analysis/#how-to-cite-these-books).
+
+To cite the online edition, or one of its chapters (each chapter page ends with a "Cite this section" box):
+
+> Nguyen, M. (2020). *A guide on data analysis*. <https://mikenguyen13.github.io/data_analysis/>
+
+```bibtex
+@book{Nguyen2020Guide,
+  author = {Nguyen, Mike},
+  title  = {A Guide on Data Analysis},
+  year   = {2020},
+  url    = {https://mikenguyen13.github.io/data_analysis/}
+}
+```
 
 ## Building locally
 
@@ -196,7 +222,8 @@ Google indexes almost nothing on `share.connect.posit.cloud`: in Nov 2026, Searc
 
 ```r
 bookdown::render_book("index.Rmd", output_format = "bookdown::bs4_book")
-source("gen_sitemap_posit.R")   # llms.txt, redirect stubs -> _book/
+bookdown::render_book("index.Rmd", output_format = "bookdown::pdf_book")  # _book/data_analysis.pdf, named in every page's citation_pdf_url
+source("gen_sitemap_posit.R")   # llms.txt, vi.html, chapter cite boxes and related links, redirect stubs -> _book/
 system("Rscript redirects/set_canonical_host.R _book https://mikenguyen13.github.io/data_analysis/")
 #   canonical links, og:url, JSON-LD, sitemap.xml, robots.txt, .nojekyll
 rsconnect::deployApp(appDir = "_book", appId = "019b4ef3-ffbb-c7d8-9465-334d7a28631e",
@@ -210,6 +237,7 @@ Then publish the same `_book/` to GitHub Pages as a single-commit orphan `gh-pag
 - `redirects/redirect_map.json` is the source of truth: old filename -> `to` (new page, optionally `#section`), plus how it was matched and the old title.
 - `redirects/stubs/*.html` are generated from the map and committed. After editing the map, regenerate them with `Rscript redirects/build_redirects.R stubs`.
 - A stub never overwrites a page the render produced. If a chapter later reuses an old filename, the real page wins and the pre-deploy step prints a warning. It also warns when a stub points at a page missing from `_book/`.
+- Render into an empty `_book/` (delete it first). bookdown does not remove pages from earlier builds, so a chapter that was renamed keeps its old page there; the stub for that filename is then skipped as a "real page", and the stale copy is deployed instead of the redirect. This is how `mediation.html` and the old sensitivity, reporting, EDA, replication and HPC pages stayed live after their chapters moved.
 - Stubs are kept out of `sitemap.xml`.
 
 ## Repository layout
@@ -225,8 +253,11 @@ Then publish the same `_book/` to GitHub Pages as a single-commit orphan `gh-pag
 ├── images/                 # figures and cover art
 ├── data/                   # datasets used in examples
 ├── renv/, renv.lock        # pinned package environment
-├── gen_sitemap_posit.R     # pre-deploy step (sitemap, site files, redirect stubs)
-├── redirects/              # old bookdown.org URL -> new page map and generated stubs
+├── gen_sitemap_posit.R     # pre-deploy step (sitemap, site files, page extras, redirect stubs)
+├── redirects/              # old bookdown.org URL -> new page map and generated stubs; canonical host
+├── tools/page_extras.R     # per-chapter "Cite this section" and "Related in other books"
+├── vi.html                 # Vietnamese landing page (summaries of five chapters)
+├── experiments/            # growth experiments: what each one changes, E7 assignment, share links
 └── _book/                  # rendered output (git-ignored)
 ```
 
