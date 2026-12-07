@@ -1251,31 +1251,55 @@ OLS is biased upward. The plug-in estimate lands near 3, but only because of a f
 
 #### Control Functions in Hazard Models: An IV Hazard of Loan Default {#sec-cf-iv-hazard}
 
-Duration outcomes are where the control function earns its keep. A hazard model is nonlinear in the index, so plugging first-stage fitted values into the hazard (the "forbidden regression") does not deliver a consistent estimate, and 2SLS has no direct analogue. @palmer2026ivhazard develops a control function methodology for hazard models that is robust to endogenous or mismeasured regressors and uses it to ask why the foreclosure rate tripled across the 2003 to 2007 cohorts of subprime mortgages: was it loose credit, meaning worse borrowers and riskier loan terms in later cohorts, or the collapse in house prices that later cohorts happened to face early in their lives? Instrumenting local house price changes with, among other instruments, historical variation in the cyclicality of local house prices, he concludes that loose credit played a significant role but that much of the cross-cohort increase in defaults was caused by price declines unrelated to lending standards, with a 10 percent price decline raising subprime default rates by 50 percent.
+Duration outcomes are where the control function earns its keep. A hazard model is nonlinear in the index, so plugging first-stage fitted values into the hazard (the "forbidden regression") does not deliver a consistent estimate, and 2SLS has no direct analogue. @palmer2026ivhazard develops a control function methodology for hazard models that is robust to endogenous or mismeasured regressors, gives conditions under which the estimator is consistent and asymptotically normal, and uses it to ask why the foreclosure rate tripled across the 2003 to 2007 cohorts of subprime mortgages. Was it loose credit, meaning worse borrowers and riskier loan terms in later cohorts, or the collapse in house prices that later cohorts happened to face early in their lives, before they had built any equity? Instrumenting local house price changes with, among other instruments, historical variation in the cyclicality of local house prices, he concludes that loose credit played a significant role but that much of the cross-cohort increase in defaults was caused by price declines unrelated to lending standards, with a 10 percent price decline raising subprime default rates by 50 percent.
 
-The model is a proportional hazard estimated on loan-month data in grouped time [@prentice1978regression]. If loan $i$ has survived to age $t$, the probability that it defaults in month $t$ is
+##### The model
+
+The data are loan-month panels: a 1 percent random sample of first-lien subprime mortgages in private-label securities originated from 2003 to 2007, followed monthly through April 2013, which gives over a million loan-months across several hundred core-based statistical areas (CBSAs). Default is the first month a loan enters foreclosure or becomes real-estate owned, provided it never pays off in full. The model is a proportional hazard with time-varying covariates estimated in grouped time [@prentice1978regression]. If loan $i$ has survived to age $t$, the probability that it defaults in month $t$ is
 
 $$
 h_{it} = 1 - \exp\left\{-\exp\left(\psi_t + \gamma_{c(i)} + W_i'\theta + \alpha_{g(i)} + \mu \, \Delta p_{g(i)t}\right)\right\},
 $$
 
-which is a binary regression with a complementary log-log link. The loan-age effects $\psi_t$ make the baseline hazard nonparametric, $\gamma_c$ are cohort effects, $W_i$ are origination characteristics such as credit score and leverage, $\alpha_g$ are local market fixed effects, and $\Delta p_{gt}$ is the 12-month change in log local house prices. Prepayment is a competing risk, handled as censoring of the default hazard. The house price change is endogenous because local shocks, such as a local credit expansion or a deterioration in local labor markets, move both prices and default risk, and it is mismeasured because a regional index is a noisy measure of the price of any one house.
+which is a binary regression with a complementary log-log link estimated by quasi-maximum likelihood. A dummy for every loan age makes the baseline hazard $\psi_t$ nonparametric, $\gamma_c$ are cohort effects, $W_i$ are origination characteristics (credit score, debt-to-income, combined loan-to-value, documentation, occupancy, interest rate, and product features such as adjustable rates, interest-only periods, balloons, and second liens), $\alpha_g$ are CBSA fixed effects, and $\Delta p_{gt}$ is the 12-month change in the log of the CBSA's repeat-sales price index in the calendar month in which loan $i$ is $t$ months old. Prepayment is a competing risk, treated as censoring of the default hazard. That is valid when the unobserved components of the two hazards are independent, and the paper checks it with a mixed proportional hazard that adds a normal frailty.
 
-The instrument rests on the observation that markets whose prices historically swung more also swung more in the national boom and bust. Let $\sigma_g$ be the volatility of market $g$'s house price changes in an earlier period. Interacting $\sigma_g$ with calendar time predicts which markets boomed and busted hardest, and the market fixed effects absorb any time-invariant link between cyclicality and default. The control function step is the one introduced above, carried into the hazard index: estimate the first stage
+The cohort effects carry the substantive question. Without covariates, $\hat\gamma_c$ measures how much worse each cohort performed than 2003 at the same loan age. As origination characteristics and prices are added, $\hat\gamma_c$ shrinks to the part of cohort performance neither explains, which is the closest the data come to latent cohort quality. Whether that residual is large decides whether the cohort pattern is evidence about lending standards.
+
+The price coefficient is where identification is at risk, for two reasons. First, prices are an equilibrium outcome. A local credit expansion can raise prices on the way up and then, by lowering the quality of the marginal borrower, raise defaults and depress prices on the way down, and defaults themselves push prices down through forced sales and foreclosure externalities. Second, a CBSA index is a noisy measure of the value of any one house, so $\Delta p$ is mismeasured. A third problem is specific to hazards. Even an omitted factor that is independent of $X$ in the population becomes correlated with $X$ among survivors, because loans with risky observables that are still alive at age $t$ are disproportionately loans with low unobserved risk. Random effects can handle independent heterogeneity, but correlated omitted factors need instruments.
+
+##### The instrument and the control function
+
+Cities whose house prices swung hard in the 1980s also swung hard in the 2000s. @palmer2026ivhazard summarizes this persistence by $\sigma_g$, the standard deviation of monthly changes in CBSA $g$'s price index from 1980 to 1995, a period that predates the subprime expansion. Each calendar month gets its own loading on $\sigma_g$, so the first stage is
 
 $$
-\Delta p_{gt} = \pi \left(\sigma_g \times \text{national cycle}_t\right) + \text{controls} + v_{gt}
+\Delta p_{igt} = \sum_s \pi_s \, \sigma_g \, \mathbb{1}\{s = t_0(i) + t\} + Z_{2,igt}'\delta + v_{igt},
 $$
 
-by OLS and add the residual to the hazard index,
+where $t_0(i)$ is the origination month and $Z_2$ holds every control in the hazard (age dummies, cohort effects, origination characteristics, CBSA fixed effects), so that the instrumented variation is orthogonal to them. Calendar-month main effects are left out on purpose. National month-to-month movements load on the $\pi_s$, and date effects are the very thing the hazard model is trying to explain. The fitted values are a counterfactual price path in which every CBSA moves in the same direction each month and differs only in amplitude, according to how cyclical it was historically. The control function step then adds the OLS residual to the hazard index,
 
 $$
-h_{it} = 1 - \exp\left\{-\exp\left(\psi_t + \gamma_{c(i)} + W_i'\theta + \alpha_{g(i)} + \mu \, \Delta p_{g(i)t} + c(\hat v_{g(i)t})\right)\right\},
+h_{it} = 1 - \exp\left\{-\exp\left(\psi_t + \gamma_{c(i)} + W_i'\theta + \alpha_{g(i)} + \mu \, \Delta p_{g(i)t} + c(\hat v_{igt})\right)\right\},
 $$
 
-with $c(v) = \rho v$ or a low-order polynomial. Conditional on $v$, the price change no longer carries information about the omitted local risk, so $\mu$ is the structural price elasticity of the default hazard, and a $t$-test of $\rho = 0$ is the hazard-model version of the @rivers1988limited exogeneity test. Because $\hat v$ is estimated, second-stage standard errors that treat it as data are too small; @palmer2026ivhazard stacks the first-stage OLS moments and the hazard score moments and computes the two-step GMM sandwich, clustered by market, which is the standard correction for two-step estimators surveyed by @wooldridge2015control. Two cautions from the survival literature carry over. The coefficient $\mu$ is a conditional hazard parameter, and hazard ratios are non-collapsible, so two-stage instrumental variable estimates do not in general recover a marginal causal hazard ratio [@wan2015bias; @tchetgen2015instrumental]. The policy-relevant summaries are therefore counterfactual default rates computed from the fitted model, which is how @palmer2026ivhazard reports his decomposition.
+with $c(v) = \rho v$ in the main specification and third- and fifth-order polynomials as robustness checks. Identification rests on four assumptions. Conditional on current covariates, past and future covariates do not enter the hazard and censoring is noninformative. Conditional on $X$ and $c(v)$, the hazard is proportional with the stated index, so $c(v)$ absorbs the dependence between $\Delta p$ and the omitted factor. The first stage is linear with $\pi \neq 0$. The instruments and controls are independent of $(v, \omega)$, where $\omega$ is the omitted factor. Because the instrument also handles classical measurement error, $\hat v$ contains the measurement error in $\Delta p$ as well as its endogenous component, and the same correction fixes both. A $t$-test of $\rho = 0$ is the hazard-model version of the @rivers1988limited exogeneity test. Because $\hat v$ is estimated, second-stage standard errors that treat it as data are too small. The paper stacks the first-stage OLS moments and the hazard score moments and computes the two-step GMM sandwich, clustered by CBSA, which is the standard correction for two-step estimators surveyed by @wooldridge2015control.
 
-The paper's loan-level data are proprietary, so the simulation below reproduces the structure of the design rather than its estimates, and every number it prints is simulation output. Fifty housing markets with different historical cyclicality go through a national boom to mid-2006 and a bust through mid-2009. Each market also has a persistent local price shock $v$, and the same shock raises default risk directly (by $3v$ on the log hazard), which is the omitted local factor. Twenty thousand loans in five annual cohorts are followed monthly for up to five years; later cohorts are slightly riskier at origination, so loose credit is real but modest; and prepayment rises with prices. The true price coefficient is $\mu = -4.5$.
+With CBSA fixed effects, it is no threat that cyclical places are permanently riskier. The threat is a time-varying channel, for instance that historically cyclical places also had faster subprime growth or sharper unemployment cycles in the 2000s. The paper checks this three ways. Subprime origination shares from 2003 to 2007 do not differ across quartiles of $\sigma_g$. The most cyclical quartile had slightly lower unemployment in the Great Recession. And regressing each origination characteristic on $\sigma_g$ interacted with origination month yields no pattern across months. Historical cyclicality is also useful because many places with the strongest subprime expansions did not have large 1980s cycles, so the instrument puts little weight on the price declines most confounded with credit supply.
+
+##### What the paper finds
+
+The first-stage instruments explain about half of the variation in 12-month CBSA price changes. Treating prices as exogenous, the price coefficient with full controls is about $-3.9$, and the control function raises it to about $-4.6$. The residual coefficient is positive and significant, so exogeneity is rejected. An elasticity of $-4.5$ means a 10 log point price decline raises the default hazard by 45 log points, a little over 50 percent. That instrumenting makes the estimate larger in magnitude fits measurement error attenuating the naive estimate, and it could also reflect larger effects among places that respond to the instrument. Four alternative instruments, with first-stage $F$-statistics from 20 to 309, give elasticities from $-4.5$ to $-4.7$ for all but one of them. They are each CBSA's estimated sensitivity to regional price cycles from @guren2021housing, house price shocks to socially connected out-of-state counties measured with Facebook connectedness as in @bailey2018economic, the share of land unavailable for development from @saiz2010geographic, which is the exception and gives a somewhat different elasticity, in line with the concern of @davidoff2016supply that supply constraints are correlated with demand, and the book value of locally headquartered public companies relative to local income. Across instruments, price declines alone explain about 60 percent of the cross-cohort increase in default, origination characteristics about 30 percent, and the full model about 95 percent, leaving little for unobserved cohort quality.
+
+The decomposition is reported as counterfactual default rates, which avoids reading a conditional log hazard coefficient as a marginal effect. Hazard ratios are non-collapsible, so two-stage instrumental variable estimates do not in general recover a marginal causal hazard ratio [@wan2015bias; @tchetgen2015instrumental]. Using the control function model with $\hat\rho \hat v$ held at its actual value, the paper predicts each loan's probability of defaulting within 24 months of origination,
+
+$$
+\hat F_{i,24} = 1 - \exp\left\{-\sum_{t=1}^{24} \exp\left(\hat X_{it}'\hat\beta + \hat\rho \, \hat v_{it} + \hat\psi_t\right)\right\},
+$$
+
+for every loan, including loans that defaulted or prepaid earlier, and averages within cohort. In the model with actual covariates, the predicted two-year default rate is about 8 percent for the 2003 cohort and 22 percent for the 2006 cohort. Had 2003 loans faced the price changes the average 2006 loan faced at the same age, their default rate would have been about 17 percent, and had 2006 loans faced 2003 prices it would have been about 10 percent. With common prices, the 2006 cohort defaults only 2 to 3.5 percentage points more than 2003 instead of 14. Holding origination characteristics fixed instead narrows the gap by a quarter to two fifths, and holding both fixed eliminates it. Raw vintage comparisons are therefore a poor barometer of lending standards when each vintage faces a historically unusual price path. Code for the estimator is distributed with the paper, including a Stata implementation (`ivcloglog`).
+
+##### Replication on simulated data
+
+The paper's loan-level data are proprietary, so the simulation below reproduces the structure of the design rather than its estimates, and every number it prints is simulation output. Fifty housing markets differ in historical cyclicality $\sigma_g$ and go through a national boom to mid-2006 and a bust through mid-2009. A market's true price change is its cyclicality times the national cycle plus a persistent local shock $v$, and the same shock raises default risk directly (by $3v$ on the log hazard), which is the omitted local factor. The analyst observes the market's index with classical measurement error. Twenty thousand loans in five annual cohorts are followed monthly for up to five years. Later cohorts are slightly riskier at origination, so loose credit is real but modest, and prepayment rises with prices. The true price coefficient is $\mu = -4.5$, and the baseline hazard is set so that two-year default rates are close to the paper's.
 
 ```{r iv-hazard-sim, message=FALSE, warning=FALSE}
 library(data.table)
@@ -1303,10 +1327,11 @@ ph_ar1 <- function(n, phi = 0.9, sd = 0.10) {
 }
 ph_mk <- CJ(g = 1:ph_G, s = -11:120)[ph_cbsa, on = "g"]
 setorder(ph_mk, g, s)
-ph_mk[, v := ph_ar1(.N), by = g]                       # local price shock
-ph_mk[, z := sigma * (ph_nat(s) - ph_nat(s - 12))]      # instrument
-ph_mk[, dp := z + v]                                    # 12-month change in log prices
-ph_mk[, omega := ph_rho * v]                            # omitted local default risk
+ph_mk[, v := ph_ar1(.N), by = g]                                    # local price shock
+ph_mk[, znat := sigma * (ph_nat(s) - ph_nat(s - 12))]               # cyclicality x national change
+ph_mk[, dp_true := znat + v]                                        # true 12-month change
+ph_mk[, dp := dp_true + rnorm(.N, 0, 0.03)]                         # observed index, with error
+ph_mk[, omega := ph_rho * v]                                        # omitted local default risk
 
 # Loans: five annual cohorts, followed monthly for up to 60 months
 ph_N  <- 20000
@@ -1319,13 +1344,14 @@ ph_ln[, gam  := ph_gamma[as.character(cohort)]]
 
 ph_pp <- ph_ln[, .(age = 1:60), by = id][ph_ln, on = "id"]
 ph_pp[, s := orig + age]
-ph_pp <- ph_mk[, .(g, s, alpha_g, z, dp, v, omega)][ph_pp, on = .(g, s)]
+ph_pp <- ph_mk[, .(g, s, sigma, znat, alpha_g, dp_true, dp, v, omega)][ph_pp, on = .(g, s)]
 setorder(ph_pp, id, age)
 
-ph_psi <- function(a) log(0.002 + 0.010 * (a / 24) * exp(1 - a / 24))  # hump-shaped baseline
-ph_h   <- function(eta) -expm1(-exp(eta))                               # grouped-time hazard
-ph_pp[, eta_d := ph_psi(age) + gam - 0.4 * fico + 0.3 * cltv + alpha_g + ph_mu * dp + omega]
-ph_pp[, eta_p := log(0.02) + 3 * dp + 0.2 * fico - 0.15 * cltv]          # prepayment
+ph_psi <- function(a) log(0.0012 + 0.0060 * (a / 24) * exp(1 - a / 24))  # hump-shaped baseline
+ph_h   <- function(eta) -expm1(-exp(eta))                                 # grouped-time hazard
+ph_pp[, eta_d := ph_psi(age) + gam - 0.4 * fico + 0.3 * cltv + alpha_g +
+          ph_mu * dp_true + omega]
+ph_pp[, eta_p := log(0.02) + 3 * dp_true + 0.2 * fico - 0.15 * cltv]      # prepayment
 ph_pp[, ev := fifelse(runif(.N) < ph_h(eta_d), 1L,
                       fifelse(runif(.N) < ph_h(eta_p), 2L, 0L))]
 ph_pp[, last := { w <- which(ev > 0L); if (length(w)) w[1] else .N }, by = id]
@@ -1337,16 +1363,45 @@ c(loans = ph_N, loan_months = nrow(ph_est),
   defaults = sum(ph_est$default), prepayments = sum(ph_est$prepay))
 ```
 
-The estimation follows the paper's recipe: an OLS first stage with every hazard control, a naive complementary log-log hazard, the control function hazard with a linear and a cubic $c(\hat v)$, and the two-step GMM standard errors clustered by market.
+Figure \@ref(fig:iv-hazard-instrument-fig) is the simulated analogue of the paper's picture of the instrument. The left panel shows observed 12-month price changes averaged by quartile of historical cyclicality, local shocks and measurement error included. The right panel shows the fitted values from regressing them on $\sigma_g$ interacted with calendar month and market fixed effects. Every market moves in the same direction each month, and the more cyclical markets move further.
+
+```{r iv-hazard-instrument-fig, message=FALSE, warning=FALSE, fig.height=3.4, fig.cap="Observed 12-month changes in log prices (left) and the part predicted by historical cyclicality interacted with calendar month (right), averaged within quartiles of historical cyclicality. Simulated markets."}
+library(ggplot2)
+ph_fig <- ph_mk[s >= 1]
+ph_fig[, pred := fitted(feols(dp ~ i(s, sigma) | g, ph_fig))]
+ph_fig[, quartile := paste0("Q", cut(sigma, quantile(sigma, 0:4 / 4),
+                                    include.lowest = TRUE, labels = FALSE))]
+ph_figl <- melt(ph_fig[, .(Observed = mean(dp),
+                           `Predicted by cyclicality x month` = mean(pred)),
+                       by = .(quartile, s)],
+                id.vars = c("quartile", "s"))
+ggplot(ph_figl, aes(2003 + (s - 1) / 12, value, colour = quartile)) +
+    geom_hline(yintercept = 0, colour = "grey60") +
+    geom_line() +
+    facet_wrap(~variable) +
+    scale_x_continuous(breaks = seq(2004, 2012, 2)) +
+    labs(x = NULL, y = "12-month change in log prices",
+         colour = "Historical cyclicality") +
+    theme_minimal() + theme(legend.position = "bottom")
+```
+
+The estimation follows the paper's recipe: an OLS first stage on the full set of cyclicality-by-month instruments with every hazard control, a naive complementary log-log hazard, the control function hazard with a linear and a cubic $c(\hat v)$, and the two-step GMM standard errors clustered by market.
 
 ```{r iv-hazard-estimate, message=FALSE, warning=FALSE}
 ph_rhs <- "fico + cltv + i(cohort, ref = 2003)"
 ph_fe  <- "| age + g"                        # nonparametric baseline + market FE
 ph_fam <- binomial("cloglog")
+ph_s0  <- min(ph_est$s)                      # reference month for the instrument set
 
-# First stage with the same controls as the hazard
-ph_fs <- feols(as.formula(paste("dp ~ z +", ph_rhs, ph_fe)), ph_est, cluster = ~g)
+# First stage: cyclicality x calendar month, plus the same controls as the hazard
+ph_fs <- feols(as.formula(paste("dp ~ i(s, sigma, ref = ph_s0) +", ph_rhs, ph_fe)),
+               ph_est, cluster = ~g)
 ph_est[, vhat := resid(ph_fs)]
+# Joint test of the excluded instruments. With more instruments than markets the
+# clustered Wald matrix is singular, so the test uses the iid variance.
+ph_F <- wald(ph_fs, keep = "sigma", vcov = "iid", print = FALSE)
+# Single-index version: sigma times the national 12-month change, clustered by market
+ph_fs1 <- feols(as.formula(paste("dp ~ znat +", ph_rhs, ph_fe)), ph_est, cluster = ~g)
 
 ph_naive <- feglm(as.formula(paste("default ~ dp +", ph_rhs, ph_fe)), ph_est,
                   family = ph_fam, cluster = ~g)
@@ -1358,17 +1413,23 @@ ph_cf3   <- feglm(as.formula(paste("default ~ dp + vhat + I(vhat^2) + I(vhat^3) 
 
 # Two-step GMM variance: stack the first-stage OLS moments and the cloglog
 # score moments, sum within markets, and use the expected Hessian.
-ph_W1  <- sparse.model.matrix(~ z + fico + cltv + factor(cohort) + factor(age) +
-                                  factor(g), ph_est)
+ph_Z   <- sparseMatrix(i = seq_len(nrow(ph_est)), j = as.integer(factor(ph_est$s)),
+                       x = ph_est$sigma)[, -1]                  # sigma x month, ref dropped
+ph_W1  <- cbind(ph_Z, sparse.model.matrix(~ fico + cltv + factor(cohort) + factor(age) +
+                                              factor(g), ph_est))
 ph_W2  <- sparse.model.matrix(~ dp + vhat + fico + cltv + factor(cohort) + factor(age) +
                                   factor(g), ph_est)
+ph_XtX <- crossprod(ph_W1)
+# the stacked first stage must reproduce fixest's residuals exactly
+stopifnot(max(abs(ph_est$dp - ph_W1 %*% solve(ph_XtX, crossprod(ph_W1, ph_est$dp)) -
+                  ph_est$vhat)) < 1e-6)
 ph_eta <- predict(ph_cf, type = "link")
 ph_m   <- ph_fam$linkinv(ph_eta)
 ph_me  <- ph_fam$mu.eta(ph_eta)
-ph_w   <- ph_me^2 / ph_fam$variance(ph_m)                       # information weights
+ph_w   <- ph_me^2 / ph_fam$variance(ph_m)                         # information weights
 ph_sc  <- (ph_est$default - ph_m) * ph_me / ph_fam$variance(ph_m) # score in the index
 ph_Hi  <- solve(crossprod(ph_W2, ph_W2 * ph_w))
-ph_M   <- crossprod(ph_W2, ph_W1 * ph_w) %*% solve(crossprod(ph_W1))
+ph_M   <- t(solve(ph_XtX, crossprod(ph_W1, ph_W2 * ph_w)))        # d score / d first stage
 ph_C   <- sparseMatrix(i = ph_est$g, j = seq_len(nrow(ph_est)), x = 1)  # market sums
 ph_S2  <- ph_C %*% (ph_W2 * ph_sc)
 ph_S1  <- ph_C %*% (ph_W1 * ph_est$vhat)
@@ -1389,68 +1450,87 @@ knitr::kable(data.frame(
     `Residual SE, two-step GMM` = c(NA, ph_se_gmm[2], NA, NA),
     check.names = FALSE
 ), digits = 3,
-caption = "Default hazard estimates on simulated loan-month data. The price coefficient is the effect of the 12-month change in log local house prices on the log hazard. Standard errors are clustered by market.")
+caption = "Default hazard estimates on simulated loan-month data. The price coefficient is the effect of the 12-month change in the observed log price index on the log hazard. Standard errors are clustered by market.")
 ```
 
-The first stage is strong (the instrument's coefficient is `r round(coef(ph_fs)[["z"]], 2)` with a $t$-statistic of `r round(fixest::coeftable(ph_fs)["z", "t value"], 1)`), and Table \@ref(tab:iv-hazard-estimate) shows what the correction buys. The naive hazard understates the price coefficient by close to a third, because local shocks that lower prices also raise default risk directly and the naive model loads part of that into everything else. The control function hazard recovers the true coefficient, and the residual coefficient recovers the strength of the omitted local risk, so the exogeneity test rejects decisively. The cubic control function changes nothing, which is what a correctly specified linear $c(v)$ should look like, and the likelihood ratio test of the two extra terms is `r round(as.numeric(2 * (logLik(ph_cf3) - logLik(ph_cf))), 2)` on two degrees of freedom. The two-step standard error is noticeably larger than the second-stage standard error that treats $\hat v$ as data, which is why the correction matters for inference even when the point estimate is right.
+The first stage is strong. The joint Wald statistic for the `r ph_F$df1` cyclicality-by-month instruments is `r round(ph_F$stat)` with iid errors. That overstates the precision of the first stage, because prices vary only by market and month and the local shocks persist, and a clustered version cannot be computed with more instruments than markets. Collapsing the set to one index, $\sigma_g$ times the national 12-month price change, gives a first-stage $t$-statistic of `r round(fixest::coeftable(ph_fs1)["znat", "t value"], 1)` clustered by market. Table \@ref(tab:iv-hazard-estimate) shows what the correction buys. The naive hazard understates the price coefficient by about a third. Part of that is attenuation from the noisy index, and part is the omitted local risk, because local shocks that raise prices also raise default risk directly, which makes falling prices look less dangerous than they are. The control function hazard recovers the true coefficient within sampling error, and the residual coefficient is close to the strength of the omitted local risk, so the exogeneity test rejects decisively. The cubic control function changes nothing, which is what a correctly specified linear $c(v)$ should look like, and the likelihood ratio test of the two extra terms is `r round(as.numeric(2 * (logLik(ph_cf3) - logLik(ph_cf))), 2)` on two degrees of freedom. The two-step standard error is noticeably larger than the second-stage standard error that treats $\hat v$ as data, which is why the correction matters for inference even when the point estimate is right.
 
-Coefficients on the log hazard are not the object a policymaker cares about, so the last step converts them into the paper's two kinds of counterfactual: the effect of a 10 percent price decline on the average monthly default hazard, and five-year cumulative default rates by cohort when every cohort is made to face the same price path. The cumulative incidence of default accounts for prepayment as a competing risk.
+The paper's falsification check regresses each origination characteristic on the instrument set, with market and cohort fixed effects, and asks whether historical cyclicality predicts how borrowers changed over time. The same check on the simulated loans uses origination month in place of calendar month.
+
+```{r iv-hazard-balance, message=FALSE, warning=FALSE}
+ph_bal <- ph_cbsa[ph_ln, on = "g"]
+sapply(c(fico = "fico", cltv = "cltv"), function(y) {
+    fit <- feols(as.formula(paste(y, "~ i(orig, sigma, ref = 0) | g + cohort")), ph_bal)
+    round(unlist(wald(fit, keep = "sigma", vcov = "hetero", print = FALSE)[c("stat", "p")]), 3)
+})
+```
+
+Because the simulation draws origination characteristics independently of cyclicality, any rejection here is a false positive. With dozens of month-specific coefficients per characteristic and several characteristics, an occasional small $p$-value is expected, which is why the paper reads these regressions for a systematic pattern or trend across months rather than for a single test.
+
+Coefficients on the log hazard are not the object a policymaker cares about, so the last step converts them into the paper's counterfactuals. For every loan, including those that defaulted or prepaid early, the code predicts the 24-month cumulative default probability $\hat F_{i,24}$ from the formula above, holding the control function at its actual value. It does so under seven scenarios that mirror the paper's: actual covariates, every loan given the average characteristics of the 2003 or the 2006 cohort, every loan given the average price change the 2003 or the 2006 cohort faced at the same loan age, and both at once. For the true model the omitted factor $\omega$ is held fixed in the same way.
 
 ```{r iv-hazard-counterfactual, message=FALSE, warning=FALSE}
-# Effect of a 10 percent price decline on the average monthly default hazard,
-# holding the control function (or, for the truth, the omitted factor) fixed
-ph_asf <- function(eta, slope) mean(ph_h(eta - 0.10 * slope)) / mean(ph_h(eta)) - 1
-ph_decline <- c(Truth = ph_asf(ph_est$eta_d, ph_mu),
-                `Naive hazard` = ph_asf(predict(ph_naive, type = "link"), coef(ph_naive)[["dp"]]),
-                `Control function` = ph_asf(predict(ph_cf, type = "link"), coef(ph_cf)[["dp"]]))
-
-# Five-year cumulative default by cohort under actual and common price paths
-ph_prep <- feglm(as.formula(paste("prepay ~ dp +", ph_rhs, ph_fe)),
-                 ph_est[default == 0L], family = ph_fam)
-ph_pp[, vhat := dp - predict(ph_fs, newdata = ph_pp)]
-ph_cif60 <- function(eta_d, eta_p, id) {
-    dt <- data.table(id, hd = ph_h(eta_d), hp = ph_h(eta_p))
-    dt[, S_prev := shift(cumprod((1 - hd) * (1 - hp)), fill = 1), by = id]
-    dt[, .(cif = sum(hd * S_prev)), by = id]$cif
-}
-ph_scen <- list(`Actual prices` = NULL, `All cohorts face 2003 cohort's prices` = 2003,
-                `All cohorts face 2006 cohort's prices` = 2006)
+ph_cfd <- ph_pp[age <= 24]                                    # every loan, first two years
+ph_cfd[, vhat := dp - predict(ph_fs, newdata = ph_cfd)]      # control function at actual values
+ph_F24 <- function(eta, id)                                    # 1 - exp(-cumulative hazard)
+    data.table(id, eta)[, .(f = 1 - exp(-sum(exp(eta)))), by = id]$f
+ph_path  <- function(co, var) ph_cfd[cohort == co, .(x = mean(get(var))), by = age]
+ph_chars <- function(co) ph_ln[cohort == co, .(fico = mean(fico), cltv = mean(cltv))]
+ph_scen <- list(
+    "1. Actual characteristics and prices"     = list(ch = NULL, pr = NULL),
+    "2. 2003 characteristics, actual prices"   = list(ch = 2003, pr = NULL),
+    "3. 2006 characteristics, actual prices"   = list(ch = 2006, pr = NULL),
+    "4. Actual characteristics, 2003 prices"   = list(ch = NULL, pr = 2003),
+    "5. Actual characteristics, 2006 prices"   = list(ch = NULL, pr = 2006),
+    "6. 2003 characteristics and prices"       = list(ch = 2003, pr = 2003),
+    "7. 2006 characteristics and prices"       = list(ch = 2006, pr = 2006))
 ph_out <- rbindlist(lapply(names(ph_scen), function(nm) {
-    d <- copy(ph_pp)
-    if (is.null(ph_scen[[nm]])) {
-        d[, dp_shift := 0]
-    } else {
-        path <- ph_est[cohort == ph_scen[[nm]], .(dp_cf = mean(dp)), by = age]
-        d <- path[d, on = "age"]
-        setorder(d, id, age)
-        d[, dp_shift := dp_cf - dp][, dp := dp_cf]
+    d <- copy(ph_cfd); sc <- ph_scen[[nm]]
+    d[, eta_t := eta_d]                                        # true index
+    if (!is.null(sc$ch)) {
+        w <- ph_chars(sc$ch)
+        d[, eta_t := eta_t - 0.4 * (w$fico - fico) + 0.3 * (w$cltv - cltv)]
+        d[, `:=`(fico = w$fico, cltv = w$cltv)]
     }
-    e_p <- predict(ph_prep, newdata = d, type = "link")
-    res <- data.table(
-        cohort = d[age == 1, cohort],
-        truth  = ph_cif60(d$eta_d + ph_mu * d$dp_shift, d$eta_p + 3 * d$dp_shift, d$id),
-        naive  = ph_cif60(predict(ph_naive, newdata = d, type = "link"), e_p, d$id),
-        cf     = ph_cif60(predict(ph_cf, newdata = d, type = "link"), e_p, d$id))
-    res[, .(Truth = 100 * mean(truth), `Naive hazard` = 100 * mean(naive),
-            `Control function` = 100 * mean(cf)), by = cohort][, Scenario := nm]
+    if (!is.null(sc$pr)) {
+        d <- ph_path(sc$pr, "dp")[d, on = "age"]                # observed price path
+        d <- ph_path(sc$pr, "dp_true")[, .(age, xt = x)][d, on = "age"]  # true price path
+        setorder(d, id, age)
+        d[, eta_t := eta_t + ph_mu * (xt - dp_true)][, dp := x]
+    }
+    data.table(Scenario = nm, cohort = d[age == 1, cohort],
+               Truth = ph_F24(d$eta_t, d$id),
+               `Naive hazard` = ph_F24(predict(ph_naive, newdata = d, type = "link"), d$id),
+               `Control function` = ph_F24(predict(ph_cf, newdata = d, type = "link"), d$id))
 }))
-ph_gap <- ph_out[cohort %in% c(2003, 2006),
-                 lapply(.SD, diff), by = Scenario,
-                 .SDcols = c("Truth", "Naive hazard", "Control function")]
+ph_tab <- ph_out[, lapply(.SD, function(x) 100 * mean(x)), by = .(Scenario, cohort)]
 
-knitr::kable(rbind(
-    data.frame(Quantity = "Rise in average monthly default hazard from a 10% price decline (%)",
-               t(100 * ph_decline), check.names = FALSE),
-    data.frame(Quantity = paste0("2006 minus 2003 five-year default rate, ", tolower(ph_gap$Scenario),
-                                 " (pp)"),
-               ph_gap[, -1], check.names = FALSE)
-), digits = 1, row.names = FALSE,
-caption = "Counterfactual quantities from the true model, the naive hazard, and the control function hazard. The last two rows hold the price path fixed across cohorts, so the remaining gap is what cohort characteristics explain.")
+ph_wide <- dcast(ph_tab, Scenario ~ cohort, value.var = "Control function")
+knitr::kable(ph_wide, digits = 1,
+caption = "Predicted two-year cumulative default rates (percent) by cohort from the control function hazard under counterfactual characteristics and price paths. Simulated data.")
 ```
 
-Table \@ref(tab:iv-hazard-counterfactual) reproduces the logic of the paper's decomposition. A 10 percent price decline raises the average default hazard by roughly half in the true model, and the control function hazard gets that right while the naive hazard understates it by about a third. The cohort rows ask how much of the gap between the 2003 and 2006 cohorts survives when both face the same prices. In the true model only a few percentage points of a gap of more than 20 points do, so prices explain most of it. The naive hazard, by understating the price elasticity, leaves two to three times as much of the gap to cohort characteristics and would lead an analyst to overstate the role of loose credit. That is the direction of the bias that @palmer2026ivhazard corrects in the real data.
+```{r iv-hazard-cf-compare, message=FALSE, warning=FALSE}
+ph_cols <- c("Truth", "Naive hazard", "Control function")
+ph_gap  <- ph_tab[cohort %in% c(2003, 2006), lapply(.SD, diff), by = Scenario,
+                  .SDcols = ph_cols]
+ph_b    <- c(ph_mu, coef(ph_naive)[["dp"]], coef(ph_cf)[["dp"]])
+ph_share <- 100 * (1 - colMeans(ph_gap[c(4, 5), ..ph_cols]) / unlist(ph_gap[1, ..ph_cols]))
+knitr::kable(rbind(
+    data.frame(Quantity = "Rise in the default hazard from a 10 log point price decline (%)",
+               t(setNames(100 * (exp(-0.10 * ph_b) - 1), ph_cols)), check.names = FALSE),
+    data.frame(Quantity = paste("2006 minus 2003 two-year default rate (pp), scenario",
+                                substr(ph_gap$Scenario, 1, 1)),
+               ph_gap[, ..ph_cols], check.names = FALSE),
+    data.frame(Quantity = "Share of the 2006 minus 2003 gap explained by prices (%)",
+               t(ph_share), check.names = FALSE)
+), digits = 1, row.names = FALSE,
+caption = "Counterfactual quantities from the true model, the naive hazard, and the control function hazard. Scenario numbers refer to the previous table. The last row averages scenarios 4 and 5, in which both cohorts face the same price path.")
+```
 
-A few points of practice follow. Report the first stage and the exogeneity test on the residual, and check a polynomial $c(v)$ against the linear one. Use standard errors that account for the generated regressor, either the stacked GMM sandwich above or a cluster bootstrap that re-estimates both stages in every replication. Treat prepayment, or any competing exit, explicitly; here it is assumed to be independent censoring once the controls are included, and a competing exit that responds to the omitted local shock would violate that assumption. And defend the exclusion restriction at the level the fixed effects leave open: with market fixed effects, historical cyclicality is allowed to be correlated with permanent differences in default risk, and the threat is a time-varying channel through which cyclical markets became riskier in the bust for reasons other than prices. Section \@ref(sec-binary-endogenous-regressors) covers the case in which the endogenous regressor is itself binary, where the residual inclusion logic needs modification.
+Table \@ref(tab:iv-hazard-counterfactual) has the shape of the paper's counterfactual table. With actual covariates, the 2003 cohort defaults at `r round(ph_wide[["2003"]][1], 1)` percent within two years and the 2006 cohort at `r round(ph_wide[["2006"]][1], 1)` percent. Giving every cohort the 2003 cohort's price path lowers the 2006 cohort to `r round(ph_wide[["2006"]][4], 1)` percent, and giving every cohort the 2006 path raises the 2003 cohort to `r round(ph_wide[["2003"]][5], 1)` percent. Equalizing characteristics moves the rates far less, because in this simulation, as in the paper's data, loose credit is real but modest. Table \@ref(tab:iv-hazard-cf-compare) compares the three models. The true model and the control function hazard both say that a 10 log point price decline raises the default hazard by more than half and that common prices close most of the gap between the 2003 and 2006 cohorts. The naive hazard says the price effect is about a third smaller and, because it understates the price elasticity, leaves about three times as much of the gap to cohort characteristics. An analyst using it would overstate the role of loose credit, which is the direction of the bias that @palmer2026ivhazard corrects in the real data. The control function model is not exact either. Conditioning on $\hat v$ removes the part of the omitted factor that moves with prices, but the rest of it is unobserved heterogeneity that a hazard model does not average out, the issue the paper's frailty robustness check addresses.
+
+A few points of practice follow. Report the first stage and the exogeneity test on the residual, and check a polynomial $c(v)$ against the linear one. Use standard errors that account for the generated regressor, either the stacked GMM sandwich above or a cluster bootstrap that re-estimates both stages in every replication. Put every hazard control in the first stage, or the residual will pick up variation the hazard already explains. Treat prepayment, or any competing exit, explicitly. Here it is independent censoring once the controls are included, and a competing exit that responds to the omitted local shock would violate that. Defend the exclusion restriction at the level the fixed effects leave open. With market fixed effects, historical cyclicality may be correlated with permanent differences in default risk, and the threat is a time-varying channel through which cyclical markets became riskier in the bust for reasons other than prices. Show that the estimate survives other instruments with different threats, as the paper does with five. Finally, report decompositions as counterfactual default rates rather than as coefficients. Section \@ref(sec-binary-endogenous-regressors) covers the case in which the endogenous regressor is itself binary, where the residual inclusion logic needs modification.
 
 ### Negative $R^2$ in IV
 
