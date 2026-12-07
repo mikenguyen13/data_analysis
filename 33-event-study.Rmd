@@ -811,7 +811,28 @@ Neither rule is right in general. Keeping confounded events is unbiased only if 
 2.  Report both estimates. A small difference between them, as @sorescu2017 find, is consistent with scenario A but does not prove it, because a news return and a difference in focal effects of opposite signs can cancel.
 3.  State which assumption the headline estimate needs, and argue for it from the setting, for example why the co-occurring news should have no average price effect.
 
-A related choice, dropping events whose estimation window contains an earlier event of the same firm, is better handled by removing the contaminated days from the estimation window than by dropping the event, which costs power [@aktas2007event].
+A related choice, dropping events whose estimation window contains an earlier event of the same firm, is better handled by removing the contaminated days from the estimation window than by dropping the event, which costs power [@aktas2007event]. Dropping can also change the estimand when a firm's returns differ from one event to the next, as they do across the deals of frequent acquirers [@fuller2002what]. A sample that keeps only each firm's first event then estimates the first-event effect rather than the average.
+
+The simulation above draws CARs directly. The [`eventstudyfin`](https://mikenguyen13.github.io/eventstudyfin/) package runs the same comparison on simulated daily returns with [`es_exclusion_sim()`](https://mikenguyen13.github.io/eventstudyfin/reference/es_exclusion_sim.html), so each estimate also carries the error from fitting the market model, and the output adds each test's size and power. For each rule it reports the true average effect over all events (`truth`), the average effect over the events the rule keeps (`truth_kept`), the mean estimate, bias, RMSE and rejection rate. A rule whose mean estimate sits near `truth_kept` but away from `truth` has changed which events it describes, not only how precisely it measures them.
+
+```{r es-exclusion-sim-package, eval = FALSE}
+# pak::pak("mikenguyen13/eventstudyfin")
+library(eventstudyfin)
+
+# Scenario B: other news on 30% of events moves the price by +1% on average
+es_exclusion_sim(n_sims = 100, n_events = 200, abnormal = 0.01,
+                 confounded = 0.3, confound_return = 0.01, test = "t", seed = 1)
+
+# Scenario C: confounded events have no effect of their own
+es_exclusion_sim(n_sims = 100, n_events = 200, abnormal = 0.015,
+                 confounded = 0.3, confound_abnormal = 0, test = "t", seed = 1)
+
+# Four events per firm, a quarter apart, with an effect that fades after the first
+es_exclusion_sim(n_sims = 100, n_events = 200, abnormal = c(0.02, 0.005),
+                 events_per_firm = 4, test = "t", seed = 1)
+```
+
+Each call takes a few minutes. The first two reproduce scenarios B and C. When the other news moves prices, keeping confounded events puts the mean estimate at 1.31% against a true effect of 1.00%, and excluding them recovers it. When confounded events have no effect of their own, excluding them gives 1.51%, the effect among the events kept (`truth_kept` of 1.50%), against an average of 1.05% over all events. The third call compares the three ways `es_data()` can treat a firm's other events. Masking their days out of the estimation window (`overlap = "mask"`, the default) and keeping them with a flag (`"flag"`) both recover the average effect of 0.875%. Dropping (`"drop"`) keeps only each firm's first event, 50 of 200, and estimates 2.01%, the first-event effect.
 
 ------------------------------------------------------------------------
 
