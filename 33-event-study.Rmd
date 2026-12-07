@@ -707,196 +707,111 @@ A useful data source for identifying confounding events is **Capital IQ's Key De
 
 ### Simulation Study: Should We Exclude Correlated and Uncorrelated Events?
 
-To illustrate the impact of correlated and uncorrelated events, let's conduct a simulation study.
+Whether to drop focal events that share their window with other news is a question about bias, not only about power. Dropping them helps when the other news moves prices on average. It hurts when the confounded events would have reacted differently to the focal news itself, because the remaining sample then answers a different question. A simulation makes the trade-off concrete.
 
-We consider three event types:
+Each simulated sample has 1,000 focal events. A focal event's measured CAR is its own effect, plus the return to any other news released in the same window, plus noise with a standard deviation of 2%. Thirty percent of focal events carry **correlated** news that co-occurs with them, such as an earnings release timed with a product launch. Scenario D instead adds **uncorrelated** news categories, each of which touches an event independently with probability 2%, as a long screen of Key Developments categories would. For each scenario we draw 300 samples and compare the mean CAR under each exclusion rule with the true average effect of all focal events.
 
-1.  **Focal events** (events of interest).
-2.  **Correlated events** (events that often co-occur with focal events).
-3.  **Uncorrelated events** (random events that might coincide with focal events).
-
-We will analyze the impact of **including vs. excluding** correlated and uncorrelated events.
-
-------------------------------------------------------------------------
-
-Figure \@ref(fig:es-correlated-uncorrelated-sim) plots the estimated mean focal-event effect, with 95% confidence intervals, under scenarios that progressively include or exclude correlated and uncorrelated events.
-
-```{r es-correlated-uncorrelated-sim, fig.cap="Estimated mean focal-event effect with 95% confidence intervals across scenarios that include or exclude correlated and varying numbers of uncorrelated events. The dashed red line marks the true effect.", warning=FALSE}
-# Load required libraries
+```{r es-correlated-uncorrelated-sim, fig.cap="Mean CAR under each exclusion rule, with the middle 95% of estimates across 300 simulated samples. The dashed red line is the true average effect of all focal events.", fig.height=7, warning=FALSE}
 library(dplyr)
 library(ggplot2)
-library(tidyr)
-library(tidyverse)
 
-# Parameters
-n                  <- 100000         # Number of observations
-n_focal            <- round(n * 0.2) # Number of focal events
-overlap_correlated <- 0.5            # Overlapping percentage between focal and correlated events
-
-# Function to compute mean and confidence interval
-mean_ci <- function(x) {
-    m <- mean(x)
-    ci <- qt(0.975, length(x)-1) * sd(x) / sqrt(length(x)) # 95% confidence interval
-    list(mean = m, lower = m - ci, upper = m + ci)
-}
-
-
-# Simulate data
 set.seed(42)
-data <- tibble(
-    date       = seq.Date(
-        from = as.Date("2010-01-01"),
-        by = "day",
-        length.out = n
-    ),
-    # Date sequence
-    focal      = rep(0, n),
-    correlated = rep(0, n),
-    ab_ret     = rnorm(n)
+n_events <- 1000 # focal events per sample
+n_sims   <- 300  # simulated samples per scenario
+p_conf   <- 0.3  # share of focal events that share their window with other news
+sigma    <- 2    # sd of the CAR noise, in percent
+
+# One sample. Each focal event's measured CAR is its own effect, plus the
+# return to any other news in the same window, plus noise. `conf` marks the
+# correlated news; `k` uncorrelated categories each touch an event
+# independently with probability `q`.
+draw_sample <- function(tau_clean, tau_conf, news_mean, k = 0, q = 0.02) {
+  conf <- runif(n_events) < p_conf
+  tau <- ifelse(conf, tau_conf, tau_clean)
+  hit <- matrix(runif(n_events * k) < q, n_events)
+  uncorrelated <- rowSums(hit * rnorm(n_events * k, 0, 2))
+  car <- tau + conf * rnorm(n_events, news_mean, 2) + uncorrelated + rnorm(n_events, 0, sigma)
+  list(car = car, conf = conf, screened = rowSums(hit) > 0, truth = mean(tau))
+}
+
+# Mean CAR under each exclusion rule, over many samples
+run_scenario <- function(scenario, rules, ...) {
+  bind_rows(lapply(seq_len(n_sims), function(s) {
+    d <- draw_sample(...)
+    bind_rows(lapply(names(rules), function(r) {
+      x <- d$car[rules[[r]](d)]
+      tibble(scenario, rule = r, truth = d$truth, est = mean(x),
+             se = sd(x) / sqrt(length(x)), kept = length(x))
+    }))
+  }))
+}
+
+keep_all <- function(d) rep(TRUE, n_events)
+rules <- list("Keep all" = keep_all, "Exclude confounded" = function(d) !d$conf)
+screens <- c(20, 50, 150)
+
+sims <- bind_rows(
+  run_scenario("A. Other news is pure noise", rules,
+               tau_clean = 1, tau_conf = 1, news_mean = 0),
+  run_scenario("B. Other news moves prices (+1%)", rules,
+               tau_clean = 1, tau_conf = 1, news_mean = 1),
+  run_scenario("C. Confounded events have no effect", rules,
+               tau_clean = 1.5, tau_conf = 0, news_mean = 0),
+  run_scenario("D. Screening uncorrelated news", list("Keep all" = keep_all),
+               tau_clean = 1, tau_conf = 1, news_mean = 0),
+  bind_rows(lapply(screens, function(k) {
+    rule <- setNames(list(function(d) !d$screened), paste("Exclude", k, "categories"))
+    run_scenario("D. Screening uncorrelated news", rule,
+                 tau_clean = 1, tau_conf = 1, news_mean = 0, k = k)
+  }))
 )
 
+rule_order <- c("Keep all", "Exclude confounded", paste("Exclude", screens, "categories"))
+exclusion_summary <- sims |>
+  group_by(scenario, rule = factor(rule, levels = rule_order)) |>
+  summarise(
+    truth = mean(truth), mean_est = mean(est), bias = mean(est - truth),
+    rmse = sqrt(mean((est - truth)^2)),
+    coverage = mean(abs(est - truth) <= 1.96 * se),
+    kept = mean(kept), lo = quantile(est, 0.025), hi = quantile(est, 0.975),
+    .groups = "drop"
+  )
 
-# Define focal events
-focal_idx <- sample(1:n, n_focal)
-data$focal[focal_idx] <- 1
+truth_line <- exclusion_summary |> group_by(scenario) |> summarise(truth = mean(truth))
 
-true_effect <- 0.25
-
-# Adjust the ab_ret for the focal events to have a mean of true_effect
-data$ab_ret[focal_idx] <-
-    data$ab_ret[focal_idx] - mean(data$ab_ret[focal_idx]) + true_effect
-
-
-
-# Determine the number of correlated events that overlap with focal and those that don't
-n_correlated_overlap <-
-    round(length(focal_idx) * overlap_correlated)
-n_correlated_non_overlap <- n_correlated_overlap
-
-# Sample the overlapping correlated events from the focal indices
-correlated_idx <- sample(focal_idx, size = n_correlated_overlap)
-
-# Get the remaining indices that are not part of focal
-remaining_idx <- setdiff(1:n, focal_idx)
-
-# Check to ensure that we're not attempting to sample more than the available remaining indices
-if (length(remaining_idx) < n_correlated_non_overlap) {
-    stop("Not enough remaining indices for non-overlapping correlated events")
-}
-
-# Sample the non-overlapping correlated events from the remaining indices
-correlated_non_focal_idx <-
-    sample(remaining_idx, size = n_correlated_non_overlap)
-
-# Combine the two to get all correlated indices
-all_correlated_idx <- c(correlated_idx, correlated_non_focal_idx)
-
-# Set the correlated events in the data
-data$correlated[all_correlated_idx] <- 1
-
-
-# Inflate the effect for correlated events to have a mean of
-correlated_non_focal_idx <-
-    setdiff(all_correlated_idx, focal_idx) # Fixing the selection of non-focal correlated events
-data$ab_ret[correlated_non_focal_idx] <-
-    data$ab_ret[correlated_non_focal_idx] - mean(data$ab_ret[correlated_non_focal_idx]) + 1
-
-
-# Define the numbers of uncorrelated events for each scenario
-num_uncorrelated <- c(5, 10, 20, 30, 40)
-
-# Define uncorrelated events
-for (num in num_uncorrelated) {
-    for (i in 1:num) {
-        data[paste0("uncorrelated_", i)] <- 0
-        uncorrelated_idx <- sample(1:n, round(n * 0.1))
-        data[uncorrelated_idx, paste0("uncorrelated_", i)] <- 1
-    }
-}
-
-
-# Define uncorrelated columns and scenarios
-unc_cols <- paste0("uncorrelated_", 1:num_uncorrelated)
-results <- tibble(
-    Scenario = c(
-        "Include Correlated",
-        "Correlated Effects",
-        "Exclude Correlated",
-        "Exclude Correlated and All Uncorrelated"
-    ),
-    MeanEffect = c(
-        mean_ci(data$ab_ret[data$focal == 1])$mean,
-        mean_ci(data$ab_ret[data$focal == 0 |
-                                data$correlated == 1])$mean,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0])$mean,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0 &
-                                rowSums(data[, paste0("uncorrelated_", 1:num_uncorrelated)]) == 0])$mean
-    ),
-    LowerCI = c(
-        mean_ci(data$ab_ret[data$focal == 1])$lower,
-        mean_ci(data$ab_ret[data$focal == 0 |
-                                data$correlated == 1])$lower,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0])$lower,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0 &
-                                rowSums(data[, paste0("uncorrelated_", 1:num_uncorrelated)]) == 0])$lower
-    ),
-    UpperCI = c(
-        mean_ci(data$ab_ret[data$focal == 1])$upper,
-        mean_ci(data$ab_ret[data$focal == 0 |
-                                data$correlated == 1])$upper,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0])$upper,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0 &
-                                rowSums(data[, paste0("uncorrelated_", 1:num_uncorrelated)]) == 0])$upper
-    )
-)
-
-# Add the scenarios for excluding 5, 10, 20, and 50 uncorrelated
-for (num in num_uncorrelated) {
-    unc_cols <- paste0("uncorrelated_", 1:num)
-    results <- results %>%
-        add_row(
-            Scenario = paste("Exclude", num, "Uncorrelated"),
-            MeanEffect = mean_ci(data$ab_ret[data$focal == 1 &
-                                                 data$correlated == 0 &
-                                                 rowSums(data[, unc_cols]) == 0])$mean,
-            LowerCI = mean_ci(data$ab_ret[data$focal == 1 &
-                                              data$correlated == 0 &
-                                              rowSums(data[, unc_cols]) == 0])$lower,
-            UpperCI = mean_ci(data$ab_ret[data$focal == 1 &
-                                              data$correlated == 0 &
-                                              rowSums(data[, unc_cols]) == 0])$upper
-        )
-}
-
-
-ggplot(results,
-       aes(
-           x = factor(Scenario, levels = Scenario),
-           y = MeanEffect,
-           ymin = LowerCI,
-           ymax = UpperCI
-       )) +
-    geom_pointrange() +
-    coord_flip() +
-    ylab("Mean Effect") +
-    xlab("Scenario") +
-    ggtitle("Mean Effect of Focal Events under Different Scenarios") +
-    geom_hline(yintercept = true_effect,
-               linetype = "dashed",
-               color = "red") 
+ggplot(exclusion_summary,
+       aes(x = mean_est, y = factor(rule, levels = rev(rule_order)), xmin = lo, xmax = hi)) +
+  geom_vline(data = truth_line, aes(xintercept = truth), linetype = "dashed", color = "red") +
+  geom_pointrange() +
+  facet_wrap(~scenario, ncol = 1, scales = "free_y") +
+  labs(x = "Estimated mean CAR (%)", y = NULL)
 ```
 
-As shown in Figure \@ref(fig:es-correlated-uncorrelated-sim), the inclusion of correlated events demonstrates minimal impact on the estimation of our focal events. Conversely, excluding these correlated events can diminish our statistical power. This is true in cases of pronounced correlation.
+```{r es-exclusion-sim-table}
+exclusion_summary |>
+  select(scenario, rule, truth, mean_est, bias, rmse, coverage, kept) |>
+  knitr::kable(
+    digits = c(0, 0, 2, 2, 2, 3, 2, 0),
+    col.names = c("Scenario", "Rule", "Truth", "Mean estimate", "Bias", "RMSE",
+                  "95% CI coverage", "Events kept"),
+    caption = "Bias, root mean squared error, coverage of the nominal 95% confidence interval and average sample size of each exclusion rule, over 300 simulated samples of 1,000 focal events."
+  )
+```
 
-However, the consequences of excluding unrelated events are notably more significant. It becomes evident that by omitting around 40 unrelated events from our study, we lose the ability to accurately identify the true effects of the focal events. In reality and within research, we often rely on the Key Developments database, excluding over 150 events, a practice that can substantially impair our capacity to ascertain the authentic impact of the focal events.
+Figure \@ref(fig:es-correlated-uncorrelated-sim) and Table \@ref(tab:es-exclusion-sim-table) show four results.
 
-This little experiment really drives home the point: you had better have a good reason to exclude an event from your study.
+-   **A. Other news is pure noise.** When the other news has a mean return of zero, both rules are unbiased and their confidence intervals keep nominal coverage. Excluding confounded events only discards observations.
+-   **B. Other news moves prices.** When the co-occurring news returns +1% on average, keeping confounded events adds about 0.3 percentage points (30% of events times 1%) to the estimate, and the nominal 95% interval almost never covers the truth. Excluding them removes the bias.
+-   **C. Confounded events have no effect.** Suppose firms pair weak announcements with other news, so the focal effect is zero for confounded events and 1.5% for the rest. Excluding confounded events then estimates the effect among unconfounded events (1.5%) rather than the average over all events (1.05%), and it is now the biased rule. Keeping them is unbiased.
+-   **D. Screening uncorrelated news.** Excluding events touched by news unrelated to the focal event leaves the estimate unbiased, but every category removes events. With 150 categories that each touch 2% of events, only about 5% of the sample survives ($0.98^{150}$), and the RMSE is nearly five times that of the full sample.
+
+Neither rule is right in general. Keeping confounded events is unbiased only if the other news has a zero mean return; excluding them is unbiased only if confounded and unconfounded events have the same focal effect. The data cannot separate the two, because the difference between the two estimates mixes the return to the news with any difference in focal effects. In practice:
+
+1.  Exclude for a reason. Screen only news that plausibly moves the price within the event window, chosen before seeing the results, rather than every Key Developments category.
+2.  Report both estimates. A small difference between them, as @sorescu2017 find, is consistent with scenario A but does not prove it, because a news return and a difference in focal effects of opposite signs can cancel.
+3.  State which assumption the headline estimate needs, and argue for it from the setting, for example why the co-occurring news should have no average price effect.
+
+A related choice, dropping events whose estimation window contains an earlier event of the same firm, is better handled by removing the contaminated days from the estimation window than by dropping the event, which costs power [@aktas2007event].
 
 ------------------------------------------------------------------------
 
