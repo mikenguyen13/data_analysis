@@ -16,6 +16,8 @@ When these conditions are not met, the event study documents a correlation betwe
 A separate and harder question, even granting all three conditions, is whether abnormal returns track the *ex-post value* created by the event. Section \@ref(sec-car-value-creation-gap) reviews the @bendavid2026missing evidence that for corporate acquisitions the answer is essentially no: announcement CAR is uncorrelated with ex-post value-creation measures, and is in fact dominated by news about the standalone acquirer rather than news about the deal. The implication for the rest of this chapter is that "abnormal returns describe a price reaction" and "abnormal returns measure value creation" are two separate empirical claims, and the second requires more than the four foundational assumptions.
 :::
 
+This chapter covers the method and the assumptions behind it: what each design identifies, why a test statistic fails, and how to tell from the data which failure a sample has. For implementation it relies on the [`eventstudyfin`](https://mikenguyen13.github.io/eventstudyfin/) package, which computes abnormal returns, CARs and BHARs under a range of expected-return models, with test statistics validated against their published formulas and against other implementations. The [quick start](https://mikenguyen13.github.io/eventstudyfin/articles/eventstudyfin.html) runs a first event study in a few lines, and the [complete guide](https://mikenguyen13.github.io/eventstudyfin/articles/complete-guide.html) works through a full study from design to publication tables.
+
 The first event study was conducted by @dolley1933characteristics, while @campbell1998econometrics formalized the methodology for modern applications. Later, @dubow2006measuring developed a metric to assess market transparency (i.e., a way to gauge how "clean" a market is) by tracking unusual stock price movements before major regulatory announcements. Their study found that abnormal price shifts before announcements could indicate insider trading, as prices reacted to leaked information before official disclosures.
 
 **Advantages of [Event Studies](#sec-event-studies)**
@@ -79,7 +81,7 @@ The space of plausible event studies is far from exhausted. Major advertising ca
 
 The interpretation of an event study, whether descriptive or causal, rests on a small set of assumptions about how prices, information, and the firm's stakeholders interact. None of these are testable in the strong sense that randomization is, and each fails in identifiable ways. Reading the four assumptions below as licensing claims, each one buying you a specific interpretation, is more useful than reading them as a checklist.
 
-The **Efficient Market Hypothesis** [@fama1970efficient] is the load-bearing assumption. It says that stock prices fully and instantly reflect publicly available information, so a measurable price reaction in the days surrounding an event is interpretable as the market's revaluation of the firm in light of the event's news content. When EMH holds in its strong form, the event window is exactly where the news shows up; when it holds only weakly (information leaks before the announcement, prices drift in the days after), the analyst must widen the window or accept that the estimated abnormal return is contaminated. EMH is not all-or-nothing in practice, and most modern event studies assume a semi-strong form (prices reflect public information) rather than a strong form (prices reflect all information including private signals).
+The **Efficient Market Hypothesis** [@fama1970efficient] is the assumption the method rests on. It says that stock prices fully and instantly reflect publicly available information, so a measurable price reaction in the days surrounding an event is interpretable as the market's revaluation of the firm in light of the event's news content. When EMH holds in its strong form, the event window is exactly where the news shows up; when it holds only weakly (information leaks before the announcement, prices drift in the days after), the analyst must widen the window or accept that the estimated abnormal return is contaminated. EMH is not all-or-nothing in practice, and most modern event studies assume a semi-strong form (prices reflect public information) rather than a strong form (prices reflect all information including private signals).
 
 The **stock market as a proxy for firm value** assumption says that the price of equity is a meaningful summary of the firm's value to its primary stakeholders. This is uncontroversial in finance applications where shareholders are the relevant audience. It is more contested in marketing or management applications, where the relevant audience is sometimes customers, employees, or regulators, and where firm value to those stakeholders is not perfectly tracked by share prices. The closer the research question is to "what did this event do to shareholder wealth?", the better this assumption holds; the further it is from that question, the more the analyst should report alternative outcome measures alongside abnormal returns.
 
@@ -483,9 +485,38 @@ Trade-Off:
 
 Thus, an optimal event window balances precision (avoiding confounds) and completeness (capturing true market reaction).
 
+### Three Problems a Test Must Survive {#sec-es-three-problems}
+
+Every test in this section compares an average abnormal return with an estimate of its sampling variation. The tests differ in where they get that estimate, and each source fails under a different condition. Three conditions settle most choices.
+
+1.  **Event-induced variance.** Events often make returns more volatile, so the variance measured in the estimation window understates the variance of event-window returns. A test that scales by the estimation-window variance rejects a true null too often. Tests that re-estimate the variance from the cross-section of event-window CARs, the cross-sectional $t$ and BMP, are immune to this [@boehmer1991eventstudy].
+2.  **Cross-sectional correlation.** Events that share calendar dates share industry and other common shocks that the expected-return model does not remove, so their abnormal returns are correlated and the sample carries less information than its $N$ suggests. If the $N$ abnormal returns have average pairwise correlation $\bar r$, a test that assumes independence understates the variance of the mean CAR by the factor $(1 + (N - 1)\bar r)/(1 - \bar r)$ [@kolari2010event]. The factor grows with $N$, so a larger sample makes the problem worse, not better.
+3.  **Non-normality.** Daily abnormal returns are fat-tailed and skewed, and long-horizon BHARs are strongly right-skewed. Mean-based tests lean on the central limit theorem, and skewness slows its arrival. Rank and generalized sign tests do not need normality [@corrado1989nonparametric; @cowan1992nonparametric; @kolari2011nonparametric], and the skewness-adjusted $t$ corrects the mean-based test for BHARs [@lyon1999improved].
+
+Table \@ref(tab:es-test-robustness) maps the common tests onto the three problems. Each test name links to its help page in `eventstudyfin`.
+
+| Test | Robust to | Breaks when |
+|------|-----------|-------------|
+| [`t`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_t.html) | Event-induced variance | Events share dates, CARs are skewed |
+| [`patell`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_patell.html) | Unequal variance across firms | The event raises volatility, events share dates |
+| [`bmp`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_bmp.html) | Event-induced variance, unequal variance across firms | Events share dates |
+| [`kp`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_kp.html) | Event-induced variance, correlation of same-date events | Residuals are correlated but events fall on different dates (it over-corrects) |
+| [`crude`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_crude.html) | Correlation of same-date events | The event raises volatility |
+| [`cluster`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_cluster.html) | Correlation of same-date events, event-induced variance | There are fewer than about 20 distinct event dates |
+| [`corrado`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_corrado.html) | Non-normality, correlation of same-date events | The event raises volatility |
+| [`sign`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_sign.html) | Non-normality | Abnormal returns are skewed, events share dates |
+| [`gen_sign`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_gen_sign.html) | Non-normality, skewness, event-induced variance | Events share dates |
+| [`grank`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_grank.html) | Non-normality, event-induced variance, correlation of same-date events | None of the three. It tests CARs only, not BHARs |
+| [`wilcoxon`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_wilcoxon.html) | Non-normality, if symmetric | Abnormal returns are skewed, events share dates |
+| [`skew_adj_t`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_skew_adj_t.html) | Skewness, the main problem of BHARs | Tails are fat, events share dates |
+
+Table: (\#tab:es-test-robustness) Event-study test statistics by the problems they survive and the conditions that break them. Names are the `test` arguments of `eventstudyfin::es_test()`.
+
+The subsections below explain the tests. Section \@ref(sec-es-running-tests) runs them and checks the three problems on a sample, Section \@ref(sec-es-wrong-test-cost) measures what each test costs when its problem is present, and Section \@ref(sec-es-common-mistakes) collects the mistakes that follow from ignoring them.
+
 ### Parametric Tests
 
-@brown1985using provide evidence that parametric tests perform well even under non-normality, as long as the sample includes at least five securities. This is because the distribution of abnormal returns converges to normality as the sample size increases.
+@brown1985using provide evidence that parametric tests perform well even under non-normality, as long as the sample includes at least five securities. This is because the distribution of the average abnormal return converges to normality as the sample size increases.
 
 #### Power of Parametric Tests
 
@@ -524,7 +555,7 @@ Misspecification may occur due to:
 
 -   **Non-normality** of abnormal returns (though event study design often forces normality).
 
-To address these concerns, [Patell Standardized Residuals](#patell-standardized-residual-psr) provide a robust alternative.
+Because it takes its variance from the cross-section of event-window CARs, the cross-sectional $t$ survives event-induced variance but not cross-sectional dependence. [Patell Standardized Residuals](#patell-standardized-residual-psr) address a different problem, unequal variance across firms, and do so with the estimation-window variance, which makes them vulnerable to event-induced variance (Section \@ref(sec-bmp-test)).
 
 ------------------------------------------------------------------------
 
@@ -535,7 +566,7 @@ To address these concerns, [Patell Standardized Residuals](#patell-standardized-
 Since the market model relies on observations outside the event window, it introduces prediction errors beyond true residuals. PSR corrects for this:
 
 $$
-AR_{it} = \frac{\hat{u}_{it}}{s_i \sqrt{C_{it}}}
+SAR_{it} = \frac{\hat{u}_{it}}{s_i \sqrt{C_{it}}}
 $$
 
 where:
@@ -580,7 +611,7 @@ A subtler inferential problem arises when the estimation window itself is dirty.
 
 ### Non-Parametric Tests
 
-Non-parametric tests do not assume a specific return distribution, making them robust to non-normality and heteroskedasticity.
+Non-parametric tests do not assume a specific return distribution, making them robust to non-normality and heteroskedasticity. They are not robust to the other two problems by default. A rank test that takes its scale from the estimation window inherits the event-induced variance problem, and a test on the cross-section of CARs, such as the sign test, still treats events as independent (Table \@ref(tab:es-test-robustness)).
 
 #### Sign Test
 
@@ -589,23 +620,13 @@ The Sign Test assumes symmetric abnormal returns around zero.
 -   Null hypothesis ($H_0$): Equal probability of positive and negative abnormal returns.
 -   Alternative hypothesis ($H_A$): More positive (or negative) abnormal returns than expected.
 
-```{r, eval = FALSE}
-# Perform a sign test using binomial test
-binom.test(x = sum(CAR > 0), n = length(CAR), p = 0.5)
-```
-
 #### Wilcoxon Signed-Rank Test
 
-The Wilcoxon Signed-Rank Test allows for non-symmetry in returns.
+The Wilcoxon Signed-Rank Test uses the size of each abnormal return as well as its sign. Under the null it assumes the abnormal returns are symmetric around zero, so skewness breaks it just as it breaks the sign test.
 
 -   Use case: Detects shifts in the distribution of abnormal returns.
 
 -   More powerful than the sign test when return magnitudes matter.
-
-```{r, eval = FALSE}
-# Perform Wilcoxon Signed-Rank Test
-wilcox.test(CAR, mu = 0)
-```
 
 #### Generalized Sign Test
 
@@ -619,32 +640,80 @@ The Corrado Rank Test [@corrado1989nonparametric] is a rank-based test for abnor
 
 -   More robust than the t-test under non-normality.
 
-```{r}
-# Load necessary libraries
-library(tidyverse)
+-   Weakness: Ranks each day against the event's estimation window, so it over-rejects when the event raises volatility.
 
-# Simulate abnormal returns (CAR)
-set.seed(123)
-df_returns <- tibble(
-    firm_id = 1:100,  # 100 firms
-    CAR = rnorm(100, mean = 0.02, sd = 0.05)  # Simulated CAR values
-)
+### Running the Tests {#sec-es-running-tests}
 
-# Parametric T-Test for CAR
-t_test_result <- t.test(df_returns$CAR, mu = 0)
+`eventstudyfin` runs every test in Table \@ref(tab:es-test-robustness) from one fitted model in three steps. `es_data()` aligns returns and event dates on a trading calendar and sets the windows, by default an estimation window of trading days $(-250, -11)$ and an event window of $(-10, 10)$. `es_fit()` estimates the expected-return model on each event's estimation window. `es_test()` computes the statistics over a test window, by default the three days $(-1, 1)$. The bundled data `sim_returns` and `sim_events` hold 40 firms with one event each, spread over a year, simulated with normal shocks, constant volatility and a 1.5 percent abnormal return on day 0.
 
-# Non-parametric tests
-sign_test_result <- binom.test(sum(df_returns$CAR > 0), n = nrow(df_returns), p = 0.5)
-wilcox_test_result <- wilcox.test(df_returns$CAR, mu = 0)
-
-# Print results
-list(
-    T_Test = t_test_result,
-    Sign_Test = sign_test_result,
-    Wilcoxon_Test = wilcox_test_result
-)
-
+```{r es-have-eventstudyfin, include = FALSE}
+# eventstudyfin is on GitHub, not CRAN, so its chunks run only where it is installed
+have_esf <- requireNamespace("eventstudyfin", quietly = TRUE)
 ```
+
+```{r es-test-battery, eval = have_esf}
+# pak::pak("mikenguyen13/eventstudyfin")
+library(eventstudyfin)
+
+d <- es_data(sim_returns, sim_events, market = "mkt")
+fit <- es_fit(d, model = "market")
+es_test(fit, test = c("t", "patell", "bmp", "kp", "corrado", "gen_sign", "grank"),
+        window = c(-1, 1))[c("test", "estimate", "statistic", "p_value")]
+```
+
+These seven tests are the default battery of `es_test()`: the cross-sectional $t$, Patell, BMP and KP, which correct Patell for event-induced variance and then for cross-sectional correlation, and three nonparametric tests. The estimate is the same mean CAR in every row, because the tests differ only in how they judge it. Here all seven reject. Whether they deserve trust is a separate question, which `es_diagnose()` answers by measuring each problem on the sample.
+
+```{r es-diagnose, eval = have_esf}
+es_diagnose(fit)
+```
+
+Where a problem inflates the variance of the mean CAR, `es_diagnose()` converts it into the rejection rate a nominal 5 percent test would have if it ignored the problem, and flags the check when that rate exceeds 10 percent. It lists the tests each flagged problem invalidates and ends with the tests that survive all of them. Nothing is flagged here, as expected from independent firms, normal shocks and constant volatility, so the seven tests agree for good reason. The skewness and tail checks are rules of thumb rather than size calculations. [`es_placebo()`](https://mikenguyen13.github.io/eventstudyfin/reference/es_placebo.html) measures the size of each test directly, on placebo event dates drawn from the sample's own returns.
+
+### What the Wrong Test Costs {#sec-es-wrong-test-cost}
+
+@brown1985using measured the specification of event-study tests by simulation: draw many samples in which the null is true, run each test, and count rejections. A correctly specified 5 percent test rejects in about 5 percent of samples. `eventstudyfin` ships the results of such an experiment as `bw_results`, with returns simulated from a known model rather than drawn from CRSP: 500 samples of 50 events each, a market model and a one-day test window, in a baseline scenario and two scenarios that switch on the problems of Section \@ref(sec-es-three-problems). Table \@ref(tab:es-bw-size) shows the rejection rates when the true abnormal return is zero.
+
+```{r es-bw-size, eval = have_esf}
+bw_results |>
+  filter(abnormal == 0) |>
+  select(test, scenario, rejection_rate) |>
+  pivot_wider(names_from = scenario, values_from = rejection_rate) |>
+  knitr::kable(
+    digits = 3,
+    col.names = c("Test", "Normal", "Fat tails, 2x event variance", "Same date, correlation 0.2"),
+    caption = "Size of event-study tests: the share of 500 simulated samples of 50 events in which a nominal 5 percent test rejects a true null of zero abnormal return. Market model, one-day test window. Given the simulation error, rates between about 3 and 7 percent are consistent with correct size. Source: the Brown-Warner simulation stored in eventstudyfin."
+  )
+```
+
+The first column is the baseline. With normal shocks, dispersed event dates and constant volatility, every test holds its size. The second column adds fat tails and doubles the variance on the event day. Patell and the crude dependence adjustment, which take their variance from the estimation window, now reject a true null 19.4 and 17.8 percent of the time, and the Corrado rank test, whose ranks are scaled by the same window, 10.2 percent. BMP, KP and the cross-sectional $t$ stay at 5 percent. The third column puts all 50 events on one date with a residual correlation of 0.2. Every test that treats events as independent now rejects more than half the time. BMP rejects in 57.4 percent of samples, close to the 59 percent implied by the variance factor of Section \@ref(sec-es-three-problems), $(1 + 49 \times 0.2)/(1 - 0.2) = 13.5$. KP, crude, Corrado and GRANK stay between 4 and 7 percent.
+
+Only KP and GRANK hold their size in all three columns, and in this simulation robustness costs them little power. With a 0.5 percent abnormal return in the baseline scenario, KP and GRANK detect it in 47 and 46 percent of samples, against 47 percent for BMP (the rows of `bw_results` with a nonzero abnormal return).
+
+### Common Mistakes {#sec-es-common-mistakes}
+
+Each mistake below is an analysis that looks reasonable, followed by what reveals it and the fix.
+
+1.  **Reporting Patell's Z for events that raise volatility.** Earnings announcements, mergers and regulatory rulings often widen the spread of returns on the event day, but Patell's Z [@patell1976corporate] still divides by the quieter estimation-window variance. The `event_variance` check of `es_diagnose()` reveals the problem by comparing the cross-sectional variance of standardized CARs with its null value, and Table \@ref(tab:es-bw-size) shows its cost: 19.4 percent rejections of a true null from a nominal 5 percent test. Report BMP or GRANK instead, or next to Patell when a replication has to reproduce it (Section \@ref(sec-csr-materiality-replication)).
+
+2.  **Treating events that share a date as independent.** A regulation, court ruling or macroeconomic announcement that hits 50 firms on one day yields 50 correlated abnormal returns, not 50 independent ones. The `correlation` check of `es_diagnose()` estimates the residual correlation on the days the event windows share and converts it into the size of a test that ignores it. With a correlation of only 0.2, the $t$, BMP and sign tests reject a true null more than half the time (Table \@ref(tab:es-bw-size)). Use KP, GRANK or the crude adjustment instead, or the date-clustered `cluster` test when there are many event dates. KP is not a universal fix, though. It corrects with the average correlation over all pairs of events, so when events fall on different dates but their residuals still move together, it over-corrects and almost never rejects. The `kp_calibration` check flags that case, and the overlap-weighted `kp_overlap` test of @kolari2018event, which counts only the days two windows share, fixes it. Section \@ref(sec-cross-sectional-dependence) works through an example.
+
+3.  **Treating "nonparametric" as "assumption-free".** Moving to a sign or rank test because returns are fat-tailed solves one problem and can leave the other two in place. The plain sign test assumes half of all abnormal returns are positive under the null, but right-skewed daily returns put fewer than half above zero even when the mean is zero [@cowan1992nonparametric]. The Corrado rank test ranks against the estimation window, so it over-rejects when the event raises volatility (10.2 percent in Table \@ref(tab:es-bw-size)). Both sign tests treat events as independent and reject more than half the time with same-date events. The `event_variance` and `correlation` checks name the tests each problem invalidates, and the share of positive abnormal returns in the estimation window shows how far the sign test's one half is off. The generalized sign test replaces one half with that share, and GRANK survives all three problems in the simulation.
+
+4.  **Testing BHARs with the plain $t$.** Over a year or more, compounding makes BHARs right-skewed, and the mean-based $t$ then misstates significance [@barber1997firm; @lyon1999improved]. The `skewness` check of `es_diagnose()` with `measure = "bhar"` reveals it, as the example after this list shows. Use the skewness-adjusted $t$, which `es_test()` runs by default for BHARs, or its bootstrap version, `es_bootstrap(method = "skew_adj")` [@lyon1999improved]. Two limits remain. The adjustment over-rejects when tails are fat (8.0 percent in Table \@ref(tab:es-bw-size)), which the `tails` check flags. It also does nothing for correlation (59.0 percent with same-date events), a bigger threat at long horizons because holding periods overlap in calendar time. [Calendar-time portfolios](#sec-calendar-time-portfolio-abnormal-returns) absorb that overlap.
+
+5.  **Letting a firm's other events into its estimation window.** For serial acquirers or quarterly earnings announcers, a 250-day estimation window that ends just before one event contains the firm's earlier events, whose large returns inflate the residual variance and can bias the market model [@aktas2007event]. `es_data()` reveals the overlap by marking each affected event as `"contaminated_estimation"` in `$events$overlap` and reporting how many estimation-window days it masked. Its default, `overlap = "mask"`, removes those days from the estimation window and keeps the event. Dropping the affected events instead costs power and, with periodic events, keeps only each firm's first one, which changes the estimand (Section \@ref(sec-es-exclusion-sim)).
+
+The fourth mistake is easy to reproduce. Below, 80 events with no abnormal return are each held for a year against the market index.
+
+```{r es-bhar-skewness, eval = have_esf}
+lsim <- es_simulate(n_events = 80, pre_days = 260, post_days = 260, seed = 4)
+fit_long <- es_fit(es_data(lsim$returns, lsim$events, market = "mkt",
+                           estimation_window = c(-260, -21),
+                           event_window = c(-20, 250), quiet = TRUE))
+es_diagnose(fit_long, window = c(1, 250), measure = "bhar", benchmark = "market")
+```
+
+The BHARs are right-skewed even though no event moved prices, so the check flags every mean-based test, the plain $t$ among them, and keeps the skewness-adjusted $t$ among the survivors.
 
 ------------------------------------------------------------------------
 
@@ -705,7 +774,7 @@ A useful data source for identifying confounding events is **Capital IQ's Key De
 
 ------------------------------------------------------------------------
 
-### Simulation Study: Should We Exclude Correlated and Uncorrelated Events?
+### Simulation Study: Should We Exclude Correlated and Uncorrelated Events? {#sec-es-exclusion-sim}
 
 Whether to drop focal events that share their window with other news is a question about bias, not only about power. Dropping them helps when the other news moves prices on average. It hurts when the confounded events would have reacted differently to the focal news itself, because the remaining sample then answers a different question. A simulation makes the trade-off concrete.
 
@@ -870,29 +939,29 @@ The fixes operate either at the input or at the inference stage. At the input st
 
 ------------------------------------------------------------------------
 
-### Cross-Sectional Dependence Bias
+### Cross-Sectional Dependence Bias {#sec-cross-sectional-dependence}
 
 Cross-sectional dependence in returns biases standard-deviation estimates downward, which in turn inflates test statistics whenever multiple firms experience the event on the same date. @mackinlay1997event flagged the issue early on, noting that the problem becomes acute when firms in the same industry or market share event dates and so face common shocks that the independence assumption simply cannot accommodate. @wiles2012effect document the consequences empirically: in concentrated industries, the dependence is severe enough to materially inflate test statistics, and the apparent significance of an event can dissolve once the correction is applied.
 
 Two corrections are standard in the literature, and they target the bias from different angles. The **Calendar-Time Portfolio Abnormal Returns (CTAR)** approach [@jaffe1974special] reorganizes the data into calendar-time portfolios so that all firms experiencing the event on the same day enter as a single portfolio observation rather than as multiple correlated observations. The dependence problem disappears by construction because there is no longer cross-firm variation within a portfolio. The **time-series standard-error correction** of @brown1980measuring takes the opposite route: keep the firm-level structure but estimate the variance from the time-series of the cross-sectional aggregate, capturing the dependence in the variance estimate rather than averaging it away. Both approaches are well-tested in the literature; the choice between them often comes down to whether the analyst wants firm-level attribution (Brown-Warner) or pooled portfolio-level inference (Jaffe).
 
-```{r}
-# Load required libraries
-library(sandwich)  # For robust standard errors
-library(lmtest)    # For hypothesis testing
+The tests of Section \@ref(sec-es-three-problems) build these corrections into the test statistic. In `eventstudyfin` the Brown-Warner correction is the `crude` test, `es_portfolio()` forms Jaffe's portfolios, one per event date by default, and the Kolari-Pynnonen and date-clustered tests are two further answers. The simulation below has ten firms in one industry, each hit by the same 30 announcements a quarter apart, no true effect, and a residual correlation of 0.3 between firms on the same day.
 
-# Simulated dataset
-set.seed(123)
-df_returns <- data.frame(
-    event_id = rep(1:100, each = 10),
-    firm_id = rep(1:10, times = 100),
-    abnormal_return = rnorm(1000, mean = 0.02, sd = 0.05)
-)
-
-# Cross-sectional dependence adjustment using clustered standard errors
-model <- lm(abnormal_return ~ 1, data = df_returns)
-coeftest(model, vcov = vcovCL(model, cluster = ~event_id))
+```{r es-same-date-events, eval = have_esf}
+sim <- es_simulate(n_events = 300, events_per_firm = 30, clustered = TRUE,
+                   cross_correlation = 0.3, seed = 1)
+fit_same <- es_fit(es_data(sim$returns, sim$events, market = "mkt", quiet = TRUE))
+es_diagnose(fit_same)
+es_test(fit_same, test = c("t", "bmp", "kp", "kp_overlap", "cluster"))[
+  c("test", "statistic", "p_value")]
 ```
+
+`es_diagnose()` flags two problems. Events on the same date share shocks, so a test that treats the 300 events as independent would reject a true null about 31 percent of the time. KP would over-correct, because the average correlation over all pairs of events is several times the correlation on the days their windows actually share, as most pairs fall on different dates. In this draw the $t$ and BMP tests call the nonexistent effect significant at 5 percent, and the other three do not. Each test fits a different sample.
+
+-   `bmp` when events fall on different dates, so no two event windows share a day.
+-   `kp` when all events share one date, the full clustering it was built for.
+-   `kp_overlap` when event windows overlap only in part, as here, because it weights each pair's correlation by the days the two windows share [@kolari2018event].
+-   `cluster` when there are many event dates with several events on each, because it clusters standard errors by event date, as @goldsmith2025causal recommend. `es_diagnose()` warns when there are fewer than 20 dates.
 
 ### Sample Selection Bias
 
@@ -2153,6 +2222,7 @@ The toolchain has expanded substantially since the first edition of this chapter
 
 | Package                                       | Language | What it does                                                                                                                            |
 |-----------------------------------------------|----------|----------------------------------------------------------------------------------------------------------------------------------------|
+| `eventstudyfin`                               | R        | AR, CAR and BHAR under expected-return models from the market model to Fama-French and q-factor models, with 28 test statistics and `es_diagnose()` to check their assumptions on the sample. Also control-firm ATT estimators with placebo or event-date clustered inference following @goldsmith2025causal, and Brown-Warner size and power simulation. Installable from `mikenguyen13/eventstudyfin` |
 | `eventstudies`                                | R        | Classical short-window event studies; bootstrap inference plus t-test and Patell; maintained at `xKDR/eventstudies` on GitHub          |
 | `erer`                                        | R        | Compact implementation of the canonical market-model event study with built-in plotting                                                 |
 | `estudy2`                                     | R        | Most complete suite of parametric and nonparametric tests, including Patell, BMP, Kolari-Pynnonen ADJ-BMP, GRANK, Corrado, Cowan; installable from `irudnyts/estudy2` |
@@ -2199,6 +2269,9 @@ install.packages(
         "tidyverse"
     )
 )
+
+# Not on CRAN:
+# remotes::install_github("mikenguyen13/eventstudyfin")
 
 # Packages with active GitHub development branches that may be ahead of CRAN:
 # remotes::install_github("irudnyts/estudy2")
