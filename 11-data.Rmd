@@ -3398,3 +3398,156 @@ plot_waterfall(get_log(sample_log))
 ```
 
 Three habits make the audit trail most useful. First, log the reason for each filter in words at the moment the code is written, not after the fact; the description column is the difference between an audit trail and a row count. Second, treat any step with an unexpected sign as a bug until proven otherwise: a left join should never change the row count, so a positive change there is the signature of a duplicated key on the right-hand table. Third, archive the log alongside the analysis output, so that when the raw data are refreshed the two logs can be diffed line by line. The same table doubles as the attrition documentation that journals increasingly require and that expert reports in litigation must provide as a matter of course.
+
+## Data Dictionaries and Version Diffs {#sec-data-dictionaries}
+
+The audit trail above records how one analysis sample was built. Two related problems remain once data outlive a single project. The first is meaning: a column called `rev` may be net or gross revenue, in thousands or billions, and only the person who built it knows. The second is change: when a data provider refreshes a table, or a colleague reruns a pipeline, someone has to say what moved between the old and new version before anyone trusts the new one. Datasheets were proposed for the first problem at the level of a whole dataset [@gebru2021datasheets]. This section works one level down, at the column, and pairs it with a disciplined way to review changes. Both practices matter most for teams that publish or sell data, where a silent change becomes someone else's wrong estimate.
+
+### A Dictionary That Is Also a Contract
+
+A data dictionary is most useful when it is machine-readable, because then it can be checked against the data rather than drifting away from it. The [`data-dict.yaml`](https://data-dict.tidyverse.org) specification, maintained in the tidyverse organization, is one such format. A single YAML file describes the tables, the grain of each table, every column's type, units and representative values, the keys, the joins between tables, and any rules the values must obey. A command-line validator, `data-dict`, then checks the file at three levels: that the dictionary itself is well formed, that the data's column names and types match it, and that the data's values satisfy its constraints. The same validator renders the dictionary as a self-contained HTML page, which is the documentation a data user actually reads. Because the dictionary is plain text and the validator is a standalone binary, the same file serves analysts working in R, Python or SQL. It installs from CRAN (the `datadict` package, which wraps the binary), from PyPI (`data-dict-yaml`), or as a prebuilt download. The format is still pre-1.0, so pin the version you adopt.
+
+To make this concrete, consider a vendor that delivers a firm-level extract. Last year's release and this year's restated release are written to Parquet, the columnar format the validator reads.
+
+```{r data-dict-setup, message=FALSE}
+library(dplyr)
+library(tibble)
+
+dd_dir <- file.path(tempdir(), "firm-extract")
+dir.create(dd_dir, showWarnings = FALSE)
+
+release_2024 <- tibble(
+    tax_id   = c("0100109106", "0300588569", "0101248141",
+                 "0400101394", "0302712571"),
+    year     = 2024L,
+    province = c("Ha Noi", "Ho Chi Minh", "Ha Noi", "Da Nang", "Ho Chi Minh"),
+    revenue  = c(1520.4, 860.0, 312.7, 95.3, 2410.9)
+)
+
+# The restated release: one firm exits, one enters, one revenue figure is
+# restated, a new column appears, and a pipeline bug flips a sign.
+release_2025 <- release_2024 |>
+    filter(tax_id != "0400101394") |>
+    bind_rows(tibble(tax_id = "0105937733", year = 2024L,
+                     province = "Ha Noi", revenue = 48.2)) |>
+    mutate(
+        revenue   = case_when(
+            tax_id == "0300588569" ~ 902.5,
+            tax_id == "0101248141" ~ -312.7,
+            .default = revenue
+        ),
+        employees = c(4100L, 1250L, 610L, 9800L, 85L)
+    )
+
+nanoparquet::write_parquet(release_2024, file.path(dd_dir, "firms_2024.parquet"))
+nanoparquet::write_parquet(release_2025, file.path(dd_dir, "firms.parquet"))
+```
+
+The dictionary was written for last year's release. Note what it records that a column list alone would not: the grain of the table, that the tax code is text so leading zeros survive, the units of revenue, that the key is the pair of firm and year, and the rule that revenue cannot be negative. The chunk below writes the file next to the data.
+
+```{cat, data-dict-yaml, engine.opts = list(file = file.path(dd_dir, "data-dict.yaml"), lang = "yaml")}
+$version: 0.1.0
+$learn_more: https://data-dict.tidyverse.org/
+name: firm_extract
+label: Firm revenue extract
+description: >
+  Each row is one firm in one fiscal year. Covers non-financial firms
+  that filed an annual report for the year.
+tables:
+  - name: firms
+    source:
+      parquet: firms.parquet
+    columns:
+      - name: tax_id
+        label: Tax identification number
+        type: string
+        constraints: [primary_key]
+        description: Ten-digit tax code, stored as text to keep leading zeros.
+        examples: ["0100109106", "0101248141", "0300588569", "0302712571"]
+      - name: year
+        label: Fiscal year
+        type: number(ordinal)
+        constraints: [primary_key]
+        range: [2024, 2024]
+      - name: province
+        type: enum
+        values: [Ha Noi, Ho Chi Minh, Da Nang]
+      - name: revenue
+        label: Net revenue
+        type: number(quantity)
+        units: billion VND
+        range: [95.3, 2410.9]
+        constraints:
+          - required
+          - assert: revenue >= 0
+```
+
+With the validator on the path, one command checks this year's release against last year's promises. The chunk runs only where the binary is installed (`datadict::dd_install()` downloads it from R, and `datadict::dd_validate_data()` runs the same check and writes an HTML report).
+
+```{r data-dict-validate, eval = nzchar(Sys.which("data-dict"))}
+dict <- file.path(dd_dir, "data-dict.yaml")
+system2("data-dict", c("validate-spec", dict))
+system2("data-dict", c("validate-meta", dict))
+system2("data-dict", c("validate-data", dict))
+```
+
+On this release the validator should stop on the negative revenue, because an assertion that fails is an error, and it should warn that `employees` is in the data but not in the dictionary. That split is deliberate. Errors are broken promises and should fail the pipeline. Warnings are drift, where the data have moved ahead of their documentation, and should be fixed the next time someone touches the table. The validator can also translate the dictionary's assertions into R, Python or SQL (`data-dict translate`), so the same rule can run inside an existing pipeline check rather than living in two places.
+
+### Reviewing What Changed Between Versions
+
+Validation says whether the new release keeps its promises. It does not say what changed, and many consequential changes break no rule at all: a restated revenue figure, a firm that quietly left the sample, a province recoded. Reviewing those needs a diff between versions, matched on the table's key rather than on row position. The function below is a minimal version in `dplyr`.
+
+```{r data-diff-versions}
+diff_versions <- function(old, new, key) {
+    stopifnot(!anyDuplicated(old[key]), !anyDuplicated(new[key]))
+    common <- intersect(setdiff(names(old), key), setdiff(names(new), key))
+    both   <- inner_join(old, new, by = key, suffix = c(".old", ".new"))
+
+    cells <- lapply(common, function(col) {
+        o   <- both[[paste0(col, ".old")]]
+        n   <- both[[paste0(col, ".new")]]
+        hit <- !(o == n) | xor(is.na(o), is.na(n))
+        hit[is.na(hit)] <- FALSE
+        bind_cols(both[hit, key],
+                  tibble(column = col,
+                         old = as.character(o[hit]),
+                         new = as.character(n[hit])))
+    })
+
+    list(
+        columns_added   = setdiff(names(new), names(old)),
+        columns_dropped = setdiff(names(old), names(new)),
+        rows_added      = anti_join(new, old, by = key),
+        rows_dropped    = anti_join(old, new, by = key),
+        cells_changed   = bind_rows(cells)
+    )
+}
+
+changes <- diff_versions(release_2024, release_2025, key = c("tax_id", "year"))
+changes$columns_added
+changes$rows_dropped
+changes$rows_added
+changes$cells_changed
+```
+
+The output is a change log a reviewer can sign off line by line: one new column, one firm out, one firm in, and two edited cells. The restatement of `0300588569` is expected. The sign flip on `0101248141` is the bug. The duplicate-key check at the top matters. If the key is not unique in either version, a keyed comparison silently multiplies rows, the same failure the audit trail flags for joins.
+
+For production use, mature tools do the same job with more care for types, tolerances and large tables: `diffdf` and `daff` in R, and `datacompy` in Python. A newer command-line tool, [`data-diff`](https://github.com/hadley/data-diff), compares two Parquet files and describes the changes as row and column operations (additions, drops, renames, edits and reorders), choosing the shortest description that explains them and offering an interactive view. At the time of writing it has no release or license, so treat it as one to watch rather than one to build a pipeline on.
+
+```{bash data-diff-cli, eval = FALSE}
+data-diff firms_2024.parquet firms.parquet --key tax_id,year --ui
+```
+
+### Making the Habits Stick
+
+Tools alone do not change a team's practice. The habits that do are few:
+
+1.  Write the dictionary when the table is created, not when a customer asks. Drafting it from the Parquet schema (`data-dict draft`) and then filling in grain, units and rules takes minutes per table.
+
+2.  Put validation in the pipeline. A release that fails `validate-data` does not ship. Warnings go to the table's owner.
+
+3.  Diff every release against the previous one on the table's key and attach the change log to the release notes. Every change should be either expected and explained or a bug.
+
+4.  Treat the dictionary as code. It lives in version control next to the pipeline that produces the data, and a change to a table's columns is not done until its dictionary changes in the same commit.
+
+5.  Keep one source of truth for rules. If a pipeline already runs validation checks, translate the dictionary's assertions into them rather than maintaining two lists that will disagree.
