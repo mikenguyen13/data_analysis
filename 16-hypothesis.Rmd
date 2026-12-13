@@ -84,6 +84,78 @@ summary_table
 
 The pattern is the one the theory predicts. Bonferroni and Holm make the fewest discoveries and almost never admit a false positive, since they bound the probability of *any* false rejection; Holm finds at least as many true effects as Bonferroni. The BH procedure makes substantially more discoveries by allowing a controlled fraction of them to be false, with a realized false-discovery proportion that stays near the target $0.05$. BY is the most conservative of the FDR methods, recovering fewer true effects in exchange for validity under arbitrary dependence. The exact counts will shift with the seed and the effect size `mu`, but the ordering of the methods, and the trade-off between power and the strength of the error guarantee, is stable.
 
+### Holm-Adjusted p-Values {#sec-holm-adjusted-p-values}
+
+The step-down description of Holm's procedure tells you which hypotheses to reject at one chosen level $\alpha$. In a paper you usually want a number per hypothesis instead, one a reader can compare to any level they like. That number is the Holm-adjusted p-value. With the raw p-values sorted as $p_{(1)} \le \dots \le p_{(m)}$, the adjusted p-value of the $i$-th smallest is
+
+$$
+\tilde p_{(i)} \;=\; \max_{j \le i} \; \min\bigl\{1,\; (m - j + 1)\, p_{(j)}\bigr\}.
+$$
+
+Two pieces do the work. The multiplier $m - j + 1$ is the inverse of the step-down threshold $\alpha/(m - j + 1)$, so $\tilde p_{(i)} \le \alpha$ holds exactly when the step-down procedure rejects hypothesis $(i)$. The running maximum keeps the adjusted values in the same order as the raw ones. Without it, a hypothesis could get a smaller adjusted p-value than one the procedure had to reject first, which would contradict the stopping rule. Reporting $\tilde p_{(i)}$ and rejecting whenever $\tilde p_{(i)} \le \alpha$ therefore controls the FWER at $\alpha$ under any dependence, with no extra assumptions beyond those of the raw tests.
+
+No add-on package is needed. Base R's `p.adjust(p, method = "holm")` computes exactly this quantity, and the short check below rebuilds it from the formula on four p-values.
+
+```{r holm-by-hand}
+p <- c(a = 0.001, b = 0.012, c = 0.030, d = 0.200)
+m <- length(p)
+
+# Step-down thresholds alpha / (m - j + 1) for the sorted p-values
+o <- order(p)
+data.frame(
+  hypothesis = names(p)[o],
+  p_sorted   = unname(p[o]),
+  threshold  = 0.05 / (m - seq_len(m) + 1)
+)
+
+# Adjusted p-values from the formula, returned in the original order
+holm_by_hand    <- numeric(m)
+holm_by_hand[o] <- cummax(pmin(1, (m - seq_len(m) + 1) * p[o]))
+
+cbind(raw = p, by_hand = holm_by_hand, p.adjust = p.adjust(p, "holm"))
+```
+
+The step-down view and the adjusted p-values agree. Hypotheses `a` and `b` pass their thresholds of $0.0125$ and $0.0167$, `c` fails its threshold of $0.025$, and the procedure stops there. Correspondingly, `a` and `b` are the only adjusted p-values at or below $0.05$. Note that `c` has a raw p-value of $0.030$ and would be "significant" on its own, but not once the family is taken into account.
+
+#### Holm Across Several Outcomes of One Treatment
+
+The setting where Holm-adjusted p-values appear most often in applied work is a single treatment evaluated on several outcomes. A field experiment on a price promotion might report effects on spending, store visits, basket size, returns, and satisfaction. Each regression yields a p-value for the treatment coefficient, and the five p-values form the family. The family has to be fixed before the results are seen, ideally in a pre-analysis plan. Dropping the outcomes that came out null after the fact shrinks $m$ and defeats the correction.
+
+The simulation below has a genuine effect on the first two outcomes and none on the other three. A multi-outcome call to `fixest::feols()` fits all five regressions at once with heteroskedasticity-robust standard errors.
+
+```{r holm-multi-outcome}
+library(fixest)
+
+set.seed(2026)
+n <- 400
+promo <- data.frame(treat = rbinom(n, 1, 0.5))
+promo$spend        <- 0.30 * promo$treat + rnorm(n)
+promo$visits       <- 0.25 * promo$treat + rnorm(n)
+promo$basket_size  <- rnorm(n)
+promo$returns      <- rnorm(n)
+promo$satisfaction <- rnorm(n)
+
+fits <- feols(
+  c(spend, visits, basket_size, returns, satisfaction) ~ treat,
+  data = promo, vcov = "hetero"
+)
+
+# One raw p-value per outcome for the treatment coefficient
+p_raw <- sapply(as.list(fits), function(f) pvalue(f)["treat"])
+names(p_raw) <- c("spend", "visits", "basket_size", "returns", "satisfaction")
+
+round(cbind(raw = p_raw, holm = p.adjust(p_raw, "holm")), 4)
+```
+
+The `causalverse` package wraps these steps in `adjust_pvalues()`. It accepts a vector of p-values, a list of fitted models, or a `fixest_multi` object like `fits`, pulls the named coefficient from each model, and returns the estimate, the standard error, the raw p-value, and one adjusted p-value and rejection flag per requested method. Holm is the default, and any method in `p.adjust.methods` can be added for comparison.
+
+```{r holm-causalverse, eval = "adjust_pvalues" %in% getNamespaceExports("causalverse")}
+causalverse::adjust_pvalues(fits, term = "treat", method = c("holm", "BH")) |>
+  causalverse::nice_tab(digit_decimal = 4)
+```
+
+When you report the results, give the raw and the Holm-adjusted p-value side by side, state the size of the family and how it was chosen, and base claims of significance on the adjusted column. Holm makes no use of the correlation among the five tests. The outcomes here come from the same customers, and outcomes like spending and basket size are typically correlated in real data, so a resampling procedure such as Romano-Wolf [@romano2005stepwise] can reject more hypotheses at the same FWER. It is demonstrated with `wildrwolf` in Section \@ref(sec-multiple-testing-corrections). Holm remains the natural default when the tests come from different data or when a bootstrap is impractical.
+
 > **This chapter is fully available in the published Springer volumes.**\
 > The online preview is limited per publisher guidelines.
 
