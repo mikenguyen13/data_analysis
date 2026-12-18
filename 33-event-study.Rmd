@@ -16,6 +16,8 @@ When these conditions are not met, the event study documents a correlation betwe
 A separate and harder question, even granting all three conditions, is whether abnormal returns track the *ex-post value* created by the event. Section \@ref(sec-car-value-creation-gap) reviews the @bendavid2026missing evidence that for corporate acquisitions the answer is essentially no: announcement CAR is uncorrelated with ex-post value-creation measures, and is in fact dominated by news about the standalone acquirer rather than news about the deal. The implication for the rest of this chapter is that "abnormal returns describe a price reaction" and "abnormal returns measure value creation" are two separate empirical claims, and the second requires more than the four foundational assumptions.
 :::
 
+This chapter covers the method and the assumptions behind it: what each design identifies, why a test statistic fails, and how to tell from the data which failure a sample has. For implementation it relies on the [`eventstudyfin`](https://mikenguyen13.github.io/eventstudyfin/) package, which computes abnormal returns, CARs and BHARs under a range of expected-return models, with test statistics validated against their published formulas and against other implementations. The [quick start](https://mikenguyen13.github.io/eventstudyfin/articles/eventstudyfin.html) runs a first event study in a few lines, and the [complete guide](https://mikenguyen13.github.io/eventstudyfin/articles/complete-guide.html) works through a full study from design to publication tables.
+
 The first event study was conducted by @dolley1933characteristics, while @campbell1998econometrics formalized the methodology for modern applications. Later, @dubow2006measuring developed a metric to assess market transparency (i.e., a way to gauge how "clean" a market is) by tracking unusual stock price movements before major regulatory announcements. Their study found that abnormal price shifts before announcements could indicate insider trading, as prices reacted to leaked information before official disclosures.
 
 **Advantages of [Event Studies](#sec-event-studies)**
@@ -60,7 +62,7 @@ Table: (\#tab:event-study-firm-initiated) Marketing event studies of firm-initia
 
 Two further marketing studies sit slightly outside that grid but illustrate the same logic: @geyskens2002market examined newspapers' decisions to launch internet channels, and @boyd2010chief looked at the market's reaction to new CMO appointments. Both treat a strategic choice as the event and ask whether shareholders rewarded or punished it.
 
-The non-firm-initiated literature is structurally similar but methodologically more demanding. Because the firm did not choose the event, the researcher has fewer levers to manipulate: there is no internal documentation of the announcement timing, leakage is harder to rule out, and selection into "events that journalists write about" is itself a research question. The studies in Table \@ref(tab:event-study-non-firm) tackle this in different ways, some focus on regulator-announced events with a clean publication date, others on negative shocks where the firm's response is partly endogenous to the event itself.
+The non-firm-initiated literature is structurally similar but methodologically more demanding. Because the firm did not choose the event, the researcher has fewer levers to manipulate: there is no internal documentation of the announcement timing, leakage is harder to rule out, and selection into "events that journalists write about" is itself a research question. The studies in Table \@ref(tab:event-study-non-firm) tackle this in different ways, some focus on regulator-announced events with a clean publication date, others on negative shocks where the firm's response is partly endogenous to the event itself. Section \@ref(sec-voluntary-involuntary-events) returns to this split and shows how it changes what the abnormal return estimates.
 
 | **Event Type**                          | **Studies**                                                                                                                                                      |
 |-----------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -79,7 +81,7 @@ The space of plausible event studies is far from exhausted. Major advertising ca
 
 The interpretation of an event study, whether descriptive or causal, rests on a small set of assumptions about how prices, information, and the firm's stakeholders interact. None of these are testable in the strong sense that randomization is, and each fails in identifiable ways. Reading the four assumptions below as licensing claims, each one buying you a specific interpretation, is more useful than reading them as a checklist.
 
-The **Efficient Market Hypothesis** [@fama1970efficient] is the load-bearing assumption. It says that stock prices fully and instantly reflect publicly available information, so a measurable price reaction in the days surrounding an event is interpretable as the market's revaluation of the firm in light of the event's news content. When EMH holds in its strong form, the event window is exactly where the news shows up; when it holds only weakly (information leaks before the announcement, prices drift in the days after), the analyst must widen the window or accept that the estimated abnormal return is contaminated. EMH is not all-or-nothing in practice, and most modern event studies assume a semi-strong form (prices reflect public information) rather than a strong form (prices reflect all information including private signals).
+The **Efficient Market Hypothesis** [@fama1970efficient] is the assumption the method rests on. It says that stock prices fully and instantly reflect publicly available information, so a measurable price reaction in the days surrounding an event is interpretable as the market's revaluation of the firm in light of the event's news content. When EMH holds in its strong form, the event window is exactly where the news shows up; when it holds only weakly (information leaks before the announcement, prices drift in the days after), the analyst must widen the window or accept that the estimated abnormal return is contaminated. EMH is not all-or-nothing in practice, and most modern event studies assume a semi-strong form (prices reflect public information) rather than a strong form (prices reflect all information including private signals).
 
 The **stock market as a proxy for firm value** assumption says that the price of equity is a meaningful summary of the firm's value to its primary stakeholders. This is uncontroversial in finance applications where shareholders are the relevant audience. It is more contested in marketing or management applications, where the relevant audience is sometimes customers, employees, or regulators, and where firm value to those stakeholders is not perfectly tracked by share prices. The closer the research question is to "what did this event do to shareholder wealth?", the better this assumption holds; the further it is from that question, the more the analyst should report alternative outcome measures alongside abnormal returns.
 
@@ -483,9 +485,38 @@ Trade-Off:
 
 Thus, an optimal event window balances precision (avoiding confounds) and completeness (capturing true market reaction).
 
+### Three Problems a Test Must Survive {#sec-es-three-problems}
+
+Every test in this section compares an average abnormal return with an estimate of its sampling variation. The tests differ in where they get that estimate, and each source fails under a different condition. Three conditions settle most choices.
+
+1.  **Event-induced variance.** Events often make returns more volatile, so the variance measured in the estimation window understates the variance of event-window returns. A test that scales by the estimation-window variance rejects a true null too often. Tests that re-estimate the variance from the cross-section of event-window CARs, the cross-sectional $t$ and BMP, are immune to this [@boehmer1991eventstudy].
+2.  **Cross-sectional correlation.** Events that share calendar dates share industry and other common shocks that the expected-return model does not remove, so their abnormal returns are correlated and the sample carries less information than its $N$ suggests. If the $N$ abnormal returns have average pairwise correlation $\bar r$, a test that assumes independence understates the variance of the mean CAR by the factor $(1 + (N - 1)\bar r)/(1 - \bar r)$ [@kolari2010event]. The factor grows with $N$, so a larger sample makes the problem worse, not better.
+3.  **Non-normality.** Daily abnormal returns are fat-tailed and skewed, and long-horizon BHARs are strongly right-skewed. Mean-based tests lean on the central limit theorem, and skewness slows its arrival. Rank and generalized sign tests do not need normality [@corrado1989nonparametric; @cowan1992nonparametric; @kolari2011nonparametric], and the skewness-adjusted $t$ corrects the mean-based test for BHARs [@lyon1999improved].
+
+Table \@ref(tab:es-test-robustness) maps the common tests onto the three problems. Each test name links to its help page in `eventstudyfin`.
+
+| Test | Robust to | Breaks when |
+|------|-----------|-------------|
+| [`t`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_t.html) | Event-induced variance | Events share dates, CARs are skewed |
+| [`patell`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_patell.html) | Unequal variance across firms | The event raises volatility, events share dates |
+| [`bmp`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_bmp.html) | Event-induced variance, unequal variance across firms | Events share dates |
+| [`kp`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_kp.html) | Event-induced variance, correlation of same-date events | Residuals are correlated but events fall on different dates (it over-corrects) |
+| [`crude`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_crude.html) | Correlation of same-date events | The event raises volatility |
+| [`cluster`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_cluster.html) | Correlation of same-date events, event-induced variance | There are fewer than about 20 distinct event dates |
+| [`corrado`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_corrado.html) | Non-normality, correlation of same-date events | The event raises volatility |
+| [`sign`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_sign.html) | Non-normality | Abnormal returns are skewed, events share dates |
+| [`gen_sign`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_gen_sign.html) | Non-normality, skewness, event-induced variance | Events share dates |
+| [`grank`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_grank.html) | Non-normality, event-induced variance, correlation of same-date events | None of the three. It tests CARs only, not BHARs |
+| [`wilcoxon`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_wilcoxon.html) | Non-normality, if symmetric | Abnormal returns are skewed, events share dates |
+| [`skew_adj_t`](https://mikenguyen13.github.io/eventstudyfin/reference/es_test_skew_adj_t.html) | Skewness, the main problem of BHARs | Tails are fat, events share dates |
+
+Table: (\#tab:es-test-robustness) Event-study test statistics by the problems they survive and the conditions that break them. Names are the `test` arguments of `eventstudyfin::es_test()`.
+
+The subsections below explain the tests. Section \@ref(sec-es-running-tests) runs them and checks the three problems on a sample, Section \@ref(sec-es-wrong-test-cost) measures what each test costs when its problem is present, and Section \@ref(sec-es-common-mistakes) collects the mistakes that follow from ignoring them.
+
 ### Parametric Tests
 
-@brown1985using provide evidence that parametric tests perform well even under non-normality, as long as the sample includes at least five securities. This is because the distribution of abnormal returns converges to normality as the sample size increases.
+@brown1985using provide evidence that parametric tests perform well even under non-normality, as long as the sample includes at least five securities. This is because the distribution of the average abnormal return converges to normality as the sample size increases.
 
 #### Power of Parametric Tests
 
@@ -524,7 +555,7 @@ Misspecification may occur due to:
 
 -   **Non-normality** of abnormal returns (though event study design often forces normality).
 
-To address these concerns, [Patell Standardized Residuals](#patell-standardized-residual-psr) provide a robust alternative.
+Because it takes its variance from the cross-section of event-window CARs, the cross-sectional $t$ survives event-induced variance but not cross-sectional dependence. [Patell Standardized Residuals](#patell-standardized-residual-psr) address a different problem, unequal variance across firms, and do so with the estimation-window variance, which makes them vulnerable to event-induced variance (Section \@ref(sec-bmp-test)).
 
 ------------------------------------------------------------------------
 
@@ -535,7 +566,7 @@ To address these concerns, [Patell Standardized Residuals](#patell-standardized-
 Since the market model relies on observations outside the event window, it introduces prediction errors beyond true residuals. PSR corrects for this:
 
 $$
-AR_{it} = \frac{\hat{u}_{it}}{s_i \sqrt{C_{it}}}
+SAR_{it} = \frac{\hat{u}_{it}}{s_i \sqrt{C_{it}}}
 $$
 
 where:
@@ -580,7 +611,7 @@ A subtler inferential problem arises when the estimation window itself is dirty.
 
 ### Non-Parametric Tests
 
-Non-parametric tests do not assume a specific return distribution, making them robust to non-normality and heteroskedasticity.
+Non-parametric tests do not assume a specific return distribution, making them robust to non-normality and heteroskedasticity. They are not robust to the other two problems by default. A rank test that takes its scale from the estimation window inherits the event-induced variance problem, and a test on the cross-section of CARs, such as the sign test, still treats events as independent (Table \@ref(tab:es-test-robustness)).
 
 #### Sign Test
 
@@ -589,23 +620,13 @@ The Sign Test assumes symmetric abnormal returns around zero.
 -   Null hypothesis ($H_0$): Equal probability of positive and negative abnormal returns.
 -   Alternative hypothesis ($H_A$): More positive (or negative) abnormal returns than expected.
 
-```{r, eval = FALSE}
-# Perform a sign test using binomial test
-binom.test(x = sum(CAR > 0), n = length(CAR), p = 0.5)
-```
-
 #### Wilcoxon Signed-Rank Test
 
-The Wilcoxon Signed-Rank Test allows for non-symmetry in returns.
+The Wilcoxon Signed-Rank Test uses the size of each abnormal return as well as its sign. Under the null it assumes the abnormal returns are symmetric around zero, so skewness breaks it just as it breaks the sign test.
 
 -   Use case: Detects shifts in the distribution of abnormal returns.
 
 -   More powerful than the sign test when return magnitudes matter.
-
-```{r, eval = FALSE}
-# Perform Wilcoxon Signed-Rank Test
-wilcox.test(CAR, mu = 0)
-```
 
 #### Generalized Sign Test
 
@@ -619,32 +640,80 @@ The Corrado Rank Test [@corrado1989nonparametric] is a rank-based test for abnor
 
 -   More robust than the t-test under non-normality.
 
-```{r}
-# Load necessary libraries
-library(tidyverse)
+-   Weakness: Ranks each day against the event's estimation window, so it over-rejects when the event raises volatility.
 
-# Simulate abnormal returns (CAR)
-set.seed(123)
-df_returns <- tibble(
-    firm_id = 1:100,  # 100 firms
-    CAR = rnorm(100, mean = 0.02, sd = 0.05)  # Simulated CAR values
-)
+### Running the Tests {#sec-es-running-tests}
 
-# Parametric T-Test for CAR
-t_test_result <- t.test(df_returns$CAR, mu = 0)
+`eventstudyfin` runs every test in Table \@ref(tab:es-test-robustness) from one fitted model in three steps. `es_data()` aligns returns and event dates on a trading calendar and sets the windows, by default an estimation window of trading days $(-250, -11)$ and an event window of $(-10, 10)$. `es_fit()` estimates the expected-return model on each event's estimation window. `es_test()` computes the statistics over a test window, by default the three days $(-1, 1)$. The bundled data `sim_returns` and `sim_events` hold 40 firms with one event each, spread over a year, simulated with normal shocks, constant volatility and a 1.5 percent abnormal return on day 0.
 
-# Non-parametric tests
-sign_test_result <- binom.test(sum(df_returns$CAR > 0), n = nrow(df_returns), p = 0.5)
-wilcox_test_result <- wilcox.test(df_returns$CAR, mu = 0)
-
-# Print results
-list(
-    T_Test = t_test_result,
-    Sign_Test = sign_test_result,
-    Wilcoxon_Test = wilcox_test_result
-)
-
+```{r es-have-eventstudyfin, include = FALSE}
+# eventstudyfin is on GitHub, not CRAN, so its chunks run only where it is installed
+have_esf <- requireNamespace("eventstudyfin", quietly = TRUE)
 ```
+
+```{r es-test-battery, eval = have_esf}
+# pak::pak("mikenguyen13/eventstudyfin")
+library(eventstudyfin)
+
+d <- es_data(sim_returns, sim_events, market = "mkt")
+fit <- es_fit(d, model = "market")
+es_test(fit, test = c("t", "patell", "bmp", "kp", "corrado", "gen_sign", "grank"),
+        window = c(-1, 1))[c("test", "estimate", "statistic", "p_value")]
+```
+
+These seven tests are the default battery of `es_test()`: the cross-sectional $t$, Patell, BMP and KP, which correct Patell for event-induced variance and then for cross-sectional correlation, and three nonparametric tests. The estimate is the same mean CAR in every row, because the tests differ only in how they judge it. Here all seven reject. Whether they deserve trust is a separate question, which `es_diagnose()` answers by measuring each problem on the sample.
+
+```{r es-diagnose, eval = have_esf}
+es_diagnose(fit)
+```
+
+Where a problem inflates the variance of the mean CAR, `es_diagnose()` converts it into the rejection rate a nominal 5 percent test would have if it ignored the problem, and flags the check when that rate exceeds 10 percent. It lists the tests each flagged problem invalidates and ends with the tests that survive all of them. Nothing is flagged here, as expected from independent firms, normal shocks and constant volatility, so the seven tests agree for good reason. The skewness and tail checks are rules of thumb rather than size calculations. [`es_placebo()`](https://mikenguyen13.github.io/eventstudyfin/reference/es_placebo.html) measures the size of each test directly, on placebo event dates drawn from the sample's own returns.
+
+### What the Wrong Test Costs {#sec-es-wrong-test-cost}
+
+@brown1985using measured the specification of event-study tests by simulation: draw many samples in which the null is true, run each test, and count rejections. A correctly specified 5 percent test rejects in about 5 percent of samples. `eventstudyfin` ships the results of such an experiment as `bw_results`, with returns simulated from a known model rather than drawn from CRSP: 500 samples of 50 events each, a market model and a one-day test window, in a baseline scenario and two scenarios that switch on the problems of Section \@ref(sec-es-three-problems). Table \@ref(tab:es-bw-size) shows the rejection rates when the true abnormal return is zero.
+
+```{r es-bw-size, eval = have_esf}
+bw_results |>
+  filter(abnormal == 0) |>
+  select(test, scenario, rejection_rate) |>
+  pivot_wider(names_from = scenario, values_from = rejection_rate) |>
+  knitr::kable(
+    digits = 3,
+    col.names = c("Test", "Normal", "Fat tails, 2x event variance", "Same date, correlation 0.2"),
+    caption = "Size of event-study tests: the share of 500 simulated samples of 50 events in which a nominal 5 percent test rejects a true null of zero abnormal return. Market model, one-day test window. Given the simulation error, rates between about 3 and 7 percent are consistent with correct size. Source: the Brown-Warner simulation stored in eventstudyfin."
+  )
+```
+
+The first column is the baseline. With normal shocks, dispersed event dates and constant volatility, every test holds its size. The second column adds fat tails and doubles the variance on the event day. Patell and the crude dependence adjustment, which take their variance from the estimation window, now reject a true null 19.4 and 17.8 percent of the time, and the Corrado rank test, whose ranks are scaled by the same window, 10.2 percent. BMP, KP and the cross-sectional $t$ stay at 5 percent. The third column puts all 50 events on one date with a residual correlation of 0.2. Every test that treats events as independent now rejects more than half the time. BMP rejects in 57.4 percent of samples, close to the 59 percent implied by the variance factor of Section \@ref(sec-es-three-problems), $(1 + 49 \times 0.2)/(1 - 0.2) = 13.5$. KP, crude, Corrado and GRANK stay between 4 and 7 percent.
+
+Only KP and GRANK hold their size in all three columns, and in this simulation robustness costs them little power. With a 0.5 percent abnormal return in the baseline scenario, KP and GRANK detect it in 47 and 46 percent of samples, against 47 percent for BMP (the rows of `bw_results` with a nonzero abnormal return).
+
+### Common Mistakes {#sec-es-common-mistakes}
+
+Each mistake below is an analysis that looks reasonable, followed by what reveals it and the fix.
+
+1.  **Reporting Patell's Z for events that raise volatility.** Earnings announcements, mergers and regulatory rulings often widen the spread of returns on the event day, but Patell's Z [@patell1976corporate] still divides by the quieter estimation-window variance. The `event_variance` check of `es_diagnose()` reveals the problem by comparing the cross-sectional variance of standardized CARs with its null value, and Table \@ref(tab:es-bw-size) shows its cost: 19.4 percent rejections of a true null from a nominal 5 percent test. Report BMP or GRANK instead, or next to Patell when a replication has to reproduce it (Section \@ref(sec-csr-materiality-replication)).
+
+2.  **Treating events that share a date as independent.** A regulation, court ruling or macroeconomic announcement that hits 50 firms on one day yields 50 correlated abnormal returns, not 50 independent ones. The `correlation` check of `es_diagnose()` estimates the residual correlation on the days the event windows share and converts it into the size of a test that ignores it. With a correlation of only 0.2, the $t$, BMP and sign tests reject a true null more than half the time (Table \@ref(tab:es-bw-size)). Use KP, GRANK or the crude adjustment instead, or the date-clustered `cluster` test when there are many event dates. KP is not a universal fix, though. It corrects with the average correlation over all pairs of events, so when events fall on different dates but their residuals still move together, it over-corrects and almost never rejects. The `kp_calibration` check flags that case, and the overlap-weighted `kp_overlap` test of @kolari2018event, which counts only the days two windows share, fixes it. Section \@ref(sec-cross-sectional-dependence) works through an example.
+
+3.  **Treating "nonparametric" as "assumption-free".** Moving to a sign or rank test because returns are fat-tailed solves one problem and can leave the other two in place. The plain sign test assumes half of all abnormal returns are positive under the null, but right-skewed daily returns put fewer than half above zero even when the mean is zero [@cowan1992nonparametric]. The Corrado rank test ranks against the estimation window, so it over-rejects when the event raises volatility (10.2 percent in Table \@ref(tab:es-bw-size)). Both sign tests treat events as independent and reject more than half the time with same-date events. The `event_variance` and `correlation` checks name the tests each problem invalidates, and the share of positive abnormal returns in the estimation window shows how far the sign test's one half is off. The generalized sign test replaces one half with that share, and GRANK survives all three problems in the simulation.
+
+4.  **Testing BHARs with the plain $t$.** Over a year or more, compounding makes BHARs right-skewed, and the mean-based $t$ then misstates significance [@barber1997firm; @lyon1999improved]. The `skewness` check of `es_diagnose()` with `measure = "bhar"` reveals it, as the example after this list shows. Use the skewness-adjusted $t$, which `es_test()` runs by default for BHARs, or its bootstrap version, `es_bootstrap(method = "skew_adj")` [@lyon1999improved]. Two limits remain. The adjustment over-rejects when tails are fat (8.0 percent in Table \@ref(tab:es-bw-size)), which the `tails` check flags. It also does nothing for correlation (59.0 percent with same-date events), a bigger threat at long horizons because holding periods overlap in calendar time. [Calendar-time portfolios](#sec-calendar-time-portfolio-abnormal-returns) absorb that overlap.
+
+5.  **Letting a firm's other events into its estimation window.** For serial acquirers or quarterly earnings announcers, a 250-day estimation window that ends just before one event contains the firm's earlier events, whose large returns inflate the residual variance and can bias the market model [@aktas2007event]. `es_data()` reveals the overlap by marking each affected event as `"contaminated_estimation"` in `$events$overlap` and reporting how many estimation-window days it masked. Its default, `overlap = "mask"`, removes those days from the estimation window and keeps the event. Dropping the affected events instead costs power and, with periodic events, keeps only each firm's first one, which changes the estimand (Section \@ref(sec-es-exclusion-sim)).
+
+The fourth mistake is easy to reproduce. Below, 80 events with no abnormal return are each held for a year against the market index.
+
+```{r es-bhar-skewness, eval = have_esf}
+lsim <- es_simulate(n_events = 80, pre_days = 260, post_days = 260, seed = 4)
+fit_long <- es_fit(es_data(lsim$returns, lsim$events, market = "mkt",
+                           estimation_window = c(-260, -21),
+                           event_window = c(-20, 250), quiet = TRUE))
+es_diagnose(fit_long, window = c(1, 250), measure = "bhar", benchmark = "market")
+```
+
+The BHARs are right-skewed even though no event moved prices, so the check flags every mean-based test, the plain $t$ among them, and keeps the skewness-adjusted $t$ among the survivors.
 
 ------------------------------------------------------------------------
 
@@ -654,7 +723,7 @@ A practical question that often surprises newcomers to event studies is how few 
 
 ------------------------------------------------------------------------
 
-## Confounders in Event Studies
+## Confounders in Event Studies {#sec-confounders-event-studies}
 
 A major challenge in event studies is controlling for confounding events, which could bias the estimation of abnormal returns.
 
@@ -680,7 +749,7 @@ Events controlled for include:
 
 -   Layoffs, restructurings, lawsuits.
 
-A useful data source for identifying confounding events is **Capital IQ's Key Developments**, which captures almost all important corporate events.
+A useful data source for identifying confounding events is **Capital IQ's Key Developments**, which captures almost all important corporate events. For U.S. firms, event-driven Form 8-K items, dated by the underlying event rather than the filing, give a free, rule-based screen (Section \@ref(sec-8k-events)).
 
 ------------------------------------------------------------------------
 
@@ -705,198 +774,134 @@ A useful data source for identifying confounding events is **Capital IQ's Key De
 
 ------------------------------------------------------------------------
 
-### Simulation Study: Should We Exclude Correlated and Uncorrelated Events?
+### Simulation Study: Should We Exclude Correlated and Uncorrelated Events? {#sec-es-exclusion-sim}
 
-To illustrate the impact of correlated and uncorrelated events, let's conduct a simulation study.
+Whether to drop focal events that share their window with other news is a question about bias, not only about power. Dropping them helps when the other news moves prices on average. It hurts when the confounded events would have reacted differently to the focal news itself, because the remaining sample then answers a different question. A simulation makes the trade-off concrete.
 
-We consider three event types:
+Each simulated sample has 1,000 focal events. A focal event's measured CAR is its own effect, plus the return to any other news released in the same window, plus noise with a standard deviation of 2%. Thirty percent of focal events carry **correlated** news that co-occurs with them, such as an earnings release timed with a product launch. Scenario D instead adds **uncorrelated** news categories, each of which touches an event independently with probability 2%, as a long screen of Key Developments categories would. For each scenario we draw 300 samples and compare the mean CAR under each exclusion rule with the true average effect of all focal events.
 
-1.  **Focal events** (events of interest).
-2.  **Correlated events** (events that often co-occur with focal events).
-3.  **Uncorrelated events** (random events that might coincide with focal events).
-
-We will analyze the impact of **including vs. excluding** correlated and uncorrelated events.
-
-------------------------------------------------------------------------
-
-Figure \@ref(fig:es-correlated-uncorrelated-sim) plots the estimated mean focal-event effect, with 95% confidence intervals, under scenarios that progressively include or exclude correlated and uncorrelated events.
-
-```{r es-correlated-uncorrelated-sim, fig.cap="Estimated mean focal-event effect with 95% confidence intervals across scenarios that include or exclude correlated and varying numbers of uncorrelated events. The dashed red line marks the true effect.", warning=FALSE}
-# Load required libraries
+```{r es-correlated-uncorrelated-sim, fig.cap="Mean CAR under each exclusion rule, with the middle 95% of estimates across 300 simulated samples. The dashed red line is the true average effect of all focal events.", fig.height=7, warning=FALSE}
 library(dplyr)
 library(ggplot2)
-library(tidyr)
-library(tidyverse)
 
-# Parameters
-n                  <- 100000         # Number of observations
-n_focal            <- round(n * 0.2) # Number of focal events
-overlap_correlated <- 0.5            # Overlapping percentage between focal and correlated events
-
-# Function to compute mean and confidence interval
-mean_ci <- function(x) {
-    m <- mean(x)
-    ci <- qt(0.975, length(x)-1) * sd(x) / sqrt(length(x)) # 95% confidence interval
-    list(mean = m, lower = m - ci, upper = m + ci)
-}
-
-
-# Simulate data
 set.seed(42)
-data <- tibble(
-    date       = seq.Date(
-        from = as.Date("2010-01-01"),
-        by = "day",
-        length.out = n
-    ),
-    # Date sequence
-    focal      = rep(0, n),
-    correlated = rep(0, n),
-    ab_ret     = rnorm(n)
+n_events <- 1000 # focal events per sample
+n_sims   <- 300  # simulated samples per scenario
+p_conf   <- 0.3  # share of focal events that share their window with other news
+sigma    <- 2    # sd of the CAR noise, in percent
+
+# One sample. Each focal event's measured CAR is its own effect, plus the
+# return to any other news in the same window, plus noise. `conf` marks the
+# correlated news; `k` uncorrelated categories each touch an event
+# independently with probability `q`.
+draw_sample <- function(tau_clean, tau_conf, news_mean, k = 0, q = 0.02) {
+  conf <- runif(n_events) < p_conf
+  tau <- ifelse(conf, tau_conf, tau_clean)
+  hit <- matrix(runif(n_events * k) < q, n_events)
+  uncorrelated <- rowSums(hit * rnorm(n_events * k, 0, 2))
+  car <- tau + conf * rnorm(n_events, news_mean, 2) + uncorrelated + rnorm(n_events, 0, sigma)
+  list(car = car, conf = conf, screened = rowSums(hit) > 0, truth = mean(tau))
+}
+
+# Mean CAR under each exclusion rule, over many samples
+run_scenario <- function(scenario, rules, ...) {
+  bind_rows(lapply(seq_len(n_sims), function(s) {
+    d <- draw_sample(...)
+    bind_rows(lapply(names(rules), function(r) {
+      x <- d$car[rules[[r]](d)]
+      tibble(scenario, rule = r, truth = d$truth, est = mean(x),
+             se = sd(x) / sqrt(length(x)), kept = length(x))
+    }))
+  }))
+}
+
+keep_all <- function(d) rep(TRUE, n_events)
+rules <- list("Keep all" = keep_all, "Exclude confounded" = function(d) !d$conf)
+screens <- c(20, 50, 150)
+
+sims <- bind_rows(
+  run_scenario("A. Other news is pure noise", rules,
+               tau_clean = 1, tau_conf = 1, news_mean = 0),
+  run_scenario("B. Other news moves prices (+1%)", rules,
+               tau_clean = 1, tau_conf = 1, news_mean = 1),
+  run_scenario("C. Confounded events have no effect", rules,
+               tau_clean = 1.5, tau_conf = 0, news_mean = 0),
+  run_scenario("D. Screening uncorrelated news", list("Keep all" = keep_all),
+               tau_clean = 1, tau_conf = 1, news_mean = 0),
+  bind_rows(lapply(screens, function(k) {
+    rule <- setNames(list(function(d) !d$screened), paste("Exclude", k, "categories"))
+    run_scenario("D. Screening uncorrelated news", rule,
+                 tau_clean = 1, tau_conf = 1, news_mean = 0, k = k)
+  }))
 )
 
+rule_order <- c("Keep all", "Exclude confounded", paste("Exclude", screens, "categories"))
+exclusion_summary <- sims |>
+  group_by(scenario, rule = factor(rule, levels = rule_order)) |>
+  summarise(
+    truth = mean(truth), mean_est = mean(est), bias = mean(est - truth),
+    rmse = sqrt(mean((est - truth)^2)),
+    coverage = mean(abs(est - truth) <= 1.96 * se),
+    kept = mean(kept), lo = quantile(est, 0.025), hi = quantile(est, 0.975),
+    .groups = "drop"
+  )
 
-# Define focal events
-focal_idx <- sample(1:n, n_focal)
-data$focal[focal_idx] <- 1
+truth_line <- exclusion_summary |> group_by(scenario) |> summarise(truth = mean(truth))
 
-true_effect <- 0.25
-
-# Adjust the ab_ret for the focal events to have a mean of true_effect
-data$ab_ret[focal_idx] <-
-    data$ab_ret[focal_idx] - mean(data$ab_ret[focal_idx]) + true_effect
-
-
-
-# Determine the number of correlated events that overlap with focal and those that don't
-n_correlated_overlap <-
-    round(length(focal_idx) * overlap_correlated)
-n_correlated_non_overlap <- n_correlated_overlap
-
-# Sample the overlapping correlated events from the focal indices
-correlated_idx <- sample(focal_idx, size = n_correlated_overlap)
-
-# Get the remaining indices that are not part of focal
-remaining_idx <- setdiff(1:n, focal_idx)
-
-# Check to ensure that we're not attempting to sample more than the available remaining indices
-if (length(remaining_idx) < n_correlated_non_overlap) {
-    stop("Not enough remaining indices for non-overlapping correlated events")
-}
-
-# Sample the non-overlapping correlated events from the remaining indices
-correlated_non_focal_idx <-
-    sample(remaining_idx, size = n_correlated_non_overlap)
-
-# Combine the two to get all correlated indices
-all_correlated_idx <- c(correlated_idx, correlated_non_focal_idx)
-
-# Set the correlated events in the data
-data$correlated[all_correlated_idx] <- 1
-
-
-# Inflate the effect for correlated events to have a mean of
-correlated_non_focal_idx <-
-    setdiff(all_correlated_idx, focal_idx) # Fixing the selection of non-focal correlated events
-data$ab_ret[correlated_non_focal_idx] <-
-    data$ab_ret[correlated_non_focal_idx] - mean(data$ab_ret[correlated_non_focal_idx]) + 1
-
-
-# Define the numbers of uncorrelated events for each scenario
-num_uncorrelated <- c(5, 10, 20, 30, 40)
-
-# Define uncorrelated events
-for (num in num_uncorrelated) {
-    for (i in 1:num) {
-        data[paste0("uncorrelated_", i)] <- 0
-        uncorrelated_idx <- sample(1:n, round(n * 0.1))
-        data[uncorrelated_idx, paste0("uncorrelated_", i)] <- 1
-    }
-}
-
-
-# Define uncorrelated columns and scenarios
-unc_cols <- paste0("uncorrelated_", 1:num_uncorrelated)
-results <- tibble(
-    Scenario = c(
-        "Include Correlated",
-        "Correlated Effects",
-        "Exclude Correlated",
-        "Exclude Correlated and All Uncorrelated"
-    ),
-    MeanEffect = c(
-        mean_ci(data$ab_ret[data$focal == 1])$mean,
-        mean_ci(data$ab_ret[data$focal == 0 |
-                                data$correlated == 1])$mean,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0])$mean,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0 &
-                                rowSums(data[, paste0("uncorrelated_", 1:num_uncorrelated)]) == 0])$mean
-    ),
-    LowerCI = c(
-        mean_ci(data$ab_ret[data$focal == 1])$lower,
-        mean_ci(data$ab_ret[data$focal == 0 |
-                                data$correlated == 1])$lower,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0])$lower,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0 &
-                                rowSums(data[, paste0("uncorrelated_", 1:num_uncorrelated)]) == 0])$lower
-    ),
-    UpperCI = c(
-        mean_ci(data$ab_ret[data$focal == 1])$upper,
-        mean_ci(data$ab_ret[data$focal == 0 |
-                                data$correlated == 1])$upper,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0])$upper,
-        mean_ci(data$ab_ret[data$focal == 1 &
-                                data$correlated == 0 &
-                                rowSums(data[, paste0("uncorrelated_", 1:num_uncorrelated)]) == 0])$upper
-    )
-)
-
-# Add the scenarios for excluding 5, 10, 20, and 50 uncorrelated
-for (num in num_uncorrelated) {
-    unc_cols <- paste0("uncorrelated_", 1:num)
-    results <- results %>%
-        add_row(
-            Scenario = paste("Exclude", num, "Uncorrelated"),
-            MeanEffect = mean_ci(data$ab_ret[data$focal == 1 &
-                                                 data$correlated == 0 &
-                                                 rowSums(data[, unc_cols]) == 0])$mean,
-            LowerCI = mean_ci(data$ab_ret[data$focal == 1 &
-                                              data$correlated == 0 &
-                                              rowSums(data[, unc_cols]) == 0])$lower,
-            UpperCI = mean_ci(data$ab_ret[data$focal == 1 &
-                                              data$correlated == 0 &
-                                              rowSums(data[, unc_cols]) == 0])$upper
-        )
-}
-
-
-ggplot(results,
-       aes(
-           x = factor(Scenario, levels = Scenario),
-           y = MeanEffect,
-           ymin = LowerCI,
-           ymax = UpperCI
-       )) +
-    geom_pointrange() +
-    coord_flip() +
-    ylab("Mean Effect") +
-    xlab("Scenario") +
-    ggtitle("Mean Effect of Focal Events under Different Scenarios") +
-    geom_hline(yintercept = true_effect,
-               linetype = "dashed",
-               color = "red") 
+ggplot(exclusion_summary,
+       aes(x = mean_est, y = factor(rule, levels = rev(rule_order)), xmin = lo, xmax = hi)) +
+  geom_vline(data = truth_line, aes(xintercept = truth), linetype = "dashed", color = "red") +
+  geom_pointrange() +
+  facet_wrap(~scenario, ncol = 1, scales = "free_y") +
+  labs(x = "Estimated mean CAR (%)", y = NULL)
 ```
 
-As shown in Figure \@ref(fig:es-correlated-uncorrelated-sim), the inclusion of correlated events demonstrates minimal impact on the estimation of our focal events. Conversely, excluding these correlated events can diminish our statistical power. This is true in cases of pronounced correlation.
+```{r es-exclusion-sim-table}
+exclusion_summary |>
+  select(scenario, rule, truth, mean_est, bias, rmse, coverage, kept) |>
+  knitr::kable(
+    digits = c(0, 0, 2, 2, 2, 3, 2, 0),
+    col.names = c("Scenario", "Rule", "Truth", "Mean estimate", "Bias", "RMSE",
+                  "95% CI coverage", "Events kept"),
+    caption = "Bias, root mean squared error, coverage of the nominal 95% confidence interval and average sample size of each exclusion rule, over 300 simulated samples of 1,000 focal events."
+  )
+```
 
-However, the consequences of excluding unrelated events are notably more significant. It becomes evident that by omitting around 40 unrelated events from our study, we lose the ability to accurately identify the true effects of the focal events. In reality and within research, we often rely on the Key Developments database, excluding over 150 events, a practice that can substantially impair our capacity to ascertain the authentic impact of the focal events.
+Figure \@ref(fig:es-correlated-uncorrelated-sim) and Table \@ref(tab:es-exclusion-sim-table) show four results.
 
-This little experiment really drives home the point: you had better have a good reason to exclude an event from your study.
+-   **A. Other news is pure noise.** When the other news has a mean return of zero, both rules are unbiased and their confidence intervals keep nominal coverage. Excluding confounded events only discards observations.
+-   **B. Other news moves prices.** When the co-occurring news returns +1% on average, keeping confounded events adds about 0.3 percentage points (30% of events times 1%) to the estimate, and the nominal 95% interval almost never covers the truth. Excluding them removes the bias.
+-   **C. Confounded events have no effect.** Suppose firms pair weak announcements with other news, so the focal effect is zero for confounded events and 1.5% for the rest. Excluding confounded events then estimates the effect among unconfounded events (1.5%) rather than the average over all events (1.05%), and it is now the biased rule. Keeping them is unbiased.
+-   **D. Screening uncorrelated news.** Excluding events touched by news unrelated to the focal event leaves the estimate unbiased, but every category removes events. With 150 categories that each touch 2% of events, only about 5% of the sample survives ($0.98^{150}$), and the RMSE is nearly five times that of the full sample.
+
+Neither rule is right in general. Keeping confounded events is unbiased only if the other news has a zero mean return; excluding them is unbiased only if confounded and unconfounded events have the same focal effect. The data cannot separate the two, because the difference between the two estimates mixes the return to the news with any difference in focal effects. In practice:
+
+1.  Exclude for a reason. Screen only news that plausibly moves the price within the event window, chosen before seeing the results, rather than every Key Developments category.
+2.  Report both estimates. A small difference between them, as @sorescu2017 find, is consistent with scenario A but does not prove it, because a news return and a difference in focal effects of opposite signs can cancel.
+3.  State which assumption the headline estimate needs, and argue for it from the setting, for example why the co-occurring news should have no average price effect.
+
+A related choice, dropping events whose estimation window contains an earlier event of the same firm, is better handled by removing the contaminated days from the estimation window than by dropping the event, which costs power [@aktas2007event]. Dropping can also change the estimand when a firm's returns differ from one event to the next, as they do across the deals of frequent acquirers [@fuller2002what]. A sample that keeps only each firm's first event then estimates the first-event effect rather than the average.
+
+The simulation above draws CARs directly. The [`eventstudyfin`](https://mikenguyen13.github.io/eventstudyfin/) package runs the same comparison on simulated daily returns with [`es_exclusion_sim()`](https://mikenguyen13.github.io/eventstudyfin/reference/es_exclusion_sim.html), so each estimate also carries the error from fitting the market model, and the output adds each test's size and power. For each rule it reports the true average effect over all events (`truth`), the average effect over the events the rule keeps (`truth_kept`), the mean estimate, bias, RMSE and rejection rate. A rule whose mean estimate sits near `truth_kept` but away from `truth` has changed which events it describes, not only how precisely it measures them.
+
+```{r es-exclusion-sim-package, eval = FALSE}
+# pak::pak("mikenguyen13/eventstudyfin")
+library(eventstudyfin)
+
+# Scenario B: other news on 30% of events moves the price by +1% on average
+es_exclusion_sim(n_sims = 100, n_events = 200, abnormal = 0.01,
+                 confounded = 0.3, confound_return = 0.01, test = "t", seed = 1)
+
+# Scenario C: confounded events have no effect of their own
+es_exclusion_sim(n_sims = 100, n_events = 200, abnormal = 0.015,
+                 confounded = 0.3, confound_abnormal = 0, test = "t", seed = 1)
+
+# Four events per firm, a quarter apart, with an effect that fades after the first
+es_exclusion_sim(n_sims = 100, n_events = 200, abnormal = c(0.02, 0.005),
+                 events_per_firm = 4, test = "t", seed = 1)
+```
+
+Each call takes a few minutes. The first two reproduce scenarios B and C. When the other news moves prices, keeping confounded events puts the mean estimate at 1.31% against a true effect of 1.00%, and excluding them recovers it. When confounded events have no effect of their own, excluding them gives 1.51%, the effect among the events kept (`truth_kept` of 1.50%), against an average of 1.05% over all events. The third call compares the three ways `es_data()` can treat a firm's other events. Masking their days out of the estimation window (`overlap = "mask"`, the default) and keeping them with a flag (`"flag"`) both recover the average effect of 0.875%. Dropping (`"drop"`) keeps only each firm's first event, 50 of 200, and estimates 2.01%, the first-event effect.
 
 ------------------------------------------------------------------------
 
@@ -934,7 +939,7 @@ The fixes operate either at the input or at the inference stage. At the input st
 
 ------------------------------------------------------------------------
 
-### Cross-Sectional Dependence Bias
+### Cross-Sectional Dependence Bias {#sec-cross-sectional-dependence}
 
 Cross-sectional dependence in returns biases standard-deviation estimates downward, which in turn inflates test statistics whenever multiple firms experience the event on the same date. @mackinlay1997event flagged the issue early on, noting that the problem becomes acute when firms in the same industry or market share event dates and so face common shocks that the independence assumption simply cannot accommodate. @wiles2012effect document the consequences empirically: in concentrated industries, the dependence is severe enough to materially inflate test statistics, and the apparent significance of an event can dissolve once the correction is applied.
 
@@ -942,27 +947,27 @@ Two corrections are standard in the literature, and they target the bias from di
 
 The extreme case is a single market-wide event that every firm experiences on the same day, where the question is not whether firms reacted but which firms reacted more. @eisfeldt2026generative face exactly this with the release of ChatGPT on 30 November 2022. Their treatment is continuous: each firm's workforce exposure to generative AI, built before the release from language-model scores of occupational tasks and the firm's occupation mix. They handle the common-date problem the Jaffe way. Stocks are sorted into exposure quintiles with NYSE breakpoints, each quintile is a value-weighted portfolio, and inference rests on the daily time series of the long-short "Artificial Minus Human" portfolio over a ten-trading-day window, with market-model and five-factor alphas. That design differences out the market-wide component that would otherwise sit in every firm's abnormal return, and it reads as a difference in differences across exposure levels. A firm-level cumulative abnormal return regression on exposure with controls then supplies the attribution. Two choices in the paper generalize. The window is long enough for a complex, cross-sectional shock to be priced (about 0.45% per day, roughly 5% over two weeks) but short enough to avoid the next related event, and the paper reports one- and three-week windows as checks. And the exposure measure is fixed before the event, so the treatment intensity cannot respond to the returns it is meant to explain.
 
-```{r}
-# Load required libraries
-library(sandwich)  # For robust standard errors
-library(lmtest)    # For hypothesis testing
+The tests of Section \@ref(sec-es-three-problems) build these corrections into the test statistic. In `eventstudyfin` the Brown-Warner correction is the `crude` test, `es_portfolio()` forms Jaffe's portfolios, one per event date by default, and the Kolari-Pynnonen and date-clustered tests are two further answers. The simulation below has ten firms in one industry, each hit by the same 30 announcements a quarter apart, no true effect, and a residual correlation of 0.3 between firms on the same day.
 
-# Simulated dataset
-set.seed(123)
-df_returns <- data.frame(
-    event_id = rep(1:100, each = 10),
-    firm_id = rep(1:10, times = 100),
-    abnormal_return = rnorm(1000, mean = 0.02, sd = 0.05)
-)
-
-# Cross-sectional dependence adjustment using clustered standard errors
-model <- lm(abnormal_return ~ 1, data = df_returns)
-coeftest(model, vcov = vcovCL(model, cluster = ~event_id))
+```{r es-same-date-events, eval = have_esf}
+sim <- es_simulate(n_events = 300, events_per_firm = 30, clustered = TRUE,
+                   cross_correlation = 0.3, seed = 1)
+fit_same <- es_fit(es_data(sim$returns, sim$events, market = "mkt", quiet = TRUE))
+es_diagnose(fit_same)
+es_test(fit_same, test = c("t", "bmp", "kp", "kp_overlap", "cluster"))[
+  c("test", "statistic", "p_value")]
 ```
 
-### Sample Selection Bias
+`es_diagnose()` flags two problems. Events on the same date share shocks, so a test that treats the 300 events as independent would reject a true null about 31 percent of the time. KP would over-correct, because the average correlation over all pairs of events is several times the correlation on the days their windows actually share, as most pairs fall on different dates. In this draw the $t$ and BMP tests call the nonexistent effect significant at 5 percent, and the other three do not. Each test fits a different sample.
 
-Event studies often suffer from self-selection bias because firms choose to undertake the events they undertake (issuing equity, announcing an acquisition, recalling a product) on the basis of private information that the analyst does not observe. The firm's choice is, in effect, a treatment-assignment mechanism that depends on unobservables, and the resulting comparison between event firms and non-event firms reads partly as a treatment effect and partly as the difference in the unobservables that drove the decision. This is the canonical [omitted-variable bias](#sec-omitted-variable-bias) problem, with the omitted variable being whatever private information the firm acted on.
+-   `bmp` when events fall on different dates, so no two event windows share a day.
+-   `kp` when all events share one date, the full clustering it was built for.
+-   `kp_overlap` when event windows overlap only in part, as here, because it weights each pair's correlation by the days the two windows share [@kolari2018event].
+-   `cluster` when there are many event dates with several events on each, because it clusters standard errors by event date, as @goldsmith2025causal recommend. `es_diagnose()` warns when there are fewer than 20 dates.
+
+### Sample Selection Bias {#sec-sample-selection-bias}
+
+Event studies often suffer from self-selection bias because firms choose to undertake the events they undertake (issuing equity, announcing an acquisition, recalling a product) on the basis of private information that the analyst does not observe. The firm's choice is, in effect, a treatment-assignment mechanism that depends on unobservables, and the resulting comparison between event firms and non-event firms reads partly as a treatment effect and partly as the difference in the unobservables that drove the decision. This is the canonical [omitted-variable bias](#sec-omitted-variable-bias) problem, with the omitted variable being whatever private information the firm acted on. Section \@ref(sec-voluntary-estimand) states what the average abnormal return still identifies under self-selection.
 
 ### Corrections for Sample Selection Bias
 
@@ -1067,6 +1072,229 @@ matched_data <- match.data(match_model)
 A Switching Regression Model accounts for selection on unobservables using instrumental variables.
 
 -   Example: @cao2013wedded applied switching regression to compare two outcomes while correcting for selection bias.
+
+## Voluntary and Involuntary Events {#sec-voluntary-involuntary-events}
+
+Tables \@ref(tab:event-study-firm-initiated) and \@ref(tab:event-study-non-firm) sort events by whether the firm initiated them. The split is more than a filing system. It changes what the abnormal return estimates, which assumptions the estimate needs, and which corrections are available. A dividend increase is a choice made by managers who know more than investors, so its announcement return mixes the value of the payout with what the choice reveals. The sudden death of a chief executive is not a choice, so its announcement return comes much closer to the value of the event itself [@johnson1985analysis]. Most events sit between these poles, and the analyst has to say where.
+
+There is a second complication. Even when the event is imposed on the firm, the firm usually decides when and how investors hear about it. Disclosure changes tend to arrive together with changes in the firm's underlying economics [@healy2001information], so a reaction to a disclosure can be a reaction to the news, to the choice to disclose it, or to both [@leuz2016economics]. @bochkay2026capturing build a measure of firms' economic events from mandatory Form 8-K items for exactly this reason: to separate what happened to the firm from what the firm chose to say about it. This section works through what the two layers of discretion mean for event-study validity.
+
+### Two Layers of Discretion {#sec-two-layers-discretion}
+
+Every event in a sample carries two codes. The first records who set off the underlying event: management, or someone outside the firm (a regulator, a court, a creditor, an exchange, an attacker, nature). The second records who controlled the disclosure: a rule that fixes the deadline and content, or the firm itself. Table \@ref(tab:es-discretion-grid) crosses the two.
+
+| **Underlying event** | **Disclosure** | **Examples** | **What the abnormal return measures** | **Main threats** |
+|----|----|----|----|----|
+| Chosen by the firm | Set by a rule | Completed acquisition (8-K Item 2.01), new credit agreement (Item 2.03), restructuring charge (Item 2.05) | The surprise in the action plus what the choice reveals about management's private information | Selection on private information, partial anticipation, a press release that precedes the filing |
+| Chosen by the firm | Chosen by the firm | Product launch, voluntary carbon goal, management earnings forecast, CSR pledge | The same mixture, plus the effect of when and how the firm announced | All of the above, plus strategic timing, bundling and prominence |
+| Imposed on the firm | Set by a rule | Auditor resignation (Item 4.01), sudden death of an executive (Item 5.02), debt acceleration (Item 2.04), material cybersecurity incident (Item 1.05) | The value of the event, net of whatever the market had already anticipated | Materiality judgments and timing inside the deadline, leakage through other channels, a firm response bundled with the news |
+| Imposed on the firm | Chosen by the firm | A cyberattack or a product defect the firm learns of before investors do, a lawsuit management deems immaterial | The reaction among the events the firm chose to reveal | Disclosure selection, because the events that stay hidden differ from those revealed |
+
+Table: (\#tab:es-discretion-grid) Two layers of discretion in an event study: who set off the underlying event and who controlled its disclosure.
+
+Two points about the grid matter in practice. First, a mandatory filing does not make the event involuntary. An 8-K for a completed acquisition is required by rule, but the acquisition was management's decision, and the filing usually follows a press release that already moved the price. Second, the boundaries between cells are contested, and the classification rule is itself a research design choice. Chief executive departures are the best documented case. Firms rarely announce a firing, so researchers infer forced departures from press coverage, age and the stated reason [@warner1988stock; @parrino1997ceo; @huson2001internal], and @gentry2021database release an open database that codes the reason for each S&P 1500 departure. Similar splits arise for auditor resignations versus dismissals [@shu2000auditor], restatements that correct errors versus irregularities [@hennes2008importance], voluntary deregistration versus forced delisting [@leuz2008firms], and proactive versus passive product recalls [@chen2009does]. Fix the rule before looking at returns, report how many events are ambiguous, and show that the results survive moving the ambiguous cases from one group to the other.
+
+### What the Abnormal Return Identifies {#sec-voluntary-estimand}
+
+Let $\delta_i$ be the change in firm value that event $i$ causes, and let $p_i$ be the probability investors attached to the event before it was announced. If the event carries no other news, the announcement return prices only the surprise [@malatesta1985partially]:
+
+$$
+E[CAR_i] = (1 - p_i)\,\delta_i .
+$$
+
+For an involuntary event that nobody saw coming, $p_i \approx 0$ and the abnormal return measures $\delta_i$. Sudden deaths come close to this ideal, which is why @johnson1985analysis and @nguyen2010value use them to value executives and independent directors. Voluntary events are often widely expected (an acquisitive firm announces another deal, a firm with excess cash raises its dividend), so $p_i$ is large and the abnormal return understates $\delta_i$.
+
+A voluntary event adds a second term. Suppose the firm acts when $W_i'\gamma + \eta_i > 0$, where $\eta_i$ is information only management has. The decision reveals that $\eta_i$ was high enough, so
+
+$$
+E[CAR_i \mid \text{act}, X_i] = X_i'\beta + \pi\,\lambda(W_i'\gamma),
+$$
+
+where $\lambda$ is the inverse Mills ratio and $\pi$ measures how much of the reaction comes from the revealed private information [@acharya1993value; @eckbo1990consistent; @prabhala1997conditional; @li2007selfselection]. Three consequences follow.
+
+1.  The average abnormal return remains a valid answer to a narrow question: how much did firms that chose to act gain on announcement? @prabhala1997conditional shows that the standard tests of whether the event carries news stay valid under self-selection. The average is not the effect the action would have had on a randomly chosen firm.
+2.  Cross-sectional regressions of abnormal returns on firm characteristics are biased whenever those characteristics also drive the decision, because $\lambda$ is omitted and correlated with $X_i$. The corrections in Section \@ref(sec-sample-selection-bias) apply, and they work only with a variable that moves the decision without moving the reaction.
+3.  Comparing voluntary and involuntary versions of the same event does not estimate the effect of choosing. The firms that act on their own differ in what they know. @chen2009does find that firms that manage a product recall proactively, responding quickly to consumer complaints, lose more value than firms that respond passively. The market reads a proactive recall as a sign that the harm is severe enough that the firm had no choice but to act swiftly.
+
+The last point is easy to get wrong, so the next simulation makes it concrete.
+
+### Simulation: When Acting Voluntarily Looks Costly {#sec-voluntary-recall-sim}
+
+Each simulated sample holds 2,000 product recalls. The defect's severity is known to the firm and revealed to investors on the announcement. A firm recalls proactively when the defect is severe or when acting is cheap for reasons unrelated to value (for instance, a regulator's inspection happens to be under way). Holding severity fixed, acting proactively raises value by 0.5 percentage points. The researcher sees severity only through a noisy measure of the underlying event, such as the count of recent event-driven 8-K items introduced below, or injury reports. We vary the reliability of that measure, the share of its variance that reflects true severity.
+
+```{r es-vol-recall-sim}
+library(dplyr)
+library(fixest)
+
+# One sample of recalls. `sev` is how bad the defect is, which the firm knows
+# and investors learn only when the recall is announced. The firm acts
+# proactively when the defect is severe or when acting is cheap (`cost`).
+# Acting proactively raises value by `tau` percent, holding severity fixed.
+one_draw <- function(n = 2000, tau = 0.5, rel = c(0.25, 0.5, 0.75, 0.9)) {
+  sev       <- rnorm(n)
+  cost      <- rnorm(n)
+  proactive <- as.numeric(1.2 * sev + 0.8 * cost + rnorm(n) > 0)
+  car       <- -1 - 1.5 * sev + tau * proactive + rnorm(n, 0, 2)
+  # The researcher sees severity only through a noisy measure of the
+  # underlying event, such as recent event-driven 8-K items or injury reports.
+  # Its reliability is the share of its variance that is true severity.
+  with_proxy <- sapply(rel, function(r) {
+    proxy <- sev + rnorm(n, 0, sqrt(1 / r - 1))
+    coef(lm(car ~ proactive + proxy))[["proactive"]]
+  })
+  c(
+    "No control"        = coef(lm(car ~ proactive))[["proactive"]],
+    setNames(with_proxy, paste0("Proxy, reliability ", rel)),
+    "IV: cost shifter"  = coef(feols(car ~ 1 | proactive ~ cost,
+                                     data.frame(car, proactive, cost)))[["fit_proactive"]],
+    "True severity"     = coef(lm(car ~ proactive + sev))[["proactive"]]
+  )
+}
+
+set.seed(2026)
+recall_sims <- t(replicate(200, one_draw()))
+
+data.frame(
+  estimator = colnames(recall_sims),
+  mean      = colMeans(recall_sims),
+  sd        = apply(recall_sims, 2, sd),
+  bias      = colMeans(recall_sims) - 0.5,
+  row.names = NULL
+) |>
+  knitr::kable(digits = 2, col.names = c("Estimator", "Mean estimate", "SD", "Bias"),
+               caption = "Estimates of the effect of a proactive recall (true value 0.5 percentage points) over 200 simulated samples of 2,000 recalls.")
+```
+
+Table \@ref(tab:es-vol-recall-sim) reports the results. Without a control for severity, proactive recalls look about 1.1 percentage points worse than passive ones, although acting proactively helps. The sign flips because proactive firms are the ones with severe defects, exactly the pattern @chen2009does report. Controlling for a measure of the underlying event moves the estimate toward the truth, but a noisy measure removes only part of the bias. Even at a reliability of 0.9 the estimate falls short. The cost shifter recovers the effect because it moves the decision without touching value, but its standard error is about three times larger, and in real data that exclusion restriction has to be argued from the setting. Two lessons carry over to real studies. A contrast between voluntary and involuntary events is a contrast between different underlying events, and a better measure of what happened to the firm buys more than any choice of benchmark model or test statistic.
+
+### Separating the Event from the Disclosure: Evidence from Form 8-K {#sec-8k-events}
+
+Form 8-K is the U.S. current report. Since the SEC's rule took effect on August 23, 2004, firms must file most items within four business days of the triggering event, and the cover page records the date of the earliest event reported. Filings under the post-2004 items move prices [@lerman2010new], and @carter1999relevance studied the market's response to 8-Ks under the earlier, slower deadlines. Researchers use 8-Ks in two incompatible ways. Some count all filings as a measure of information flow [@zhao2017information]. Others separate the three items with a large voluntary component, Item 2.02 (results of operations, the earnings release), Item 7.01 (Regulation FD disclosure) and Item 8.01 (other events), and use them to measure voluntary disclosure while treating the rest as controls [@he2020measuring].
+
+@bochkay2026capturing turn the second approach around. Of the 31 items in their sample period, they classify 27 as event-driven: the rule ties the filing to an event, such as a material agreement, a new obligation, a change in governance or an executive departure. Their measure, Event8K, counts a firm's event-driven items filed over the four quarters before the current one. Items 2.02, 7.01 and 8.01 form a separate disclosure-driven count, and Item 9.01 (exhibits) is dropped because it only accompanies other items. Using 8-Ks filed from August 2004 through 2018 for 90,051 firm-quarters of 3,694 nonfinancial firms, they report:
+
+-   The average firm files 7.3 event-driven and 9.4 disclosure-driven items over twelve months. About half the variation in the event-driven count is not explained by firm or time fixed effects, so the measure moves within firms over time.
+-   A one standard deviation increase in Event8K goes with an 8.9% to 16% larger absolute change in earnings in each of the next four quarters, relative to the median, and earnings persistence in the top quintile is about 20% lower than in the bottom quintile.
+-   The measure predicts higher future idiosyncratic and option-implied volatility. If the filings were just more disclosure, uncertainty would fall. That it rises is evidence that the measure captures real changes in fundamentals.
+-   It predicts changes in the business description, risk factors and MD&A of 10-K and 10-Q reports, and in management's prepared remarks on earnings calls, which no rule requires.
+-   Adding it to two published disclosure regressions shrinks the original effects. The association between changes in accounting metrics and MD&A modifications in @brown2011large falls by 28% to 43%. In @lehavy2011effect, the measure explains away the association between 10-K readability and analyst following and cuts the readability effect on forecast errors and dispersion by 32% and 30%.
+
+The authors are careful about the limits. Managers decide what is material, so a firm with a high materiality threshold files fewer items, and the count is a conservative measure of what happened. The 27 items are the events the SEC chose to list, not every event that matters. A version that weights each item by its content using a large language model predicts outcomes better, at the cost of the simplicity that makes the raw count easy to use as a control.
+
+For event studies, the 8-K evidence has four uses.
+
+1.  **Coding the two layers.** The item number tells you the disclosure regime, not who set off the event. Table \@ref(tab:es-8k-items) lists the common items with a rough coding of the initiator. Item 5.02 alone covers planned retirements, dismissals and deaths, so the item code is a starting point for classification, not the classification.
+2.  **Dating.** Date each event from its first public revelation, which for many voluntary events is a press release that precedes the filing, and for involuntary events is the date of the earliest event reported, not the filing date. The gap between the two is a measure of disclosure discretion. When the 2004 rule shortened the deadline, filings that the new deadline constrained were followed by more information asymmetry and investor disagreement [@watkins2022consequences].
+3.  **Screening confounds.** Event-driven items whose underlying event falls inside the event window are a free, rule-based confound screen for U.S. firms. It complements commercial event databases such as Capital IQ Key Developments (Section \@ref(sec-confounders-event-studies)).
+4.  **Controlling for the underlying economics.** When a cross-sectional regression asks whether a feature of the disclosure (tone, readability, timing, prominence) changes the reaction, the trailing Event8K count proxies for the economic change that drives both. The simulation above shows why such a control helps and why a noisy one helps only partly.
+
+Disclosure choices around the same event deserve their own attention, because they shift the measured reaction even when the event is imposed. Managers withhold bad news [@kothari2009managers]. They release negative non-earnings 8-K news after trading hours and bundle negative with positive items [@segal2016managers], although Segal and Segal find no sign that the strategy mutes the price reaction, unlike the weaker response to Friday earnings announcements in @dellavigna2009investor. They issue an unrelated press release alongside a negative 8-K to raise investors' processing costs [@rawson2023managers], and they bury restatements in the body or footnotes of a press release rather than its headline [@files2009stealth]. @amir2018firms compare cyberattacks that firms disclosed with attacks that were withheld and later revealed by outsiders. Withheld attacks are followed by an equity decline of about 3.6% in the month of discovery, disclosed attacks by about 0.7%, consistent with managers withholding the more severe attacks. When disclosure is discretionary, the sample of disclosed events is selected on the news, and the average reaction to disclosed events understates the cost of the events themselves. Theory predicts this unraveling and its limits [@grossman1981informational; @verrecchia1983discretionary; @dye1985disclosure].
+
+```{r es-8k-items}
+items_8k <- tibble::tribble(
+  ~item,  ~title,                                                       ~bochkay, ~initiator,
+  "1.01", "Entry into a material definitive agreement",                 "Event-driven", "Firm",
+  "1.02", "Termination of a material definitive agreement",             "Event-driven", "Either",
+  "1.03", "Bankruptcy or receivership",                                 "Event-driven", "Either",
+  "1.05", "Material cybersecurity incidents",                           "Event-driven", "Outside party",
+  "2.01", "Completion of acquisition or disposition of assets",         "Event-driven", "Firm",
+  "2.02", "Results of operations and financial condition",              "Disclosure-driven", "Varies",
+  "2.03", "Creation of a direct financial obligation",                  "Event-driven", "Firm",
+  "2.04", "Triggering events that accelerate a financial obligation",   "Event-driven", "Outside party",
+  "2.05", "Costs associated with exit or disposal activities",          "Event-driven", "Firm",
+  "2.06", "Material impairments",                                       "Event-driven", "Either",
+  "3.01", "Notice of delisting or failure to meet a listing standard",  "Event-driven", "Either",
+  "3.02", "Unregistered sales of equity securities",                    "Event-driven", "Firm",
+  "4.01", "Changes in registrant's certifying accountant",              "Event-driven", "Either",
+  "4.02", "Non-reliance on previously issued financial statements",     "Event-driven", "Either",
+  "5.01", "Changes in control of registrant",                           "Event-driven", "Either",
+  "5.02", "Departure or appointment of directors and certain officers", "Event-driven", "Either",
+  "5.03", "Amendments to articles of incorporation or bylaws",          "Event-driven", "Firm",
+  "5.07", "Submission of matters to a vote of security holders",        "Event-driven", "Either",
+  "7.01", "Regulation FD disclosure",                                   "Disclosure-driven", "Varies",
+  "8.01", "Other events",                                               "Disclosure-driven", "Varies",
+  "9.01", "Financial statements and exhibits",                          "Exhibit", "Not applicable"
+)
+
+items_8k |>
+  knitr::kable(col.names = c("Item", "Title", "Bochkay et al. (2026)", "Who sets off the event"),
+               caption = "Common Form 8-K items, the event-driven versus disclosure-driven split of Bochkay et al. (2026), and a rough coding of who sets off the underlying event. The last column is a judgment call made for this chapter, not part of their measure.")
+```
+
+Item 1.05, for material cybersecurity incidents, was added in 2023, after the sample of @bochkay2026capturing ends. Under their rule of counting every item except 2.02, 7.01, 8.01 and 9.01, it joins the event-driven group. It also shows how the two layers interact inside a single rule: the four-day clock starts when the firm determines that the incident is material, not when the attack happens.
+
+The next chunk builds Event8K from a filing index and runs the confound screen. The filing index here is simulated, so the counts are not realistic. With real data, the items come from the header of each 8-K on EDGAR, one row per item, and the event date from the cover page.
+
+```{r es-8k-count}
+# Toy filing index: one row per item, with the date of the event it reports
+# (the cover page's "date of earliest event reported") and the filing date.
+set.seed(11)
+n_items <- 3000
+filings <- tibble(
+  firm       = sample(1:60, n_items, replace = TRUE),
+  event_date = as.Date("2016-01-01") + sample(0:(4 * 365), n_items, replace = TRUE),
+  item       = sample(items_8k$item, n_items, replace = TRUE)
+) |>
+  mutate(file_date = event_date + sample(0:5, n(), replace = TRUE)) |>
+  left_join(select(items_8k, item, bochkay), by = "item")
+
+# Event8K: event-driven items filed from the end of quarter t - 4 (inclusive)
+# to the end of quarter t (exclusive). Disc8K counts Items 2.02, 7.01 and 8.01.
+quarter_ends <- seq(as.Date("2017-04-01"), as.Date("2020-01-01"), by = "quarter") - 1
+event8k <- tidyr::expand_grid(firm = 1:60, qend = quarter_ends) |>
+  mutate(qstart = as.Date(paste0(as.integer(format(qend, "%Y")) - 1,
+                                 format(qend, "-%m-%d")))) |>
+  left_join(filings, by = join_by(firm, qstart <= file_date, qend > file_date)) |>
+  group_by(firm, qend) |>
+  summarise(Event8K = sum(bochkay == "Event-driven", na.rm = TRUE),
+            Disc8K  = sum(bochkay == "Disclosure-driven", na.rm = TRUE), .groups = "drop")
+head(event8k, 4)
+
+# Confound screen: event-driven items whose underlying event falls within one
+# day of each focal event. The first three focal dates coincide with an item
+# filed three or more days later. The fourth has no item nearby.
+event_items <- filter(filings, bochkay == "Event-driven")
+focal <- event_items |>
+  filter(file_date - event_date >= 3) |>
+  slice(1:3) |>
+  transmute(firm, day0 = event_date) |>
+  bind_rows(tibble(firm = 15, day0 = as.Date("2019-02-20"))) |>
+  mutate(lo = day0 - 1, hi = day0 + 1)
+screen <- function(date_col) {
+  focal |>
+    left_join(rename(event_items, d = all_of(date_col)),
+              by = join_by(firm, lo <= d, hi >= d)) |>
+    group_by(firm, day0) |>
+    summarise(n = sum(!is.na(item)), .groups = "drop")
+}
+inner_join(screen("event_date"), screen("file_date"), by = c("firm", "day0"),
+           suffix = c("_by_event_date", "_by_filing_date"))
+```
+
+Screening by event date flags the three overlapping events. Screening by filing date misses all three, because each filing arrived after the window closed. In daily data, define the window in trading days and move events that occur after the close to the next trading day, as in Section \@ref(sec-intraday-event-studies).
+
+### Designs That Borrow an Involuntary Component {#sec-borrow-involuntary}
+
+When the research question is causal and the event is voluntary, the strongest designs find a part of the event that nobody chose. Each one buys credibility by narrowing the population the estimate describes, and the write-up should say so.
+
+-   **Deaths and incapacity.** Sudden deaths remove an executive or director for reasons unrelated to the firm's prospects [@johnson1985analysis; @nguyen2010value]. The estimate is the value of that person to that firm, not the value of turnover in general.
+-   **Close votes.** Shareholder proposals that pass or fail by a few votes are close to random near the threshold. @cunat2012vote use this to value governance proposals and @flammer2015corporate to value CSR proposals, both with a regression discontinuity (Chapter \@ref(sec-regression-discontinuity)). The estimate applies to contested proposals.
+-   **Rules instead of committees.** Additions to the S&P 500 are chosen by a committee [@shleifer1986demand]. Russell index membership follows a market-capitalization ranking, which @chang2015regression exploit with a regression discontinuity.
+-   **Shocks to the information environment.** Brokerage closures end analyst coverage for reasons unrelated to the covered firms [@kelly2012testing]. Disclosure mandates impose disclosure on firms that had not chosen it [@greenstone2006mandated].
+-   **Calendar mechanics in timing.** Firms choose when to announce earnings, which ties timing to the news. @noh2021calendar use calendar rotations, the shift in the weekday on which a firm's habitual announcement date falls from one year to the next, as variation in timing that firms do not choose.
+
+### A Checklist for Voluntary and Involuntary Events {#sec-voluntary-checklist}
+
+1.  Code both layers for every event: who set off the underlying event, and who controlled the disclosure. Report the cell counts of Table \@ref(tab:es-discretion-grid) for the sample.
+2.  Write the classification rule before looking at returns. Report the ambiguous cases and show that results survive reclassifying them.
+3.  Date each event from its first public revelation. Record the event date, the announcement date and the filing date, and report the lags.
+4.  For voluntary events, describe the average abnormal return as the reaction among firms that chose to act. For cross-sectional tests, model the choice and argue for the exclusion restriction, or present the slopes as associations among the firms that acted.
+5.  For involuntary events, ask whether the firm controlled the disclosure. If it did, compare events the firm disclosed with events revealed by others, in the spirit of @amir2018firms.
+6.  Do not read a difference between voluntary and involuntary versions of an event as the effect of choosing. The groups differ in their underlying events.
+7.  Control for concurrent changes in the firm's economics with the trailing count of event-driven 8-K items [@bochkay2026capturing] or a comparable measure, and screen the event window with items dated by the underlying event.
+8.  When the claim is causal, look for an involuntary component of the event and state the narrower population the resulting estimate describes.
+
+------------------------------------------------------------------------
 
 ## Does CAR Measure Value Creation? Evidence from M&A {#sec-car-value-creation-gap}
 
@@ -2219,6 +2447,7 @@ The toolchain has expanded substantially since the first edition of this chapter
 
 | Package                                       | Language | What it does                                                                                                                            |
 |-----------------------------------------------|----------|----------------------------------------------------------------------------------------------------------------------------------------|
+| `eventstudyfin`                               | R        | AR, CAR and BHAR under expected-return models from the market model to Fama-French and q-factor models, with 28 test statistics and `es_diagnose()` to check their assumptions on the sample. Also control-firm ATT estimators with placebo or event-date clustered inference following @goldsmith2025causal, and Brown-Warner size and power simulation. Installable from `mikenguyen13/eventstudyfin` |
 | `eventstudies`                                | R        | Classical short-window event studies; bootstrap inference plus t-test and Patell; maintained at `xKDR/eventstudies` on GitHub          |
 | `erer`                                        | R        | Compact implementation of the canonical market-model event study with built-in plotting                                                 |
 | `estudy2`                                     | R        | Most complete suite of parametric and nonparametric tests, including Patell, BMP, Kolari-Pynnonen ADJ-BMP, GRANK, Corrado, Cowan; installable from `irudnyts/estudy2` |
@@ -2265,6 +2494,9 @@ install.packages(
         "tidyverse"
     )
 )
+
+# Not on CRAN:
+# remotes::install_github("mikenguyen13/eventstudyfin")
 
 # Packages with active GitHub development branches that may be ahead of CRAN:
 # remotes::install_github("irudnyts/estudy2")
