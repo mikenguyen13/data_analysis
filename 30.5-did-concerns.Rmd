@@ -836,7 +836,7 @@ The catalogue below collects the issues that recur most often in applied work an
 
 12. **Endogenous Timing**
 
-If the timing of units can be influenced by strategic decisions in a DID analysis, an instrumental variable approach with a control function can be used to control for endogeneity in timing. See Section \@ref(sec-instrumental-variables) for the IV machinery and Section \@ref(sec-design-based) for design-based alternatives. A distinct and easily missed version of this problem arises when the adoption date is not chosen by the unit at all but is *measured* by applying a detector to the outcome; see [Outcome-Triggered Treatment Timing](#sec-outcome-triggered-timing) below.
+If the timing of units can be influenced by strategic decisions in a DID analysis, an instrumental variable approach with a control function can be used to control for endogeneity in timing. See Section \@ref(sec-instrumental-variables) for the IV machinery and Section \@ref(sec-design-based) for design-based alternatives. A distinct and easily missed version of this problem arises when the adoption date is not chosen by the unit at all but is *measured* by applying a detector to the outcome; see [Outcome-Triggered Treatment Timing](#sec-outcome-triggered-timing) below. When the decision is made at a higher level than the outcome, as when a state acts and schools respond, see [When the Decision and the Outcome Sit at Different Levels](#sec-level-mismatch).
 
 13. **Questionable Counterfactuals**
 
@@ -1088,6 +1088,127 @@ If none of these is available, the honest response is to report the design as de
 - **Assuming the problem is heterogeneity.** Modern staggered estimators leave the artifact intact, and Sun--Abraham makes it larger in the simulation above.
 - **Assuming a rare detector is safe.** Lowering $q$ shrinks the plateau proportionally but also pushes adoption dates later and concentrates them on ever more extreme output months, so the on-impact spike does not disappear.
 - **Reading the mirror image as a negative effect.** If the detector fires on *low* output (a first missed deadline, a first failed inspection), every sign flips and the same mechanism manufactures a spurious improvement after treatment.
+
+------------------------------------------------------------------------
+
+### When the Decision and the Outcome Sit at Different Levels {#sec-level-mismatch}
+
+Voluntary adoption raises an immediate objection: the units that chose treatment may differ from the units that did not. For difference-in-differences the objection has to be sharpened. Stable differences between adopters and non-adopters are removed by the design. What does damage is adoption that responds to where the outcome was already heading (Section \@ref(sec-debias-selection)). So the useful question is who made the decision, and what they could see when they made it.
+
+In many applications the decision maker and the outcome unit are not the same. A state passes a law and the outcome is measured in schools. A parent company signs a pledge and the outcome is measured among residents near its sites. A platform changes a policy and the outcome is measured for individual sellers. We call this a **level mismatch**. It can be a real source of credibility, because one school's bad year is unlikely to move a state legislature. It is an argument about one kind of selection only, and it carries a cost for inference.
+
+#### What the Mismatch Buys, and What It Does Not
+
+Let outcome unit $i$ (a school) belong to decision maker $g$ (a state) with $J$ outcome units each. Write the change in the untreated outcome as
+
+$$
+\Delta Y_{ig}(0) = \delta + s_g + e_{ig},
+$$
+
+where $s_g$ is a shock shared by everyone under decision maker $g$, with variance $\sigma_s^2$, and $e_{ig}$ is a local shock, independent across units, with variance $\sigma_e^2$. Take a worst case in which the decision maker acts only on the average trend it faces, $\bar{T}_g = s_g + \bar{e}_g$, and adopts when that average is below the median. With normal shocks and no treatment effect, the difference-in-differences estimate converges, as the number of decision makers grows, to
+
+$$
+-2\sqrt{\frac{2}{\pi}}\,\sqrt{\sigma_s^2 + \frac{\sigma_e^2}{J}} .
+$$
+
+The two terms behave differently. The local part shrinks at rate $1/\sqrt{J}$, because each unit is a small part of what the decision maker reacts to. The shared part does not shrink at all. A level mismatch therefore weakens the story in which local conditions caused adoption. It does nothing about the story in which a state-wide or firm-wide trend caused both adoption and the outcome.
+
+The cost is that the number of independent treatment decisions is the number of decision makers, not the number of outcome units. Thousands of schools in forty states are forty decisions, and standard errors should be clustered accordingly [@bertrand2004much; @abadie2023should].
+
+The simulation shows both sides. The first two columns report bias when adoption responds to the average trend, without and with a shared shock. The last two columns assign treatment at random, so there is no bias, and report how often a true null is rejected at the 5 percent level when standard errors are clustered by outcome unit and by decision maker.
+
+```{r level-mismatch-sim}
+set.seed(2026)
+
+# One draw of outcome changes: G decision makers with J outcome units each.
+# There is no treatment effect anywhere.
+lm_draw <- function(G, J, sd_shared) {
+    g <- rep(seq_len(G), each = J)
+    dy <- rnorm(G, 0, sd_shared)[g] + rnorm(G * J)
+    list(g = g, dy = dy, avg = as.numeric(rowsum(dy, g)) / J)
+}
+
+# Bias when the half of decision makers with the worst average trend adopts
+lm_bias <- function(J, sd_shared, G = 4000) {
+    s <- lm_draw(G, J, sd_shared)
+    D <- s$avg < median(s$avg)
+    mean(s$avg[D]) - mean(s$avg[!D])
+}
+
+# Rejection rates of a true null when 20 of 40 decision makers adopt at random
+lm_reject <- function(J, sd_shared = 0.3, G = 40, reps = 1000) {
+    p <- replicate(reps, {
+        s <- lm_draw(G, J, sd_shared)
+        D <- sample(rep(0:1, G / 2))
+        d <- D[s$g]
+        p_unit <- summary(lm(s$dy ~ d))$coefficients["d", 4]
+        p_group <- summary(lm(s$avg ~ D))$coefficients["D", 4]
+        c(p_unit, p_group)
+    })
+    rowMeans(p < 0.05)
+}
+
+lm_J <- c(1, 10, 100)
+lm_tab <- t(sapply(lm_J, function(J) {
+    c(J, lm_bias(J, 0), lm_bias(J, 0.3), lm_reject(J))
+}))
+colnames(lm_tab) <- c(
+    "Units per decision maker",
+    "Bias, local shocks only", "Bias, shared shock added",
+    "Rejection, unit level", "Rejection, decision level"
+)
+
+knitr::kable(
+    lm_tab, digits = 2, booktabs = TRUE,
+    caption = "Level mismatch reduces bias from local shocks, leaves bias from shared shocks, and requires inference at the decision level"
+)
+```
+
+With one outcome unit per decision maker there is no mismatch, and selection on local shocks is severe. With one hundred units the same selection rule produces little bias if shocks are purely local, while a modest shared shock keeps the bias large. The rejection rates show the cost: treating outcome units as independent becomes more misleading as $J$ grows.
+
+#### Using the Argument in a Paper
+
+The argument has to be made from the institutional facts. Four questions do most of the work.
+
+1.  **Who decided, and at what level?** Name the body that made the decision and the level at which the outcome is recorded.
+2.  **What did the decision maker respond to?** Cite the hearings, filings, or press coverage around the decision. If the outcome itself was the stated motive, the mismatch offers little protection.
+3.  **How large is each outcome unit within the decision?** A district that enrolls half the state, or a site that earns most of a firm's revenue, can move the decision. Show that the results hold without the largest units.
+4.  **What else changed at the decision level at the same time?** Shared shocks are what remains. Contrasts within a decision maker and period, such as exposed and unexposed units under the same state in the same year, remove those that affect both groups equally.
+
+#### Example: A Voluntary Pledge and Local Corruption {#sec-voluntary-pledge-example}
+
+@tang2026voluntary study whether oil and gas firms that publicly support the Extractive Industries Transparency Initiative reduce corruption near the African fields they operate. The firm makes the pledge, and the outcomes come from Afrobarometer respondents living within 100 kilometers of a field. The mismatch is our reading of why the design is more plausible than a firm-level comparison would be. It is not a claim we attribute to the authors.
+
+The paper is useful to teach because each piece of evidence answers a specific objection, and because what remains unanswered is visible.
+
+| Objection | Evidence offered | What remains |
+|:-----------------------|:------------------------------|:------------------------------|
+| Supporting firms operate in better places | Field and operator-by-region fixed effects | Differences that change over time |
+| National shocks drive the result | Country-by-round fixed effects | Subnational shocks |
+| Firms move to cleaner areas after the pledge | Tests of field entry, field exit, and new exploration wells | Why firms pledged when they did |
+| Staggered timing distorts two-way fixed effects | The estimator of @callaway2021difference | Parallel trends is still assumed |
+| Trends differed before the pledge | An event study with one pooled lead | Low power, with 74 treated observations in that lead |
+| The estimate is chance | Randomly reassigned pledge years | Strategic timing, which this test does not address |
+| Any improvement in the firm would look the same | Larger associations near aid projects and among frequent news users, with operator-by-year or field-by-year effects absorbed | Other firm reforms that also work better in those places |
+
+: How @tang2026voluntary match evidence to objections
+
+Three cautions belong next to any citation of the result. First, the pre-trend evidence is thin. The authors themselves describe the event study as a limited diagnostic, and an insignificant lead with a wide interval is not evidence of parallel trends [@roth2022pretest]. Second, the baseline estimate for perceived corruption is $-0.048$ with a standard error of $0.028$, and one control, perceived corruption among members of parliament, may itself respond to treatment. The authors report checks that drop it. Third, the pledge arrives together with other compliance and governance changes, so the estimate describes the bundle rather than disclosure alone. The evidence is best read as suggestive of a causal effect. A sensitivity analysis in the style of @rambachan2023more is a natural addition to a design with so few pre-periods.
+
+#### Lessons for Writing Up an Imperfect Design {#sec-writing-imperfect-design}
+
+Few observational designs are clean, and the write-up determines whether a reader can judge the one at hand. The example suggests several habits.
+
+-   **Establish that the treatment is real before estimating its effect.** The authors first ask whether the pledge changes disclosure at all, using later mandatory disclosure rules as a benchmark. A null effect of an empty pledge and a null effect of real transparency mean different things.
+-   **State the identifying assumption in the text.** Say which units are compared, over which periods, and what must be true of them.
+-   **Organize robustness by objection.** Each check should name the alternative explanation it addresses. A list of specifications with no stated purpose does not persuade.
+-   **Derive the heterogeneity from the theory, then use it for identification.** If information is the mechanism, effects should be larger where information travels. Such interactions also permit fixed effects that absorb the main treatment, which rules out many confounders.
+-   **Translate coefficients.** Report the size relative to the sample mean and in units a reader can picture, such as respondents per hundred.
+-   **Say what each diagnostic cannot show.** Readers will find the weak point. Naming it first costs little and earns trust.
+-   **Match the verbs to the design.** Use "is associated with" where the design supports an association, and keep that wording consistent from the abstract to the conclusion.
+-   **Show every main outcome in the main diagnostic figure.** If one is left out, explain why. In this example the event-study figure omits reported bribery, which a careful reader will notice.
+
+A useful exercise for doctoral students is to build the objection table above for a paper they admire, and then for their own draft. Empty cells in the middle column show what to do next. Empty cells in the last column usually mean the limitations have not been thought through.
 
 ------------------------------------------------------------------------
 
