@@ -17,6 +17,7 @@
 #   * every page and stub: rewrites absolute links on the old hosts to <base>;
 #   * redirect stubs: their canonical moves to <base><target page>;
 #   * writes sitemap.xml (content pages only) and robots.txt for <base>;
+#   * rewrites the Posit host to <base> in llms.txt (and llms-full.txt);
 #   * writes .nojekyll so GitHub Pages serves *_files/ and libs/ as-is.
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -69,4 +70,12 @@ writeLines(c('<?xml version="1.0" encoding="UTF-8"?>',
 writeLines(c("User-agent: *", "Allow: /", paste0("Sitemap: ", base, "sitemap.xml")),
            file.path(dir, "robots.txt"))
 file.create(file.path(dir, ".nojekyll"))
+# llms.txt lists every chapter by URL for AI assistants; point it at the same host.
+for (txt in c("llms.txt", "llms-full.txt")) {
+  p <- file.path(dir, txt)
+  if (file.exists(p) && file.size(p) > 0) {
+    x <- read_text(p)  # read before write_text() opens (and truncates) the file
+    write_text(gsub("https://mike-data-analysis.share.connect.posit.cloud/", base, x, fixed = TRUE, useBytes = TRUE), p)
+  }
+}
 cat("canonical base:", base, "\n", n_pages, "content pages,", n_stubs, "stubs rewritten; sitemap.xml has", length(pages), "urls\n")

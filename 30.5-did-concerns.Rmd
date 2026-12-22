@@ -618,8 +618,8 @@ A valid treatment effect should be consistent across different reasonable contro
 
 **Random Reassignment of Treatment**
 
--   Keep the same treatment and control periods but randomly assign treatment to units that were not actually treated.
--   If a significant DiD effect still emerges, it suggests the presence of biases, unobserved confounding, or systematic differences between groups that violate the parallel trends assumption.
+-   Keep the same treatment timing but randomly shuffle the treatment label across units, re-estimating the DiD coefficient each time.
+-   This produces a randomization-inference reference distribution, not a test of parallel trends: a randomly drawn treated group has the same expected trend as everyone else, so the distribution is centered near zero whether or not the real design is valid. See Section \@ref(sec-did-random-reassignment).
 
 ------------------------------------------------------------------------
 
@@ -712,6 +712,73 @@ ggplot(coef_df, aes(x = Model, y = Estimate)) +
 ```
 
 We would like the "supposed" DiD to be insignificant (Figure \@ref(fig:fig-placebo-effects)).
+
+#### Random Reassignment of Treatment Is Inference, Not a Test of Parallel Trends {#sec-did-random-reassignment}
+
+One exercise is often presented as a placebo test but does something different. Keep the treatment timing, shuffle the treatment label across units many times, re-estimate the DiD coefficient for each shuffle, and plot the resulting distribution against the actual estimate. This is Fisher-style randomization inference. The shuffled distribution is a reference distribution under the sharp null of no effect, and the share of shuffled estimates at least as large as the actual one is a $p$-value.
+
+What the exercise cannot do is check parallel trends. When a random $p$ percent of units is labeled treated, the fake treated group and the fake control group are random subsets of the same population, so their average trends are equal by construction. Any genuine effects on the real treated units are split, in expectation, evenly between the two fake groups. The shuffled distribution is therefore centered near zero *whether or not* the real design is valid. Finding that it is centered on zero, and that the actual estimate sits in its tail, says nothing about the threat that actually matters: that the units selected into treatment were already on a different trajectory. Parallel trends fails because treatment is *not* randomly assigned, and a procedure that randomly assigns it has removed exactly the feature under suspicion. In the language of the [placebo-test checklist](#sec-placebo-checklist), the test's power against selection on trends equals its size.
+
+The same caution applies to the randomization $p$-value itself. It is a valid test of the sharp null only when the real assignment is plausibly exchangeable across units, which is the condition @abadie2021using gives for permutation inference in synthetic control. When treated units were selected on their outcome paths, a tail result does not distinguish a treatment effect from selection bias.
+
+The simulation below makes the point concrete. Units have heterogeneous linear trends, units with steeper trends are more likely to be treated, and the true treatment effect is exactly zero.
+
+```{r did-random-reassignment-sim}
+set.seed(2026)
+n_units   <- 1000
+n_treat   <- 200
+n_periods <- 12
+t_start   <- 9
+
+# Unit-specific slopes; selection into treatment favors steep slopes,
+# so parallel trends fails by design. There is no treatment effect.
+slope   <- rnorm(n_units, 0, 0.2)
+treated <- rank(slope + rnorm(n_units, 0, 0.6)) > n_units - n_treat
+
+sim <- expand.grid(unit = seq_len(n_units), period = seq_len(n_periods))
+sim$y    <- slope[sim$unit] * sim$period + rnorm(nrow(sim), 0, 0.5)
+sim$post <- sim$period >= t_start
+sim$D    <- as.integer(treated[sim$unit] & sim$post)
+
+est_actual <- coef(fixest::feols(y ~ D | unit + period, data = sim))[["D"]]
+
+# Shuffle the treatment label across units and re-estimate
+placebo_est <- replicate(500, {
+    fake <- sample.int(n_units, n_treat)
+    sim$D_fake <- as.integer(sim$unit %in% fake & sim$post)
+    coef(fixest::feols(y ~ D_fake | unit + period, data = sim))[["D_fake"]]
+})
+
+c(
+    actual_estimate = est_actual,
+    placebo_mean    = mean(placebo_est),
+    randomization_p = mean(abs(placebo_est) >= abs(est_actual))
+)
+```
+
+```{r fig-did-random-reassignment, fig.cap='Randomly reassigned placebo estimates versus the actual DiD estimate when treatment is selected on trends and the true effect is zero.', fig.alt='Histogram of 500 placebo DiD estimates from randomly reassigned treatment, centered near zero, with a dashed vertical line far to the right marking the actual estimate of roughly 0.6, which is entirely bias from non-parallel trends.'}
+ggplot(data.frame(estimate = placebo_est), aes(x = estimate)) +
+    geom_histogram(bins = 40, fill = "grey70", color = "white") +
+    geom_vline(xintercept = est_actual, linetype = "dashed", color = "red") +
+    labs(
+        x = "DiD estimate",
+        y = "Count",
+        title = "Shuffled treatment: centered at zero by construction"
+    ) +
+    theme_minimal()
+```
+
+The actual estimate is far outside the shuffled distribution, and the randomization $p$-value is essentially zero (Figure \@ref(fig:fig-did-random-reassignment)). Read naively, the figure says the effect is "robust." Yet the true effect is zero, and the entire estimate is trend bias. The shuffled distribution looks the same in a valid design and in this invalid one, so it carries no information about which one we are in.
+
+A check aimed at the actual threat behaves differently. Keeping the *real* treated units and moving the treatment date into the pre-period, the time-based placebo described above, picks up the divergent trends directly:
+
+```{r did-random-reassignment-pretest}
+pre <- subset(sim, period < t_start)
+pre$D_pre <- as.integer(treated[pre$unit] & pre$period >= 5)
+fixest::feols(y ~ D_pre | unit + period, data = pre, cluster = ~unit)
+```
+
+The fake-date estimate is large and precisely estimated even though nothing happened in period 5, which is the signature of non-parallel trends. The general lesson is that a useful robustness check starts from a specific reason the result might be wrong and is built so that it would fail if that reason were true. Randomly reassigning treatment does not meet that standard for parallel trends.
 
 ## Robustness Checks
 

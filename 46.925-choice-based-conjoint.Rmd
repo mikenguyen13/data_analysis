@@ -1,0 +1,688 @@
+# Choice-Based Conjoint and Hierarchical Bayes Choice Models {#sec-cbc}
+
+Chapter \@ref(sec-discrete-choice) built the multinomial logit and its extensions from the random utility model, and Chapter \@ref(sec-structural-estimation) showed how simulation turns the mixed logit integral into a feasible estimator. This chapter applies that machinery where marketing uses it most, the choice-based conjoint study. Each respondent chooses repeatedly among hypothetical products whose attributes the researcher sets by design. Two features of conjoint data shape everything that follows. Each respondent answers only a handful of tasks, so preferences cannot be estimated one person at a time. And the quantities managers ask for, such as willingness to pay, predicted market shares, and the value of a feature, are nonlinear functions of those preferences, so the way uncertainty is carried through them matters as much as the point estimates.
+
+The standard answer to the first problem is the hierarchical Bayes multinomial logit [@rossi1996value; @allenby1998marketing; @rossi2005bayesian]. We build it from the ground up. We simulate a study with known preferences, write the sampler by hand, check it against the `bayesm` implementation, and compare it with maximum simulated likelihood. The second half of the chapter turns to what the estimates are used for, and to the ways each use can mislead: willingness to pay, market simulation, the no-purchase option, budget constraints, flexible heterogeneity distributions, and the relation between a utility model and the average marginal component effect that experimental social scientists report from the same kind of data.
+
+```{r cbc-setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+set.seed(46925)
+library(ggplot2)
+```
+
+## Conjoint as a Choice Experiment {#sec-cbc-design}
+
+Conjoint analysis began as a way to decompose overall evaluations of products into the contributions, or partworths, of their attributes [@green1990conjoint]. The choice-based variant asks respondents to pick one option from a set instead of rating or ranking profiles, which ties the data directly to the random utility model [@louviere1983design]. A study is defined by its attributes and their levels, the number of alternatives per task, and the number of tasks per respondent. The experimental design then assigns levels to alternatives. Random designs are simple and robust. Efficient designs choose levels to maximize the information the logit likelihood extracts from each task, and because that information depends on the unknown coefficients, an efficient design needs prior guesses about preferences [@huber1996importance].
+
+The running example is a study of streaming video plans. Each task shows three plans. A plan carries one of three brands (Nimbus, Orbit, or Pulse, with Nimbus as the reference), a standard or premium content library, ads or no ads, and a monthly price of \$8, \$12, \$16, or \$20. We simulate 300 respondents who complete 12 tasks each. Tastes vary across respondents according to a normal distribution with known means and standard deviations, with one exception. The value of removing ads is the same for everybody, which will let us see how each estimator treats a coefficient that does not vary.
+
+```{r cbc-sim, cache = TRUE}
+N      <- 300   # respondents
+n_task <- 12    # choice tasks per respondent
+J      <- 3     # alternatives per task
+brands <- c("Nimbus", "Orbit", "Pulse")
+prices <- c(8, 12, 16, 20)
+coef_names <- c("orbit", "pulse", "premium", "adfree", "price")
+K <- length(coef_names)
+
+# Random design: every attribute level is drawn independently for every
+# alternative in every task. Rows are sorted by person, task, alternative.
+n_rows <- N * n_task * J
+design <- data.frame(
+  id      = rep(seq_len(N), each = n_task * J),
+  task    = rep(rep(seq_len(n_task), each = J), times = N),
+  alt     = rep(seq_len(J), times = N * n_task),
+  brand   = sample(brands, n_rows, replace = TRUE),
+  premium = rbinom(n_rows, 1, 0.5),
+  adfree  = rbinom(n_rows, 1, 0.5),
+  price   = sample(prices, n_rows, replace = TRUE)
+)
+design$orbit <- as.integer(design$brand == "Orbit")
+design$pulse <- as.integer(design$brand == "Pulse")
+X <- as.matrix(design[, coef_names])
+id_row <- design$id
+
+# True population distribution of tastes, price per dollar. The ad-free
+# coefficient has no heterogeneity at all.
+mu_true <- c(orbit = 0.3, pulse = -0.4, premium = 1.0, adfree = 0.8, price = -0.25)
+sd_true <- c(orbit = 0.8, pulse = 0.8, premium = 0.6, adfree = 0, price = 0.1)
+beta_true <- sweep(matrix(rnorm(N * K), N, K) %*% diag(sd_true), 2, mu_true, "+")
+colnames(beta_true) <- coef_names
+
+# Random utility with type I extreme value errors, then the choice per task.
+v <- rowSums(X * beta_true[id_row, ])
+U <- matrix(v - log(-log(runif(n_rows))), nrow = J)  # one column per task
+y <- max.col(t(U))                                     # chosen alternative
+design$choice <- design$alt == rep(y, each = J)
+```
+
+The data are in long format, one row per alternative. Because the rows are sorted by respondent, task, and alternative, the vector of utilities reshapes into a matrix with one column per choice task. That reshaping is the main device behind the fast likelihood below. It replaces a loop over tasks with a few matrix operations and uses the log-sum-exp form of the logit denominator, which subtracts the largest utility in each task before exponentiating so that `exp()` cannot overflow.
+
+```{r cbc-loglik, cache = TRUE}
+# Log-likelihood of each person's choices, given a matrix B of person-level
+# coefficients with one row per person.
+person_loglik <- function(B, X, y, id_row, J, n_task) {
+  V <- matrix(rowSums(X * B[id_row, , drop = FALSE]), nrow = J)
+  m <- V[cbind(max.col(t(V), ties.method = "first"), seq_len(ncol(V)))]
+  lse <- m + log(colSums(exp(sweep(V, 2, m))))   # log of the logit denominator
+  ll_task <- V[cbind(y, seq_len(ncol(V)))] - lse
+  colSums(matrix(ll_task, nrow = n_task))        # sum over each person's tasks
+}
+```
+
+## Why Pooling Is Needed {#sec-cbc-per-person}
+
+A natural first attempt is to estimate a separate logit for each respondent. The chunk below does this for the first 100 respondents.
+
+```{r cbc-per-person, cache = TRUE, dependson = c("cbc-sim", "cbc-loglik")}
+fit_person <- function(i) {
+  rows <- which(id_row == i)
+  yi <- y[((i - 1) * n_task + 1):(i * n_task)]
+  nll <- function(b) {
+    -person_loglik(matrix(b, 1), X[rows, ], yi, rep(1L, length(rows)), J, n_task)
+  }
+  optim(rep(0, K), nll, method = "BFGS", control = list(maxit = 100))$par
+}
+mle_person <- t(sapply(1:100, fit_person))
+colnames(mle_person) <- coef_names
+```
+
+```{r cbc-per-person-table}
+qs <- c(0.05, 0.25, 0.5, 0.75, 0.95)
+tab_pp <- rbind(
+  quantile(mle_person[, "premium"], qs), quantile(beta_true[1:100, "premium"], qs),
+  quantile(mle_person[, "price"], qs),   quantile(beta_true[1:100, "price"], qs)
+)
+rownames(tab_pp) <- c("premium, per-person MLE", "premium, truth",
+                      "price, per-person MLE", "price, truth")
+knitr::kable(tab_pp, digits = 2, caption = "Quantiles across the first 100 respondents of per-person maximum likelihood estimates and of the true coefficients. Each respondent made 12 choices among three plans.")
+```
+
+Table \@ref(tab:cbc-per-person-table) shows the failure. The middle of the distribution is in the right place, but the tails run to values that no respondent holds. With 12 choices and five coefficients, the choices of many respondents are predicted perfectly by some direction in the parameter space. This is the multinomial version of separation in binary logit. The likelihood then keeps rising along that direction, and the optimizer stops wherever its iteration limit happens to bite. The deeper issue is the incidental parameters problem of @neyman1948consistent. As the number of respondents grows with the number of tasks fixed, the number of parameters grows with it, and no individual estimate becomes more precise.
+
+A hierarchical model treats the person-level coefficients as draws from a population distribution whose parameters are learned from everyone. Each respondent then borrows strength from the others. @lenk1996hierarchical show that this lets a study recover the distribution of partworths even when each respondent sees fewer profiles than there are parameters, which is impossible for one-at-a-time estimation.
+
+## The Hierarchical Multinomial Logit {#sec-cbc-hmnl}
+
+Let $y_{it}$ be the alternative respondent $i$ chooses in task $t$ and $\mathbf x_{itj}$ the attributes of alternative $j$. The hierarchical multinomial logit has two levels,
+
+$$
+\Pr(y_{it} = j \mid \boldsymbol\beta_i) = \frac{\exp(\mathbf x_{itj}'\boldsymbol\beta_i)}{\sum_{k=1}^{J}\exp(\mathbf x_{itk}'\boldsymbol\beta_i)},
+\qquad
+\boldsymbol\beta_i \sim N(\boldsymbol\mu, \boldsymbol\Sigma),
+$$
+
+and priors on the population parameters,
+
+$$
+\boldsymbol\mu \sim N(\mathbf 0, a^{-1}\mathbf I_K),
+\qquad
+\boldsymbol\Sigma \sim \text{IW}(\nu, \mathbf V).
+$$
+
+We use $a = 0.01$, $\nu = K + 3$, and $\mathbf V = \nu \mathbf I_K$, the defaults in `bayesm` [@rossi2005bayesian].
+
+The first level and the population distribution together are exactly the mixed logit of Section \@ref(sec-se-msl-example). The two approaches differ in inference, not in specification. Maximum simulated likelihood integrates the person-level coefficients out and maximizes over $(\boldsymbol\mu, \boldsymbol\Sigma)$. The Bayesian approach keeps every $\boldsymbol\beta_i$ as an unknown and samples it jointly with the population parameters, so individual-level estimates come out of the same run.
+
+## A Metropolis-within-Gibbs Sampler {#sec-cbc-sampler}
+
+The joint posterior has no closed form, but each block of parameters has a simple distribution given the others.
+
+1.  Person-level coefficients. Given $\boldsymbol\mu$ and $\boldsymbol\Sigma$, the $\boldsymbol\beta_i$ are independent across people, each with posterior kernel $L_i(\boldsymbol\beta_i)\,\phi(\boldsymbol\beta_i \mid \boldsymbol\mu, \boldsymbol\Sigma)$, where $L_i$ is the logit likelihood of person $i$'s choices. The logit likelihood is not conjugate to the normal, so each $\boldsymbol\beta_i$ is updated by a random-walk Metropolis step.
+2.  Population mean. Given the $\boldsymbol\beta_i$ and $\boldsymbol\Sigma$, the normal prior is conjugate. The draw is $\boldsymbol\mu \sim N(\mathbf m, \mathbf C)$ with $\mathbf C = (a\mathbf I_K + N\boldsymbol\Sigma^{-1})^{-1}$ and $\mathbf m = \mathbf C\,\boldsymbol\Sigma^{-1}\sum_i \boldsymbol\beta_i$.
+3.  Population covariance. Given the $\boldsymbol\beta_i$ and $\boldsymbol\mu$, the draw is $\boldsymbol\Sigma \sim \text{IW}\bigl(\nu + N,\ \mathbf V + \sum_i (\boldsymbol\beta_i - \boldsymbol\mu)(\boldsymbol\beta_i - \boldsymbol\mu)'\bigr)$.
+
+Because the person-level updates are independent, all of them can be done at once with matrix operations, which makes a pure R implementation fast enough for a few hundred respondents. The proposal for person $i$ is $\boldsymbol\beta_i^{*} = \boldsymbol\beta_i + s\,\mathbf L'\mathbf z_i$ with $\mathbf z_i \sim N(\mathbf 0, \mathbf I_K)$ and $\mathbf L'\mathbf L$ the Cholesky factorization of the current $\boldsymbol\Sigma$, so proposals follow the shape of the population distribution [@train2009discrete]. During burn-in the step size $s$ is tuned toward an acceptance rate of about 0.3. @roberts1997weak show that 0.234 is the optimal rate for random-walk Metropolis as the dimension grows, and the optimum is somewhat higher in low dimensions. After burn-in $s$ is frozen, since a step size that keeps adapting breaks the Markov property that the convergence theory relies on.
+
+```{r cbc-sampler, cache = TRUE}
+hb_mnl <- function(X, y, id_row, N, n_task, J, R = 6000, burn = 2000,
+                   thin = 5, target = 0.3, seed = 1) {
+  set.seed(seed)
+  K <- ncol(X)
+  nu <- K + 3
+  V0 <- nu * diag(K)      # inverse-Wishart prior on Sigma
+  a  <- 0.01              # prior precision on mu
+  B <- matrix(0, N, K)
+  mu <- rep(0, K)
+  Sigma <- diag(K)
+  ll_cur <- person_loglik(B, X, y, id_row, J, n_task)
+  s <- 0.5
+  keep <- seq(burn + thin, R, by = thin)
+  mu_draws <- matrix(NA_real_, R, K, dimnames = list(NULL, colnames(X)))
+  Sigma_draws <- array(NA_real_, c(K, K, R))
+  B_draws <- array(NA_real_, c(N, K, length(keep)), dimnames = list(NULL, colnames(X), NULL))
+  acc <- numeric(R)
+  for (r in seq_len(R)) {
+    # 1. person-level coefficients, one random-walk Metropolis step each
+    L <- chol(Sigma)
+    Sinv <- chol2inv(L)
+    B_new <- B + s * matrix(rnorm(N * K), N, K) %*% L
+    ll_new <- person_loglik(B_new, X, y, id_row, J, n_task)
+    D_new <- sweep(B_new, 2, mu)
+    D_cur <- sweep(B, 2, mu)
+    log_ratio <- (ll_new - 0.5 * rowSums((D_new %*% Sinv) * D_new)) -
+                 (ll_cur - 0.5 * rowSums((D_cur %*% Sinv) * D_cur))
+    ok <- log(runif(N)) < log_ratio
+    B[ok, ] <- B_new[ok, ]
+    ll_cur[ok] <- ll_new[ok]
+    acc[r] <- mean(ok)
+    # 2. population mean, conjugate normal
+    C <- chol2inv(chol(a * diag(K) + N * Sinv))
+    mu <- drop(C %*% (Sinv %*% colSums(B)) + t(chol(C)) %*% rnorm(K))
+    # 3. population covariance, conjugate inverse-Wishart
+    S <- crossprod(sweep(B, 2, mu))
+    Sigma <- chol2inv(chol(rWishart(1, nu + N, chol2inv(chol(V0 + S)))[, , 1]))
+    # tune the step size during burn-in only
+    if (r <= burn && r %% 100 == 0) {
+      s <- s * exp(2 * (mean(acc[(r - 99):r]) - target))
+    }
+    mu_draws[r, ] <- mu
+    Sigma_draws[, , r] <- Sigma
+    j <- match(r, keep)
+    if (!is.na(j)) B_draws[, , j] <- B
+  }
+  list(mu = mu_draws, Sigma = Sigma_draws, B = B_draws, acc = acc, step = s, burn = burn)
+}
+
+# Posterior means of the population mean and standard deviations, pooling chains
+post_summary <- function(fits) {
+  keep <- (fits[[1]]$burn + 1):nrow(fits[[1]]$mu)
+  mu <- do.call(rbind, lapply(fits, function(f) f$mu[keep, , drop = FALSE]))
+  sds <- do.call(rbind, lapply(fits, function(f) t(sqrt(apply(f$Sigma[, , keep], 3, diag)))))
+  colnames(sds) <- colnames(mu)
+  list(mu = colMeans(mu), sd = colMeans(sds), mu_draws = mu, sd_draws = sds)
+}
+```
+
+We first fit the model with price measured in dollars, the way the attribute was presented to respondents.
+
+```{r cbc-fit-usd, cache = TRUE, dependson = c("cbc-sim", "cbc-loglik", "cbc-sampler")}
+fit_usd <- hb_mnl(X, y, id_row, N, n_task, J, seed = 1)
+```
+
+```{r cbc-usd-table}
+s_usd <- post_summary(list(fit_usd))
+tab_usd <- rbind(mu_true, s_usd$mu, sd_true, s_usd$sd)
+rownames(tab_usd) <- c("population mean, truth", "population mean, posterior",
+                       "population SD, truth", "population SD, posterior")
+knitr::kable(tab_usd, digits = 3, caption = "Hierarchical Bayes estimates with price in dollars and the default prior. Posterior means over 4,000 post-burn-in iterations of one chain.")
+pos_price_usd <- mean(pnorm(0, s_usd$mu_draws[, "price"], s_usd$sd_draws[, "price"], lower.tail = FALSE))
+pos_price_true <- pnorm(0, mu_true["price"], sd_true["price"], lower.tail = FALSE)
+```
+
+## The Prior Is Part of the Model {#sec-cbc-prior}
+
+Table \@ref(tab:cbc-usd-table) recovers the population means well, but two standard deviations are too large. The price SD is `r round(s_usd$sd["price"], 2)` against a true value of 0.10, and the ad-free SD is `r round(s_usd$sd["adfree"], 2)` although nobody in the population differs on that coefficient. The price problem has economic consequences. Under the estimated population distribution, `r round(100 * pos_price_usd, 1)` percent of consumers would have a positive price coefficient, compared with `r round(100 * pos_price_true, 1)` percent under the truth.
+
+Both inflations trace to the inverse-Wishart prior. With $\mathbf V = \nu\mathbf I$, the prior treats standard deviations of order one as ordinary for every coefficient. That is a weak statement about brand and feature dummies, whose partworths are naturally of order one. It is a strong statement about a price coefficient measured per dollar, whose true standard deviation is a tenth of that. Twelve choices per person carry little information about a small variance, so the prior pulls it up. The usual remedy is to put attributes on comparable scales before estimation, here by measuring price in tens of dollars. The true price coefficient then has mean $-2.5$ and standard deviation 1, which the default prior treats as unremarkable. We refit with two chains so that convergence can be checked.
+
+```{r cbc-fit-scaled, cache = TRUE, dependson = c("cbc-sim", "cbc-loglik", "cbc-sampler")}
+X10 <- X
+X10[, "price"] <- X[, "price"] / 10     # price in tens of dollars
+fits10 <- lapply(1:2, function(s) hb_mnl(X10, y, id_row, N, n_task, J, seed = s))
+```
+
+```{r cbc-diagnostics}
+library(coda)
+keep10 <- (fits10[[1]]$burn + 1):nrow(fits10[[1]]$mu)
+chains <- mcmc.list(lapply(fits10, function(f) mcmc(f$mu[keep10, ])))
+rhat <- gelman.diag(chains)$psrf[, 1]
+ess <- effectiveSize(chains)
+acc10 <- sapply(fits10, function(f) mean(f$acc[keep10]))
+s10 <- post_summary(fits10)
+mu_true10 <- replace(mu_true, "price", -2.5)
+sd_true10 <- replace(sd_true, "price", 1)
+tab10 <- rbind(mu_true10, s10$mu, sd_true10, s10$sd, rhat, ess)
+rownames(tab10) <- c("population mean, truth", "population mean, posterior",
+                     "population SD, truth", "population SD, posterior",
+                     "R-hat for the mean", "effective draws for the mean")
+knitr::kable(tab10, digits = 3, caption = "Hierarchical Bayes estimates with price in tens of dollars, two chains of 6,000 iterations with the first 2,000 discarded.")
+```
+
+```{r cbc-trace, fig.cap = "Draws of the population mean price coefficient (price in tens of dollars) from two chains. The dashed line marks the end of burn-in and the dotted line the true value.", fig.width = 7, fig.height = 3.5}
+trace_df <- data.frame(
+  iteration = rep(seq_len(nrow(fits10[[1]]$mu)), 2),
+  value = c(fits10[[1]]$mu[, "price"], fits10[[2]]$mu[, "price"]),
+  chain = factor(rep(1:2, each = nrow(fits10[[1]]$mu)))
+)
+ggplot(trace_df, aes(iteration, value, colour = chain)) +
+  geom_line(linewidth = 0.25, alpha = 0.8) +
+  geom_vline(xintercept = fits10[[1]]$burn, linetype = "dashed") +
+  geom_hline(yintercept = -2.5, linetype = "dotted") +
+  labs(x = "Iteration", y = "Population mean of price coefficient") +
+  theme_minimal()
+```
+
+Figure \@ref(fig:cbc-trace) shows both chains leaving their common starting value of zero within a few hundred iterations and then mixing over the same region. The post-burn-in acceptance rates are `r round(acc10[1], 2)` and `r round(acc10[2], 2)`, and the potential scale reduction factors of @gelman1992inference in Table \@ref(tab:cbc-diagnostics) are all close to one. The price standard deviation is now `r round(s10$sd["price"], 2)` against a truth of 1.
+
+The ad-free standard deviation stays near `r round(s10$sd["adfree"], 2)` after rescaling, so that inflation has a different source. A coefficient that is truly constant across people sits at a variance of zero, on the boundary of the parameter space, where the inverse-Wishart prior puts no mass. Each person's 12 choices say little about whether that variance is zero or moderate, so the likelihood is nearly flat over small values and the prior decides where the posterior sits. A posterior standard deviation is therefore not evidence of heterogeneity unless it is clearly larger than what the prior alone produces. Two cheap checks are to refit with a tighter $\mathbf V$ and see whether the estimate moves, and to compare with the maximum simulated likelihood estimate and its standard error in Section \@ref(sec-cbc-hb-msl).
+
+## Validation Against bayesm {#sec-cbc-bayesm}
+
+A hand-written sampler should be checked against an established implementation on the same data. The `rhierMnlRwMixture` function in `bayesm` fits the same model with a mixture of normals as the population distribution. With one mixture component and default priors it is the model above. Its Metropolis proposal is tuned differently, using a fractional likelihood to scale the proposal for each person, so agreement should be up to Monte Carlo error rather than exact.
+
+```{r cbc-bayesm, cache = TRUE, dependson = "cbc-fit-scaled", results = "hide"}
+library(bayesm)
+lgtdata <- lapply(seq_len(N), function(i) {
+  list(y = y[((i - 1) * n_task + 1):(i * n_task)], X = X10[id_row == i, ])
+})
+set.seed(7)
+out_bm <- rhierMnlRwMixture(
+  Data  = list(lgtdata = lgtdata, p = J),
+  Prior = list(ncomp = 1),
+  Mcmc  = list(R = 8000, keep = 10, nprint = 0)
+)
+```
+
+```{r cbc-bayesm-table}
+keep_bm <- 201:800   # discard the first 2,000 of 8,000 iterations
+comp <- out_bm$nmix$compdraw[keep_bm]
+mu_bm <- rowMeans(sapply(comp, function(cd) cd[[1]]$mu))
+sd_bm <- rowMeans(sapply(comp, function(cd) sqrt(diag(solve(tcrossprod(cd[[1]]$rooti))))))
+tab_bm <- rbind(s10$mu, mu_bm, s10$sd, sd_bm)
+colnames(tab_bm) <- coef_names
+rownames(tab_bm) <- c("mean, hand-coded", "mean, bayesm", "SD, hand-coded", "SD, bayesm")
+knitr::kable(tab_bm, digits = 3, caption = "Population means and standard deviations from the hand-coded sampler and from bayesm::rhierMnlRwMixture with one normal component, price in tens of dollars.")
+```
+
+Table \@ref(tab:cbc-bayesm-table) shows the two implementations agreeing to within a few hundredths, which is the size of the Monte Carlo error at these chain lengths, and that includes the inflated ad-free standard deviation. The agreement on that number matters most. It shows that the inflation comes from the model and prior, not from a coding error, since `bayesm` reproduces it.
+
+## Individual-Level Posteriors {#sec-cbc-individual}
+
+The payoff of sampling every $\boldsymbol\beta_i$ is a full posterior for each respondent. Figure \@ref(fig:cbc-individual) plots posterior means against the true coefficients for two attributes.
+
+```{r cbc-individual, fig.cap = "Posterior means of person-level coefficients against the true values, with the 45-degree line. Posterior means are pulled toward the population mean, so they spread less than the truth.", fig.width = 7, fig.height = 3.5}
+B_draws <- fits10[[1]]$B                      # N x K x kept draws, price per 10 dollars
+B_mean  <- apply(B_draws, c(1, 2), mean)
+beta_true10 <- beta_true
+beta_true10[, "price"] <- 10 * beta_true[, "price"]
+ind_df <- rbind(
+  data.frame(coef = "premium", truth = beta_true10[, "premium"], posterior = B_mean[, "premium"]),
+  data.frame(coef = "price (per 10 dollars)", truth = beta_true10[, "price"], posterior = B_mean[, "price"])
+)
+ggplot(ind_df, aes(truth, posterior)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  geom_point(alpha = 0.4, size = 1) +
+  facet_wrap(~ coef, scales = "free") +
+  labs(x = "True coefficient", y = "Posterior mean") +
+  theme_minimal()
+```
+
+```{r cbc-coverage}
+lo <- apply(B_draws, c(1, 2), quantile, 0.05)
+hi <- apply(B_draws, c(1, 2), quantile, 0.95)
+coverage <- colMeans(beta_true10 >= lo & beta_true10 <= hi)
+shrink <- apply(B_mean, 2, sd) / apply(beta_true10, 2, sd)
+r_price <- cor(B_mean[, "price"], beta_true10[, "price"])
+```
+
+The posterior means track the truth with a correlation of `r round(r_price, 2)` for price, and they are compressed toward the population mean. This shrinkage is the cost of stability. A respondent whose few choices suggest an extreme taste is pulled back toward the crowd, which is correct on average and wrong for the truly extreme. The person-level 90 percent intervals contain the true coefficient for between `r round(100 * min(coverage[c("orbit", "pulse", "premium", "price")]))` and `r round(100 * max(coverage[c("orbit", "pulse", "premium", "price")]))` percent of respondents across the four heterogeneous coefficients, near the nominal 90 percent. So the intervals, unlike the point estimates, account honestly for how little each person's data say.
+
+## Hierarchical Bayes and Simulated Maximum Likelihood {#sec-cbc-hb-msl}
+
+The same population model can be estimated by maximum simulated likelihood. The `mlogit` package fits it with panel structure, so that each respondent's coefficients are held fixed across that person's tasks [@croissant2020estimation].
+
+```{r cbc-long, cache = TRUE, dependson = "cbc-sim"}
+library(mlogit)
+design$chid <- (design$id - 1) * n_task + design$task
+design$price10 <- design$price / 10
+long_cols <- c("chid", "id", "alt", "choice", coef_names, "price10")
+to_long <- function(d) dfidx(d[, long_cols], idx = list(c("chid", "id"), "alt"))
+d_long <- to_long(design)
+```
+
+```{r cbc-msl, cache = TRUE, dependson = "cbc-long"}
+msl <- mlogit(choice ~ orbit + pulse + premium + adfree + price10 | 0, data = d_long,
+              rpar = c(orbit = "n", pulse = "n", premium = "n", adfree = "n", price10 = "n"),
+              R = 100, halton = NA, panel = TRUE)
+```
+
+```{r cbc-msl-table}
+cm <- coef(msl)
+se_msl <- sqrt(diag(vcov(msl)))
+msl_names <- c("orbit", "pulse", "premium", "adfree", "price10")
+tab_msl <- rbind(mu_true10, s10$mu, cm[msl_names], sd_true10, s10$sd, abs(cm[paste0("sd.", msl_names)]))
+colnames(tab_msl) <- coef_names
+rownames(tab_msl) <- c("mean, truth", "mean, HB", "mean, MSL", "SD, truth", "SD, HB", "SD, MSL")
+knitr::kable(tab_msl, digits = 3, caption = "Population means and standard deviations from hierarchical Bayes and from maximum simulated likelihood with 100 Halton draws, price in tens of dollars.")
+```
+
+Table \@ref(tab:cbc-msl-table) shows close agreement on the means and on the standard deviations of the coefficients that truly vary, which matches the finding of @huber2001similarity that classical and Bayesian estimates of individual partworths are very similar in practice. The estimators part ways on the ad-free standard deviation. Maximum simulated likelihood puts it at `r round(abs(cm["sd.adfree"]), 2)` with a standard error of `r round(se_msl["sd.adfree"], 2)`, much closer to the truth of zero, because a likelihood maximizer can move toward the boundary where the inverse-Wishart prior cannot go. On this point the two methods are complements. The Bayesian run delivers individual posteriors and exact finite-sample uncertainty for any function of the parameters. The classical fit shows where the prior, rather than the data, is driving a variance estimate.
+
+## Willingness to Pay {#sec-cbc-wtp}
+
+### Ratio WTP and Its Sampling Distribution {#sec-cbc-wtp-ratio}
+
+In a model with a linear price term, the willingness to pay for an attribute is the ratio $w_k = -\beta_k / \beta_{\text{price}}$. For an aggregate logit the ratio has the useful property that the unidentified scale of utility cancels, so even a model that ignores heterogeneity estimates something meaningful. Its uncertainty is the uncertainty of a ratio of two estimates. The delta method linearizes the ratio and gives a symmetric interval. The simulation method of @krinsky1986approximating draws coefficient vectors from the estimated asymptotic normal distribution, computes the ratio for each draw, and takes percentiles, which preserves the skew that a ratio inherits when its denominator is imprecise.
+
+```{r cbc-wtp-mnl}
+wtp_ratio <- function(fit, attr = "adfree", p = "price", n_draws = 10000) {
+  b <- coef(fit)[c(attr, p)]
+  Vb <- vcov(fit)[c(attr, p), c(attr, p)]
+  w <- -b[[1]] / b[[2]]
+  g <- c(-1 / b[[2]], b[[1]] / b[[2]]^2)                 # gradient of the ratio
+  se <- sqrt(drop(t(g) %*% Vb %*% g))
+  draws <- mvtnorm::rmvnorm(n_draws, b, Vb)              # Krinsky and Robb
+  kr <- quantile(-draws[, 1] / draws[, 2], c(0.025, 0.975))
+  c(estimate = w, delta_low = w - 1.96 * se, delta_high = w + 1.96 * se,
+    kr_low = kr[[1]], kr_high = kr[[2]])
+}
+set.seed(11)
+mnl_all   <- mlogit(choice ~ orbit + pulse + premium + adfree + price | 0, data = d_long)
+mnl_small <- mlogit(choice ~ orbit + pulse + premium + adfree + price | 0,
+                    data = to_long(design[design$id <= 25, ]))
+tab_wtp <- rbind(wtp_ratio(mnl_all), wtp_ratio(mnl_small))
+rownames(tab_wtp) <- c("all 300 respondents", "first 25 respondents")
+knitr::kable(tab_wtp, digits = 2, caption = "Willingness to pay for an ad-free plan, in dollars per month, from an aggregate multinomial logit. Delta-method and Krinsky-Robb 95 percent intervals. The ratio of the true population means is 3.20.")
+```
+
+With all 300 respondents the price coefficient is so precise that the two intervals in Table \@ref(tab:cbc-wtp-mnl) coincide. With 25 respondents the Krinsky-Robb interval shifts to the right of the delta-method interval, because draws of the price coefficient closer to zero inflate the ratio more than draws further from zero deflate it. The gap widens as the price coefficient becomes less precise, and when its interval approaches zero the ratio has no finite moments and the delta method is meaningless. Posterior draws from a Bayesian fit handle the same problem automatically, since the ratio can be computed draw by draw.
+
+### Heterogeneous WTP and the Ratio Trap {#sec-cbc-wtp-trap}
+
+With heterogeneous coefficients, willingness to pay varies across people, $w_{ik} = -\beta_{ik}/\beta_{i,\text{price}}$, and the ratio is computed for every posterior draw of every respondent.
+
+```{r cbc-wtp-hb}
+# Person-level WTP draws in dollars per month. price_scale converts the price
+# coefficient back to a per-dollar value.
+wtp_summary <- function(B, mu_draws, price_scale) {
+  w <- -price_scale * B[, "adfree", ] / B[, "price", ]
+  person_mean <- rowMeans(w)
+  c(mean_of_means     = mean(person_mean),
+    median_of_medians = median(apply(w, 1, median)),
+    ratio_of_means    = median(-price_scale * mu_draws[, "adfree"] / mu_draws[, "price"]),
+    smallest          = min(person_mean),
+    largest           = max(person_mean),
+    pct_positive      = 100 * mean(B[, "price", ] > 0))
+}
+wtp_true <- -beta_true[, "adfree"] / beta_true[, "price"]
+tab_trap <- cbind(
+  "HB, price in dollars"         = wtp_summary(fit_usd$B, s_usd$mu_draws, 1),
+  "HB, price in tens of dollars" = wtp_summary(B_draws, s10$mu_draws, 10),
+  "truth" = c(mean(wtp_true), median(wtp_true), 0.8 / 0.25, min(wtp_true),
+              max(wtp_true), 100 * mean(beta_true[, "price"] > 0))
+)
+rownames(tab_trap) <- c("mean across people of posterior-mean WTP",
+                        "median across people of posterior-median WTP",
+                        "ratio of population means",
+                        "smallest person-level posterior mean",
+                        "largest person-level posterior mean",
+                        "percent of draws with a positive price coefficient")
+knitr::kable(tab_trap, digits = 2, caption = "Summaries of willingness to pay for an ad-free plan, in dollars per month, from the two hierarchical fits. The truth column uses the simulated coefficients of the 300 respondents.")
+```
+
+Table \@ref(tab:cbc-wtp-hb) shows the trap. The two hierarchical fits differ only in how the price attribute is scaled. Their medians are `r round(tab_trap[2, 1], 2)` and `r round(tab_trap[2, 2], 2)` dollars, close to each other and to the true median of `r round(tab_trap[2, 3], 2)`. Their means are `r round(tab_trap[1, 1], 2)` and `r round(tab_trap[1, 2], 2)` dollars. The means move because some posterior draws put a respondent's price coefficient near zero or above it, `r round(tab_trap[6, 1], 1)` percent of draws in the dollar fit and `r round(tab_trap[6, 2], 1)` percent in the rescaled fit. Those draws produce ratios of hundreds of dollars with either sign, and one respondent's posterior mean reaches `r round(tab_trap[4, 1])` dollars in the dollar fit. A mean of such a quantity is driven by its tails, a median is not. Two habits follow. Report medians or other quantiles of heterogeneous WTP distributions, not means. And notice that even the true distribution has a mean above its median, because a ratio with a variable denominator is skewed, so the mean of individual WTP and the WTP of the average consumer are different quantities.
+
+A more structural fix is to estimate the model in willingness-to-pay space. Utility is written as $U_{ij} = \lambda_i(-p_{ij} + \mathbf w_i'\mathbf x_{ij}) + \varepsilon_{ij}$, so that the heterogeneity distribution is placed on willingness to pay directly and the price scale $\lambda_i$ is constrained positive, typically through a lognormal [@scarpa2008utility]. @sonnier2007heterogeneity show that the implied distributions of willingness to pay can differ substantially between the two parameterizations, so the choice is substantive and not only computational. The `logitr` package estimates both parameterizations by maximum simulated likelihood [@helveston2023logitr]. In a Bayesian sampler the same effect is obtained by sampling an unconstrained $z_i$ and setting the price coefficient to $-\exp(z_i)$.
+
+### WTP Is Not Economic Value {#sec-cbc-wtp-value}
+
+A ratio of coefficients measures how much one consumer would pay to move from one level to another with everything else held fixed. It does not measure what a feature is worth to a firm, which depends on competing products, on the option not to buy, and on how rivals would reprice. @allenby2014economic argue that the economic value of a feature should be computed as the change in equilibrium prices and profits it produces in a market simulation with competitors, and show that this can differ greatly from ratio-based WTP. @allenby2019economic develop the economic foundations behind this view and the conditions under which conjoint data support it. Ratio WTP remains a useful summary of preferences, but decisions about pricing or feature investment call for the market simulation of the next section.
+
+## Market Simulation {#sec-cbc-market}
+
+A market simulator computes the choice shares that a set of products would earn among the respondents, or among the population they represent. With hierarchical Bayes output, shares are computed for each posterior draw, which carries the full parameter uncertainty into the prediction.
+
+```{r cbc-market}
+scenario <- data.frame(
+  plan    = c("Nimbus, standard, with ads, 10 dollars",
+              "Orbit, premium, ad-free, 18 dollars",
+              "Pulse, premium, with ads, 14 dollars"),
+  orbit   = c(0, 1, 0), pulse = c(0, 0, 1), premium = c(0, 1, 1),
+  adfree  = c(0, 1, 0), price = c(10, 18, 14)
+)
+Xs   <- as.matrix(scenario[, coef_names])
+Xs10 <- Xs
+Xs10[, "price"] <- Xs[, "price"] / 10
+
+# Average logit choice probabilities over the rows (people) of B
+logit_shares <- function(B, Xs) {
+  V <- B %*% t(Xs)
+  P <- exp(V - apply(V, 1, max))
+  colMeans(P / rowSums(P))
+}
+share_draws <- t(apply(B_draws, 3, logit_shares, Xs = Xs10))
+
+# Population predictive: new consumers drawn from the estimated hierarchy
+set.seed(13)
+pop_keep <- seq(1, nrow(s10$mu_draws), by = 8)
+share_pop <- t(sapply(pop_keep, function(r) {
+  f <- if (r <= length(keep10)) fits10[[1]] else fits10[[2]]
+  rr <- keep10[(r - 1) %% length(keep10) + 1]
+  B_new <- mvtnorm::rmvnorm(2000, f$mu[rr, ], f$Sigma[, , rr])
+  logit_shares(B_new, Xs10)
+}))
+beta_pop_true <- sweep(matrix(rnorm(1e5 * K), 1e5, K) %*% diag(sd_true), 2, mu_true, "+")
+summ <- function(m) apply(m, 2, function(x) sprintf("%.3f [%.3f, %.3f]", median(x), quantile(x, 0.05), quantile(x, 0.95)))
+tab_mkt <- cbind(
+  "respondents, posterior" = summ(share_draws),
+  "respondents, truth"     = sprintf("%.3f", logit_shares(beta_true, Xs)),
+  "new consumers, posterior predictive" = summ(share_pop),
+  "population, truth"      = sprintf("%.3f", logit_shares(beta_pop_true, Xs))
+)
+rownames(tab_mkt) <- scenario$plan
+pos_price_10 <- mean(pnorm(0, s10$mu_draws[, "price"], s10$sd_draws[, "price"], lower.tail = FALSE))
+knitr::kable(tab_mkt, caption = "Simulated choice shares with posterior medians and 90 percent intervals. The first two columns concern the 300 respondents, the last two a new population drawn from the same distribution.")
+```
+
+Table \@ref(tab:cbc-market) reports two kinds of prediction. The first averages over the posterior draws of the 300 respondents' own coefficients and predicts the choices of this sample. The second draws new consumers from the estimated population distribution and predicts the market the sample represents. @pachali2020generalize argue that the population distribution is the correct basis for generalizing to a market, but that the normal distributions used in practice put mass on economically implausible regions, such as positive price coefficients, which is one reason practitioners fall back on the collection of individual estimates. They develop an approach that keeps the population distribution as the basis while respecting such constraints. Here the rescaled fit puts `r round(100 * pos_price_10, 1)` percent of the population at a positive price coefficient, against `r round(100 * pos_price_true, 1)` percent under the truth, so the two predictions stay close. The dollar-scaled fit of Section \@ref(sec-cbc-prior) would have drawn `r round(100 * pos_price_usd, 1)` percent of its new consumers with a positive price coefficient.
+
+The simulator also traces demand curves. Figure \@ref(fig:cbc-demand) varies the price of the Orbit plan while the other two plans stay fixed.
+
+```{r cbc-demand, fig.cap = "Simulated share of the Orbit plan as its price varies, other plans fixed. The ribbon is the 90 percent posterior interval for the 300 respondents and the dashed line the share under their true coefficients.", fig.width = 7, fig.height = 4}
+price_grid <- seq(10, 26, by = 1)
+draw_sub <- seq(1, dim(B_draws)[3], by = 4)
+curve <- t(sapply(price_grid, function(p) {
+  Xp <- Xs10
+  Xp[2, "price"] <- p / 10
+  s <- sapply(draw_sub, function(d) logit_shares(B_draws[, , d], Xp)[2])
+  Xt <- Xs
+  Xt[2, "price"] <- p
+  c(price = p, median = median(s), low = quantile(s, 0.05)[[1]],
+    high = quantile(s, 0.95)[[1]], truth = logit_shares(beta_true, Xt)[2])
+}))
+ggplot(as.data.frame(curve), aes(price)) +
+  geom_ribbon(aes(ymin = low, ymax = high), alpha = 0.25) +
+  geom_line(aes(y = median)) +
+  geom_line(aes(y = truth), linetype = "dashed") +
+  labs(x = "Monthly price of the Orbit plan (dollars)", y = "Share of choices") +
+  theme_minimal()
+```
+
+Two cautions apply to any simulator built this way. The shares are shares among the plans offered, so a simulator without an outside option cannot say whether total demand grows or shrinks, which the next section addresses. And the logit structure at the individual level imposes proportional substitution for each person, while the population shares do not have that property because people differ. This is the sense in which heterogeneity relaxes the independence of irrelevant alternatives discussed in Chapter \@ref(sec-discrete-choice).
+
+## The Outside Option {#sec-cbc-none}
+
+In a forced-choice study every task ends in a purchase. That design cannot identify how much demand the whole category loses when prices rise. With a linear price term, raising every price by the same amount $\Delta$ adds $\beta_{i,\text{price}}\Delta$ to the utility of every alternative, which cancels from every logit probability. Predicted shares do not move at all.
+
+Adding a no-choice alternative breaks the cancellation. Its utility is normalized to zero, and a constant $\gamma$ common to all products measures the appeal of buying anything. The chunk below simulates a version of the study with a fourth alternative, the option of not subscribing, and fits an aggregate logit with a dummy for that option.
+
+```{r cbc-none}
+set.seed(21)
+gamma_true <- 3                       # utility of buying any plan versus none
+n_choice_sets <- N * n_task
+alt_n <- rep(seq_len(J + 1), times = n_choice_sets)
+Xn <- matrix(0, length(alt_n), K, dimnames = list(NULL, coef_names))
+Xn[alt_n <= J, ] <- X                 # plans keep their attributes
+none_n <- as.integer(alt_n == J + 1)  # the no-purchase alternative
+id_n <- rep(id_row[seq(1, n_rows, by = J)], each = J + 1)
+vn <- rowSums(Xn * beta_true[id_n, ]) + gamma_true * (1 - none_n)
+yn <- max.col(t(matrix(vn - log(-log(runif(length(vn)))), nrow = J + 1)))
+d_none <- data.frame(chid = rep(seq_len(n_choice_sets), each = J + 1), alt = alt_n,
+                     choice = alt_n == rep(yn, each = J + 1), none = none_n, Xn)
+mnl_none <- mlogit(choice ~ none + orbit + pulse + premium + adfree + price | 0,
+                   data = dfidx(d_none, idx = c("chid", "alt")))
+share_none_obs <- mean(yn == J + 1)
+
+shares_with_none <- function(b, Xs, delta = 0) {
+  v <- c(drop(Xs %*% b[coef_names]) + b[["price"]] * delta, b[["none"]])
+  exp(v) / sum(exp(v))
+}
+shares_forced <- function(b, Xs, delta = 0) {
+  v <- drop(Xs %*% b[coef_names]) + b[["price"]] * delta
+  exp(v) / sum(exp(v))
+}
+b_none <- coef(mnl_none)
+b_forced <- coef(mnl_all)
+tab_none <- rbind(
+  "forced choice, base prices"     = c(shares_forced(b_forced, Xs), NA),
+  "forced choice, all prices +4"   = c(shares_forced(b_forced, Xs, 4), NA),
+  "with no-choice, base prices"    = shares_with_none(b_none, Xs),
+  "with no-choice, all prices +4"  = shares_with_none(b_none, Xs, 4)
+)
+colnames(tab_none) <- c("Nimbus plan", "Orbit plan", "Pulse plan", "no subscription")
+options(knitr.kable.NA = "")
+knitr::kable(tab_none, digits = 3, caption = "Predicted shares from aggregate logits for the three plans of the market scenario, at base prices and with every price raised by 4 dollars. Only the model estimated on data with a no-choice option can register the loss of category demand.")
+```
+
+In the simulated data `r round(100 * share_none_obs, 1)` percent of tasks end in no subscription. Table \@ref(tab:cbc-none) shows the forced-choice shares unchanged by a uniform price increase, while the model with a no-choice option predicts that the share of consumers subscribing to any plan falls from `r round(100 * (1 - tab_none[3, 4]), 1)` to `r round(100 * (1 - tab_none[4, 4]), 1)` percent. Any analysis of category pricing, or of the profits behind the economic valuation in Section \@ref(sec-cbc-wtp-value), needs that margin.
+
+How the no-choice option is asked matters. In the dual-response format of @brazell2006nochoice, respondents first choose among the products and then say whether they would actually buy the one they chose, so every task yields preference information even when the answer to the second question is no. @hung2025dual find that respondents apply an affordability screen in the second question but not in the first, and that the dual-response format improves estimation efficiency by about 30 percent relative to a single question with a no-choice alternative. @hung2025reexamining show that respondents who lack knowledge of market prices infer them from the conjoint task itself, which affects estimated brand values but not the values of other features. That is a design problem for new categories in particular, and they discuss how to inform respondents about the products and prices actually available.
+
+## Budget Constraints {#sec-cbc-budget}
+
+The linear price term used so far implies that price enters utility the same way for a \$10 plan and a \$1,000 laptop, and that a respondent will buy an alternative they cannot afford if its other attributes are attractive enough. For high-ticket goods this is implausible. One way to write a budget-constrained model is
+
+$$
+U_{ij} = \mathbf x_{ij}'\boldsymbol\beta_i + \alpha_i \ln(b_i - p_{ij}) + \varepsilon_{ij}
+\quad \text{for } p_{ij} < b_i,
+$$
+
+with alternatives priced at or above the budget $b_i$ removed from the choice set. The marginal disutility of price now rises as price approaches the budget. @pachali2023omitted develop a Bayesian version in which the budget is an unobserved person-level parameter, informed by respondents' stated budgets, which are measured with error, and by their financial demographics. In a study of high-end laptops, accounting for budgets substantially improves fit and the accuracy of competitive pricing relative to the linear price model. Flexible price specifications such as a dummy for each price level could in principle approximate the budget effect, but they perform poorly with the amount of data a conjoint study provides. The dual-response evidence of @hung2025dual points the same way, and they find that a model that ignores budgets overestimates equilibrium prices.
+
+## Flexible Heterogeneity Distributions {#sec-cbc-flexible}
+
+The normal population distribution is a convenience, not a finding. When the market contains distinct segments, such as a price-insensitive group and a bargain-hunting group, a normal distribution places most of its mass between the two where few consumers actually are. One fix is a finite mixture of normals, which `bayesm` provides through the `ncomp` argument [@rossi2005bayesian]. Another is to estimate the distribution nonparametrically on a fixed grid of support points. Each person's likelihood is computed at every grid point once, and only the probability weights on the grid are estimated, which the EM algorithm does in closed form [@train2008em]. @bajari2007estimating propose a related least-squares estimator on a fixed grid, and @train2016mixed generalizes the approach by modeling the weights as a logit function of the grid points, which smooths them and nests several earlier specifications.
+
+We simulate a new study in which price sensitivity is bimodal, with half the respondents at a price coefficient near $-0.10$ and half near $-0.45$ per dollar, and the ad-free coefficient normal.
+
+```{r cbc-flex-sim, cache = TRUE, dependson = "cbc-sim"}
+set.seed(31)
+N2 <- 400
+n2 <- N2 * n_task * J
+d2 <- data.frame(id = rep(seq_len(N2), each = n_task * J),
+                 task = rep(rep(seq_len(n_task), each = J), times = N2),
+                 alt = rep(seq_len(J), times = N2 * n_task),
+                 adfree = rbinom(n2, 1, 0.5), price = sample(prices, n2, replace = TRUE))
+segment <- rbinom(N2, 1, 0.5)
+b2 <- cbind(adfree = rnorm(N2, 0.8, 0.4),
+            price = ifelse(segment == 1, rnorm(N2, -0.10, 0.03), rnorm(N2, -0.45, 0.05)))
+X2 <- as.matrix(d2[, c("adfree", "price")])
+y2 <- max.col(t(matrix(rowSums(X2 * b2[d2$id, ]) - log(-log(runif(n2))), nrow = J)))
+d2$choice <- d2$alt == rep(y2, each = J)
+d2$chid <- (d2$id - 1) * n_task + d2$task
+```
+
+```{r cbc-flex-em}
+grid <- expand.grid(adfree = seq(-0.6, 2.2, length.out = 15),
+                    price  = seq(-0.70, 0.05, by = 0.025))
+G <- nrow(grid)
+# N2 x G matrix of each person's log-likelihood at each support point
+LL <- sapply(seq_len(G), function(g) {
+  Bg <- matrix(unlist(grid[g, ]), N2, 2, byrow = TRUE)
+  person_loglik(Bg, X2, y2, d2$id, J, n_task)
+})
+E <- exp(LL - apply(LL, 1, max))   # rescaled person likelihoods
+w <- rep(1 / G, G)                 # start from uniform weights
+for (it in 1:500) {
+  mix <- drop(E %*% w)                          # each person's mixture likelihood
+  w <- w * drop(crossprod(E, 1 / mix)) / N2     # EM update of the weights
+}
+w_price <- tapply(w, grid$price, sum)           # marginal weights on the price grid
+```
+
+```{r cbc-flex-msl, cache = TRUE, dependson = "cbc-flex-sim"}
+msl2 <- mlogit(choice ~ adfree + price | 0,
+               data = dfidx(d2[, c("chid", "id", "alt", "choice", "adfree", "price")],
+                            idx = list(c("chid", "id"), "alt")),
+               rpar = c(adfree = "n", price = "n"), R = 100, halton = NA, panel = TRUE)
+```
+
+```{r cbc-flex-plot, fig.cap = "Distribution of the price coefficient in the bimodal study. Bars are the fixed-grid EM estimate, the solid line the true mixture density, and the dashed line the normal distribution estimated by maximum simulated likelihood.", fig.width = 7, fig.height = 4}
+step <- 0.025
+xs <- seq(-0.75, 0.1, length.out = 400)
+true_dens <- 0.5 * dnorm(xs, -0.10, 0.03) + 0.5 * dnorm(xs, -0.45, 0.05)
+c2 <- coef(msl2)
+ggplot() +
+  geom_col(aes(x = as.numeric(names(w_price)), y = as.numeric(w_price) / step),
+           width = step * 0.9, alpha = 0.5) +
+  geom_line(aes(xs, true_dens)) +
+  geom_line(aes(xs, dnorm(xs, c2[["price"]], abs(c2[["sd.price"]]))), linetype = "dashed") +
+  labs(x = "Price coefficient (per dollar)", y = "Density") +
+  theme_minimal()
+```
+
+Figure \@ref(fig:cbc-flex-plot) shows the grid estimate placing most of its mass in two clusters near the true modes, while the normal fit, with mean `r round(c2[["price"]], 2)` and standard deviation `r round(abs(c2[["sd.price"]]), 2)`, centers its mass in the gap between them. The grid estimate is irregular. It shifts the lower mode slightly and puts a small spurious cluster at very negative values, which is typical of nonparametric maximum likelihood for mixing distributions, since the estimator tends to concentrate mass on a few support points. The smoothed weights of @train2016mixed or a mixture of a few normals give a more regular picture. For market simulation the difference matters. The normal fit predicts that a price cut wins many consumers of middling sensitivity, a group that does not exist in this population.
+
+## Conjoint as Structural Demand and as an Experiment {#sec-cbc-amce}
+
+Political scientists and other experimental social scientists analyze randomized conjoint data without a utility model. The average marginal component effect of @hainmueller2014causal is the average change in the probability that a profile is chosen when one attribute moves from one level to another, averaged over the randomization distribution of the other attributes and over respondents. Under random assignment it is identified nonparametrically and estimated by a linear regression of the choice indicator on attribute dummies, with standard errors clustered by respondent. Section \@ref(sec-analysis-implications) discusses the audit this estimand now requires in practice.
+
+The two traditions estimate different objects from the same data. The chunk below computes the effect of the ad-free attribute both ways.
+
+```{r cbc-amce}
+lpm <- lm(as.numeric(choice) ~ orbit + pulse + premium + adfree + factor(price), data = design)
+vc_lpm <- sandwich::vcovCL(lpm, cluster = ~ id)
+amce_lpm <- coef(lpm)[["adfree"]]
+se_lpm <- sqrt(vc_lpm["adfree", "adfree"])
+
+# Model-implied AMCE: switch the attribute on and off for each alternative in
+# turn, holding the other alternatives as designed, and average the change.
+choice_probs <- function(B, Xm) {
+  V <- matrix(rowSums(Xm * B[id_row, ]), nrow = J)
+  P <- exp(sweep(V, 2, apply(V, 2, max)))
+  as.vector(sweep(P, 2, colSums(P), "/"))
+}
+amce_implied <- function(B, attr = "adfree") {
+  eff <- 0
+  for (a in seq_len(J)) {
+    rows <- design$alt == a
+    X1 <- X10
+    X1[rows, attr] <- 1
+    X0 <- X10
+    X0[rows, attr] <- 0
+    eff <- eff + mean(choice_probs(B, X1)[rows] - choice_probs(B, X0)[rows]) / J
+  }
+  eff
+}
+amce_post <- sapply(seq(1, dim(B_draws)[3], by = 20), function(d) amce_implied(B_draws[, , d]))
+amce_true <- amce_implied(beta_true10)
+```
+
+The linear probability regression gives an effect of `r round(amce_lpm, 3)` with a clustered standard error of `r round(se_lpm, 3)`. The hierarchical model implies `r round(median(amce_post), 3)`, with a 90 percent posterior interval from `r round(quantile(amce_post, 0.05), 3)` to `r round(quantile(amce_post, 0.95), 3)`, and the value under the true coefficients is `r round(amce_true, 3)`. When the model is correctly specified the two agree, and the regression needs no model to get there. That robustness is the case for the AMCE. Its limitation is that it is defined relative to the randomization distribution of the design. It answers how much an attribute shifts choice in the experiment, averaged over the profiles the experiment happened to show. The utility model answers questions the AMCE cannot: what shares a specific set of products would earn, how demand responds to price, what a consumer would pay for a feature, and how these change with the competitive set. Those answers rest on the functional form, which is why the specification checks of this chapter matter.
+
+## Software {#sec-cbc-software}
+
+```{r cbc-software, echo = FALSE}
+sw <- data.frame(
+  Package = c("mlogit", "gmnl", "logitr", "apollo", "mixl", "bayesm", "Stan, brms"),
+  Approach = c("ML and MSL", "MSL", "ML and MSL", "ML, MSL, and Bayesian", "MSL", "Bayesian MCMC", "Bayesian HMC"),
+  `Strengths` = c(
+    "Conditional, nested, mixed, and probit models in one interface",
+    "Generalized multinomial logit with scale heterogeneity, latent class, mixed-mixed logit",
+    "Fast estimation in preference space and WTP space, with multistart",
+    "Very general user-written likelihoods, many model families, prediction tools",
+    "User-written likelihoods compiled to C++ for large data",
+    "Hierarchical logit and probit with mixtures of normals",
+    "Arbitrary hierarchical models, flexible priors, strong diagnostics"
+  ),
+  Reference = c("@croissant2020estimation", "@sarrias2017multinomial", "@helveston2023logitr",
+                "@hess2019apollo", "@molloy2021mixl", "@rossi2005bayesian",
+                "@carpenter2017stan, @burkner2017brms"),
+  check.names = FALSE
+)
+knitr::kable(sw, caption = "R tools for choice models with heterogeneity.")
+```
+
+The packages in Table \@ref(tab:cbc-software) overlap heavily, and the choice among them is mostly about the model family needed and the size of the data. Whatever the tool, the workflow of this chapter carries over: simulate data from a known model, confirm that the estimator recovers it, and only then fit the real data.
+
+## Practical Checklist {#sec-cbc-checklist}
+
+1.  Simulate before fielding. Generate choices from plausible coefficients under the planned design and confirm that the intended model recovers them with the planned number of respondents and tasks.
+2.  Scale attributes so that coefficients are of similar magnitude, or set the prior scale explicitly. The default inverse-Wishart prior is not neutral about variances.
+3.  Run several chains from dispersed starting values, discard a burn-in, freeze any adaptive tuning after it, and check R-hat and effective sample sizes for the population parameters.
+4.  Validate a custom sampler against an established implementation, and compare with maximum simulated likelihood to see where the prior drives variance estimates.
+5.  Report willingness to pay with medians or quantiles of its distribution, compute intervals by simulation or from posterior draws, and consider estimating in WTP space.
+6.  Distinguish predictions for the sample from predictions for the population, and check how much mass the population distribution puts on implausible signs.
+7.  Include an outside option, preferably in dual-response form, whenever category demand or pricing matters, and consider budget constraints for expensive goods.
+8.  Check whether a normal heterogeneity distribution is adequate before using it for market simulation, with a mixture of normals or a nonparametric grid as the comparison.

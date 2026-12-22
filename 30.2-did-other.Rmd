@@ -1880,6 +1880,139 @@ Table: (\#tab:did-matrix-completion-regularizers) Regularization options for the
 
 ------------------------------------------------------------------------
 
+#### Within-Transform PCA: Fixed Effects Plus Factors Under Endogenous Missingness {#sec-wi-pca}
+
+The matrix completion estimator above leans on missingness that is unrelated to the outcomes, and the pure factor estimators lean on a stationary panel. Business panels rarely give either. Weekly sales trend upward and move with the seasons, and the units that adopt a policy or a campaign first are usually the ones with different levels or different exposure to common shocks. @duan2026factor build an estimator for exactly this case, called within-transform principal component analysis (wi-PCA). Their model for the control outcome is
+
+$$
+Y_{it}(0) = \mu + \alpha_i + \xi_t + \Lambda_i^\top F_t + \varepsilon_{it},
+$$
+
+where $\xi_t$ is a time effect that may be nonstationary (trends, seasonality), $\alpha_i$ is a unit effect, and $\Lambda_i^\top F_t$ is a $k$-factor structure that carries the interactive confounding. The observation matrix $W_{it}$ (1 when $Y_{it}(0)$ is observed) may follow a simultaneous, staggered, or on-off pattern, and it may depend on observed characteristics, on $\alpha_i$ and $\Lambda_i$, and on the time effects up to period $t$, with arbitrary dependence over time. What it may not depend on is the idiosyncratic error $\varepsilon_{it}$. So missingness is allowed to be endogenous to the latent structure, which is more than the MCAR condition in Section \@ref(sec-matrix-completion-estimator) allows.
+
+The estimator has two steps.
+
+1.  **Within-transform.** Estimate $\mu$, $\xi_t$ and $\alpha_i$ as weighted averages of the observed $Y_{it}$. The grand mean and the unit effects average over each unit's observed periods. The weights for the time effects depend on the observation pattern. One version uses known observation probabilities, one handles short-run dependence in missingness, and one handles monotone patterns such as staggered adoption, where $\tilde\xi_t$ averages over the control units. The two directions are deliberately treated asymmetrically, because the pattern may depend arbitrarily on time but is conditionally independent across units.
+2.  **PCA on the transformed panel.** Form $\dot Y_{it} = Y_{it} - \tilde\mu - \tilde\xi_t - \tilde\alpha_i$ and estimate its second-moment matrix from the periods two units share, $\tilde\Sigma_{ij} = |Q_{ij}|^{-1}\sum_{t \in Q_{ij}} \dot Y_{it}\dot Y_{jt}$ with $Q_{ij} = \{t : W_{it} = W_{jt} = 1\}$, as in @xiong2023large. The loadings $\tilde\Lambda$ are $\sqrt N$ times the leading $k$ eigenvectors of $\tilde\Sigma/N$, and each $\tilde F_t$ comes from regressing the observed $\dot Y_{\cdot t}$ on $\tilde\Lambda$. The imputed control outcome is $\tilde C_{it} = \tilde\mu + \tilde\alpha_i + \tilde\xi_t + \tilde\Lambda_i^\top \tilde F_t$.
+
+Two familiar estimators are special cases. Dropping the factors ($k = 0$) leaves the two-way fixed effects imputation behind FEct and difference-in-differences. Dropping the fixed effects and letting the factors absorb everything gives the pure PCA estimator of @xiong2023large. Compared with IFEct and [generalized synthetic control](#sec-generalized-synthetic-control), which also combine two-way effects with factors, the difference is that wi-PCA estimates the fixed effects separately and first, using weights designed for the missingness pattern, rather than fitting everything jointly by least squares. @duan2026factor show that joint least squares leaves a rotation of the loadings and factors that varies with $i$ and $t$ when the pattern is this general. They prove entrywise consistency and asymptotic normality of $\tilde C_{it}$ at rate $\sqrt{\min(N, T)}$. The first-step error in the fixed effects carries into the factor step, which makes the analytic variance complicated, so in practice they recommend a resampling bootstrap for standard errors.
+
+Their application asks whether legal recreational marijuana substitutes for or complements beer. The panel is weekly Nielsen beer sales for 45 U.S. states over 2017--2021, with six states legalizing at staggered dates. Two-way fixed effects misses time-series variation that the factors pick up. Pure PCA fits the nonstationary series poorly, and its estimates swing with $k$. The wi-PCA estimates barely change as $k$ changes. Omitting either the fixed effects or the factors produced inflated and spuriously significant treatment effects.
+
+**Replication note.** The paper's empirical data are licensed Nielsen scanner data, so they cannot be redistributed here, and when this section was written the authors' pages did not link public estimation code. The demo below is therefore not the authors' code. It implements the two steps above in base R on a simulated panel built to have the paper's features: a trending and seasonal $\xi_t$, two persistent factors, and staggered adoption by units with high $\alpha_i$ and high loading on the first factor. The weights are the monotone-pattern version, with the time effect averaged over never-treated units.
+
+```{r did-wipca-functions}
+set.seed(2026)
+
+# Control outcome: mu + alpha_i + xi_t + Lambda_i' F_t + e_it, with a trending,
+# seasonal xi_t. Adoption is staggered and selected on alpha_i and Lambda_i1.
+sim_wipca_panel <- function(N = 60, T = 120, k = 2, n_treat = 15, tau = 2) {
+  alpha <- rnorm(N)
+  xi    <- 0.03 * (1:T) + 2 * sin(2 * pi * (1:T) / 52)
+  Lam   <- matrix(rnorm(N * k), N, k)
+  Fac   <- matrix(0, T, k)
+  for (t in 2:T) Fac[t, ] <- 0.9 * Fac[t - 1, ] + rnorm(k)
+  Y0 <- 5 + outer(alpha, rep(1, T)) + outer(rep(1, N), xi) +
+    Lam %*% t(Fac) + matrix(rnorm(N * T, sd = 0.5), N, T)
+
+  score   <- alpha + Lam[, 1] + rnorm(N, sd = 0.5)
+  treated <- order(score, decreasing = TRUE)[1:n_treat]
+  adopt   <- rep(Inf, N)
+  adopt[treated] <- round(seq(61, 100, length.out = n_treat))
+  W <- outer(adopt, 1:T, function(a, t) as.numeric(t < a))  # 1 = Y(0) observed
+
+  list(Y = Y0 + tau * (1 - W), Y0 = Y0, W = W, tau = tau)
+}
+
+# Factor step on a panel with missing entries (Xiong and Pelger 2023):
+# covariance over jointly observed periods, eigenvectors, then a
+# cross-sectional regression for each period's factors.
+xp_pca <- function(X, W, k) {
+  N <- nrow(X)
+  X[W == 0] <- 0
+  Sigma <- (X %*% t(X)) / pmax(W %*% t(W), 1)
+  Lam <- sqrt(N) * eigen(Sigma / N, symmetric = TRUE)$vectors[, 1:k, drop = FALSE]
+  Fac <- vapply(seq_len(ncol(X)), function(t) {
+    o <- W[, t] == 1
+    solve(crossprod(Lam[o, , drop = FALSE]),
+          crossprod(Lam[o, , drop = FALSE], X[o, t]))
+  }, numeric(k))
+  Lam %*% matrix(Fac, nrow = k)
+}
+
+# wi-PCA. k = 0 returns the two-way fixed effects (DiD) imputation.
+wi_pca <- function(Y, W, k) {
+  ctrl  <- rowSums(W) == ncol(W)                  # never-treated units
+  mu    <- sum(Y * W) / sum(W)
+  xi    <- colMeans(Y[ctrl, , drop = FALSE]) - mu
+  alpha <- rowSums(sweep(Y, 2, xi) * W) / rowSums(W) - mu
+  fe    <- mu + outer(alpha, rep(1, ncol(Y))) + outer(rep(1, nrow(Y)), xi)
+  if (k == 0) return(fe)
+  fe + xp_pca(Y - fe, W, k)
+}
+
+att_hat <- function(Y, W, C) mean((Y - C)[W == 0])
+```
+
+Figure \@ref(fig:did-wipca-path) shows one simulated panel. For an early adopter it plots the observed outcome against the three imputed control paths, with the true $Y_{it}(0)$ as a reference.
+
+```{r did-wipca-path, fig.cap="One early-adopting unit in a simulated panel with a trending, seasonal time effect and two latent factors. The dashed line is the true untreated path. wi-PCA tracks it after adoption; the two-way fixed effects imputation misses the factor-driven movement, and pure PCA with the same number of factors cannot absorb the fixed effects and trend."}
+library(ggplot2)
+
+d <- sim_wipca_panel()
+fits <- list(
+  "wi-PCA (k = 2)"      = wi_pca(d$Y, d$W, 2),
+  "TWFE / DiD (k = 0)"  = wi_pca(d$Y, d$W, 0),
+  "PCA only (k = 2)"    = xp_pca(d$Y, d$W, 2)
+)
+
+unit  <- which.min(rowSums(d$W))           # earliest adopter
+T_len <- ncol(d$Y)
+paths <- rbind(
+  data.frame(t = 1:T_len, y = d$Y[unit, ],  series = "Observed"),
+  data.frame(t = 1:T_len, y = d$Y0[unit, ], series = "True Y(0)"),
+  do.call(rbind, lapply(names(fits), function(m)
+    data.frame(t = 1:T_len, y = fits[[m]][unit, ], series = m)))
+)
+
+ggplot(paths, aes(t, y, colour = series, linetype = series == "True Y(0)")) +
+  geom_line() +
+  geom_vline(xintercept = sum(d$W[unit, ]) + 0.5, linetype = "dotted") +
+  scale_linetype_manual(values = c("solid", "dashed"), guide = "none") +
+  labs(x = "Period", y = "Outcome", colour = NULL) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+The single panel can be lucky, so Table \@ref(tab:did-wipca-mc) repeats the exercise over 100 simulated panels. It reports the root mean squared error of the ATT estimate, the mean ATT error (bias), and the root mean squared error of the imputed $Y_{it}(0)$ over treated cells. The true ATT is 2.
+
+```{r did-wipca-mc}
+mc <- replicate(100, {
+  d <- sim_wipca_panel()
+  C <- list(wi = wi_pca(d$Y, d$W, 2),
+            twfe = wi_pca(d$Y, d$W, 0),
+            pca = xp_pca(d$Y, d$W, 2))
+  sapply(C, function(Ch) c(
+    att_err = att_hat(d$Y, d$W, Ch) - d$tau,
+    y0_rmse = sqrt(mean((Ch - d$Y0)[d$W == 0]^2))
+  ))
+})
+
+mc_tab <- data.frame(
+  Estimator       = c("wi-PCA (k = 2)", "TWFE / DiD (k = 0)", "PCA only (k = 2)"),
+  `RMSE of ATT`   = sqrt(rowMeans(mc["att_err", , ]^2)),
+  `Bias of ATT`   = rowMeans(mc["att_err", , ]),
+  `RMSE of Y(0)`  = rowMeans(mc["y0_rmse", , ]),
+  check.names = FALSE
+)
+knitr::kable(mc_tab, digits = 2, row.names = FALSE,
+             caption = "Monte Carlo comparison of wi-PCA with its two special cases over 100 simulated panels with endogenous staggered adoption (true ATT = 2).")
+```
+
+The pattern matches the paper's argument. Two-way fixed effects stays roughly unbiased across draws here, because the factors average to zero, but in any one panel it misses the factor movement, so its ATT error is nearly twice that of wi-PCA. Pure PCA with the same $k$ spends its factors trying to absorb the level and trend differences and ends up biased. wi-PCA removes the fixed effects first and gives the factors only the interactive part to explain, so it has the smallest error on both the ATT and the imputed paths. Two caveats apply. The monotone weights used here assume a set of never-treated units. And no standard errors are computed in this sketch, where the paper uses a bootstrap.
+
+------------------------------------------------------------------------
+
 ### Two-stage DiD Estimator
 
 -   Estimate the time and unit fixed effects separately

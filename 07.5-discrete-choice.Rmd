@@ -236,9 +236,9 @@ summary(fit_mnl)$coefficients
 
 Each row of coefficients compares one category against the reference (here `mid`). Exponentiating gives relative-risk ratios: the multiplicative change in the probability of that category relative to the base category for a unit change in the regressor. Predicted probabilities again come from the `predict` method with `type = "probs"`.
 
-The `mlogit` package is the workhorse for conditional and richer choice models because it accepts data in the long, one-row-per-alternative format and lets attributes vary across alternatives. The canonical illustration uses the `Heating` data, where households choose among five heating systems and the regressors are installation and operating cost. The chunk is shown but not evaluated, since it depends on the package and its bundled data.
+The `mlogit` package is the workhorse for conditional and richer choice models because it accepts data in the long, one-row-per-alternative format and lets attributes vary across alternatives [@croissant2020estimation]. The canonical illustration uses the `Heating` data, where 900 households choose among five heating systems (gas central, gas room, electric central, electric room, and heat pump) and the regressors are installation and operating cost.
 
-```{r, eval = FALSE}
+```{r}
 library(mlogit)
 data("Heating", package = "mlogit")
 H <- dfidx(Heating, choice = "depvar", varying = c(3:12))
@@ -254,7 +254,66 @@ apply(fitted(mc, outcome = FALSE), 2, mean)  # now match observed shares
 
 Including a full set of alternative-specific constants forces the average predicted probabilities to equal the observed market shares exactly, a useful diagnostic and a fixed point used in aggregate demand estimation below.
 
-### Willingness to Pay and Consumer Surplus
+### Writing the Likelihood by Hand {#sec-dc-own-likelihood}
+
+Packages are the right tool for routine estimation, but writing the conditional logit likelihood once makes every extension in this chapter easier to understand, and it is the starting point for any model a package does not offer. Two details matter in practice. The logit denominator should be computed in log-sum-exp form, subtracting the largest utility in each choice situation before exponentiating, so that large utilities cannot overflow. And the gradient has the closed form
+
+$$
+\frac{\partial \ln L}{\partial \boldsymbol\beta} = \sum_{i}\sum_{j} (d_{ij} - P_{ij})\,\mathbf x_{ij},
+$$
+
+where $d_{ij}$ indicates the chosen alternative. Supplying it makes the optimizer faster and more reliable than numerical differentiation. It should always be checked against a numerical gradient before use, since a wrong analytic gradient produces a confident wrong answer. The chunk below fits the generic-cost model `m0` by hand.
+
+```{r}
+# Rows of H are sorted by household, then alternative, so the utilities
+# reshape into a matrix with one column per household.
+X_h <- cbind(ic = H$ic, oc = H$oc)
+d_h <- matrix(H$depvar, nrow = 5)            # TRUE for the chosen alternative
+
+cl_probs <- function(b, X, J) {
+  V <- matrix(X %*% b, nrow = J)
+  vmax <- V[cbind(max.col(t(V), ties.method = "first"), seq_len(ncol(V)))]
+  P <- exp(sweep(V, 2, vmax))                 # subtract the maximum before exp()
+  sweep(P, 2, colSums(P), "/")
+}
+cl_loglik <- function(b, X, d) {
+  sum(log(cl_probs(b, X, nrow(d))[d]))
+}
+cl_grad <- function(b, X, d) {
+  drop(crossprod(X, as.vector(d) - as.vector(cl_probs(b, X, nrow(d)))))
+}
+
+# check the analytic gradient against a numerical one at an arbitrary point
+b_test <- c(-0.001, -0.002)
+rbind(analytic = cl_grad(b_test, X_h, d_h),
+      numerical = numDeriv::grad(cl_loglik, b_test, X = X_h, d = d_h))
+
+fit_h <- optim(c(0, 0), cl_loglik, cl_grad, X = X_h, d = d_h, method = "BFGS",
+               control = list(fnscale = -1, reltol = 1e-12), hessian = TRUE)
+rbind(by_hand = fit_h$par, mlogit = coef(m0),
+      se_by_hand = sqrt(diag(solve(-fit_h$hessian))), se_mlogit = sqrt(diag(vcov(m0))))
+```
+
+The hand-coded estimates and log-likelihood (`r round(fit_h$value, 3)`) match `mlogit` (`r round(as.numeric(m0$logLik), 3)`). The standard errors agree to three significant digits. A second check, which every new estimator deserves, is a simulate-and-recover study. Simulate many datasets from known coefficients, estimate each one, and confirm that the nominal 95 percent intervals cover the truth about 95 percent of the time.
+
+```{r}
+set.seed(75)
+covers <- replicate(500, {
+  n_cs <- 1000
+  X_s <- cbind(x1 = rnorm(3 * n_cs), x2 = runif(3 * n_cs, 0, 2))
+  u_s <- matrix(X_s %*% c(1, -0.5) - log(-log(runif(3 * n_cs))), nrow = 3)
+  d_s <- matrix(FALSE, 3, n_cs)
+  d_s[cbind(max.col(t(u_s)), seq_len(n_cs))] <- TRUE
+  f <- optim(c(0, 0), cl_loglik, cl_grad, X = X_s, d = d_s, method = "BFGS",
+             control = list(fnscale = -1), hessian = TRUE)
+  abs(f$par - c(1, -0.5)) <= 1.96 * sqrt(diag(solve(-f$hessian)))
+})
+rowMeans(covers)   # coverage of the 95 percent intervals for the two coefficients
+```
+
+The coverage rates are `r round(rowMeans(covers)[1], 3)` and `r round(rowMeans(covers)[2], 3)`. With 500 replications a rate near 0.95 has a Monte Carlo standard error of about 0.01, so rates within two or three points of 0.95 are what a correct estimator produces. A rate far outside that band points to a bug in the likelihood, the gradient, or the standard errors.
+
+### Willingness to Pay and Consumer Surplus {#sec-dc-wtp}
 
 A central payoff of estimating utility on a cost attribute is that ratios of coefficients are marginal rates of substitution expressed in money. If utility contains installation cost with coefficient $\beta_{ic}$ and operating cost with coefficient $\beta_{oc}$, then setting $dV = \beta_{ic}\, d(ic) + \beta_{oc}\, d(oc) = 0$ gives the willingness to pay in higher installation cost for a one-dollar reduction in annual operating cost,
 
@@ -262,13 +321,28 @@ $$
 \left.-\frac{d(ic)}{d(oc)}\right|_{dV = 0} = \frac{\beta_{oc}}{\beta_{ic}} .
 $$
 
-```{r, eval = FALSE}
-wtp <- coef(mc)["oc"] / coef(mc)["ic"]   # dollars of capital per dollar/yr saved
-r <- 1 / wtp                              # implied discount rate
+```{r}
+wtp <- coef(mc)[["oc"]] / coef(mc)[["ic"]]   # dollars of capital per dollar/yr saved
+r <- 1 / wtp                                  # implied discount rate
 c(wtp = wtp, discount_rate = r)
 ```
 
 The reciprocal of this willingness to pay is the implied discount rate the household applies to a perpetual stream of one-dollar annual savings, a quantity researchers use to gauge whether estimated trade-offs are economically sensible.
+
+A ratio of two estimates also needs an interval. The delta method linearizes the ratio around the estimates. The simulation approach of @krinsky1986approximating draws coefficient vectors from their estimated asymptotic normal distribution, computes the ratio for each draw, and reads off percentiles, which keeps the right skew a ratio acquires when its denominator is imprecise.
+
+```{r}
+set.seed(257)
+b_w <- coef(mc)[c("oc", "ic")]
+V_w <- vcov(mc)[c("oc", "ic"), c("oc", "ic")]
+g_w <- c(1 / b_w[["ic"]], -b_w[["oc"]] / b_w[["ic"]]^2)   # gradient of oc / ic
+se_w <- sqrt(drop(t(g_w) %*% V_w %*% g_w))
+draws_w <- mvtnorm::rmvnorm(10000, b_w, V_w)
+rbind(delta_method  = wtp + c(-1.96, 1.96) * se_w,
+      krinsky_robb  = quantile(draws_w[, 1] / draws_w[, 2], c(0.025, 0.975)))
+```
+
+Here the installation-cost coefficient is imprecise, and the two intervals disagree sharply. The delta method gives `r round(wtp + -1.96 * se_w, 2)` to `r round(wtp + 1.96 * se_w, 2)`, symmetric around the estimate of `r round(wtp, 2)`, while the simulated interval runs from `r round(quantile(draws_w[, 1] / draws_w[, 2], 0.025), 2)` to `r round(quantile(draws_w[, 1] / draws_w[, 2], 0.975), 2)`. Draws of the denominator near zero stretch the upper tail, which the linearization cannot see. Section \@ref(sec-cbc-wtp) carries these ideas to heterogeneous preferences, where the ratio must be computed person by person.
 
 For welfare analysis, @small1981applied show that the expected maximum utility in a logit model has the closed-form log-sum, also called the inclusive value,
 
@@ -323,9 +397,22 @@ $$
 
 where $\hat{\boldsymbol\beta}_f$ and $\hat{\mathbf V}_f$ come from the full choice set and $\hat{\boldsymbol\beta}_s$ and $\hat{\mathbf V}_s$ from a subset, restricted to the common coefficients. Under the null of IIA, $H$ is asymptotically chi-squared with degrees of freedom equal to the number of common coefficients. A large statistic signals that dropping alternatives changes the estimates, evidence that IIA fails and a richer correlation structure is needed. The test can have poor finite-sample behavior, including a non-positive-definite covariance difference, so it is best read alongside the substantive plausibility of IIA in the application.
 
+The `hmftest` function in `mlogit` computes the statistic from a full-choice-set model and a model estimated on a subset of alternatives. Below the subset drops one alternative at a time from the heating model with alternative-specific constants.
+
+```{r}
+mc_no_er <- mlogit(depvar ~ ic + oc, H, reflevel = "hp", alt.subset = c("ec", "gc", "gr", "hp"))
+mc_no_ec <- mlogit(depvar ~ ic + oc, H, reflevel = "hp", alt.subset = c("er", "gc", "gr", "hp"))
+hm_er <- hmftest(mc, mc_no_er)
+hm_ec <- hmftest(mc, mc_no_ec)
+rbind(drop_electric_room    = c(hm_er$statistic, p = hm_er$p.value),
+      drop_electric_central = c(hm_ec$statistic, p = hm_ec$p.value))
+```
+
+Dropping electric room heating gives a statistic of `r round(hm_er$statistic, 2)` and no evidence against IIA. Dropping electric central heating gives a negative statistic, `r round(hm_ec$statistic, 2)`, which a chi-squared variable cannot take. This is the non-positive-definite covariance difference in action, and it shows why the test is a diagnostic rather than a verdict.
+
 ## Relaxing IIA
 
-### Nested Logit
+### Nested Logit {#sec-dc-nested-logit}
 
 The nested logit of @mcfadden1978modelling groups alternatives into nests within which the error terms are correlated, while errors across nests remain independent. The joint cdf of the errors is the generalized extreme value form
 
@@ -345,7 +432,48 @@ $$
 
 where $I_l$ is the inclusive value of nest $l$ and $W_l + \lambda_l I_l$ is the expected utility of selecting the best alternative in that nest. IIA holds within nests but not across them, which resolves the red-bus/blue-bus problem by placing the two buses in a common nest. The model is estimated by full-information maximum likelihood, or sequentially by estimating the lower (within-nest) model first and feeding its inclusive value into the upper (nest) model, a consistent but less efficient two-step approach. Two natural hypotheses, that all nest parameters equal one (no nesting) and that they are equal to each other, are tested by likelihood-ratio, Wald, or score tests.
 
-### Multinomial Probit
+The simulation below generates choices among four alternatives in two nests with a common nest parameter $\lambda = 0.5$, drawing each choice from the nested logit probabilities, and then fits both the nested logit and the plain conditional logit.
+
+```{r}
+set.seed(328)
+n_nl <- 3000
+asc_nl <- c(a = 0, b = 0.3, c = 0.5, d = -0.2)
+lambda_nl <- 0.5
+nest_nl <- c(a = 1, b = 1, c = 2, d = 2)
+cost_nl <- matrix(runif(4 * n_nl, 0, 3), nrow = 4)   # one column per choice situation
+V_nl <- asc_nl - 1 * cost_nl
+
+# nested logit probabilities: within-nest share times nest share
+I_nl <- rbind(log(colSums(exp(V_nl[1:2, ] / lambda_nl))),
+              log(colSums(exp(V_nl[3:4, ] / lambda_nl))))
+P_nest <- sweep(exp(lambda_nl * I_nl), 2, colSums(exp(lambda_nl * I_nl)), "/")
+P_nl <- exp(V_nl / lambda_nl - I_nl[nest_nl, ]) * P_nest[nest_nl, ]
+y_nl <- apply(P_nl, 2, function(p) sample.int(4, 1, prob = p))
+
+D_nl <- dfidx(data.frame(cs = rep(seq_len(n_nl), each = 4), alt = rep(names(asc_nl), n_nl),
+                         cost = as.vector(cost_nl),
+                         choice = as.vector(outer(seq_len(4), y_nl, "=="))),
+              idx = c("cs", "alt"))
+m_cl <- mlogit(choice ~ cost, D_nl)
+m_nl <- mlogit(choice ~ cost, D_nl, nests = list(n1 = c("a", "b"), n2 = c("c", "d")),
+               un.nest.el = TRUE)
+round(rbind(truth = c(asc_nl[-1], cost = -1, iv = lambda_nl),
+            nested = coef(m_nl), conditional = c(coef(m_cl), NA)), 3)
+lr_nl <- lmtest::lrtest(m_cl, m_nl)
+```
+
+The nested logit estimates the nest parameter at `r round(coef(m_nl)[["iv"]], 3)` (standard error `r round(sqrt(vcov(m_nl)["iv", "iv"]), 3)`) and the cost coefficient at `r round(coef(m_nl)[["cost"]], 3)`, both close to their true values. The conditional logit, forced to treat all four alternatives as equally close substitutes, overstates the cost coefficient at `r round(coef(m_cl)[["cost"]], 3)`, and the likelihood-ratio statistic of `r round(lr_nl$Chisq[2], 1)` rejects it decisively. In real data the nest parameter is also a specification check. Utility maximization requires $\lambda_m \in (0, 1]$ for every combination of attribute values, and an estimate above one says that the chosen nests contradict the data. For example, grouping the heating systems by fuel gives the following.
+
+```{r}
+nl_fuel <- mlogit(depvar ~ ic + oc, H, reflevel = "hp",
+                  nests = list(gas = c("gc", "gr"), electric = c("ec", "er", "hp")),
+                  un.nest.el = TRUE)
+c(iv = coef(nl_fuel)[["iv"]], se = sqrt(vcov(nl_fuel)["iv", "iv"]))
+```
+
+The estimate of `r round(coef(nl_fuel)[["iv"]], 2)` lies above one, although imprecisely, which suggests that households do not treat the two fuels as nests of close substitutes and that the nesting structure should be reconsidered rather than reported.
+
+### Multinomial Probit {#sec-dc-mnp}
 
 The multinomial probit lets the utility errors be jointly normal with an unrestricted covariance matrix $\boldsymbol\Omega$,
 
@@ -354,9 +482,37 @@ U_{ij} = V_{ij} + \varepsilon_{ij}, \qquad
 (\varepsilon_{i1},\dots,\varepsilon_{iJ})' \sim N(\mathbf 0, \boldsymbol\Omega),
 $$
 
-so any pattern of substitution is allowed and IIA is abandoned entirely. The price is that the choice probabilities are $(J-1)$-dimensional normal integrals with no closed form. Only differences of utilities are identified, so the model is estimated on error differences whose covariance is $\boldsymbol\Omega^l = M^l \boldsymbol\Omega M^{l\prime}$ for a differencing matrix $M^l$, and the overall scale is fixed by normalizing one variance. With $J$ alternatives the covariance matrix has $J(J+1)/2$ structural parameters, of which only $J(J-1)/2 - 1$ are identified. The integral is evaluated by simulation, the GHK (Geweke-Hajivassiliou-Keane) smooth recursive simulator factoring the joint probability into a product of conditional univariate normal probabilities computed from draws of truncated normals. Simulated maximum likelihood then maximizes the simulated probabilities.
+so any pattern of substitution is allowed and IIA is abandoned entirely. The price is that the choice probabilities are $(J-1)$-dimensional normal integrals with no closed form. Only differences of utilities are identified, so the model is estimated on error differences whose covariance is $\boldsymbol\Omega^l = M^l \boldsymbol\Omega M^{l\prime}$ for a differencing matrix $M^l$, and the overall scale is fixed by normalizing one variance. With $J$ alternatives the covariance matrix has $J(J+1)/2$ structural parameters, of which only $J(J-1)/2 - 1$ are identified. The integral is evaluated by simulation, the GHK (Geweke-Hajivassiliou-Keane) smooth recursive simulator factoring the joint probability into a product of conditional univariate normal probabilities computed from draws of truncated normals [@keane1994computationally; @hajivassiliou1996simulation]. Simulated maximum likelihood then maximizes the simulated probabilities.
 
-### Mixed (Random-Parameters) Logit
+The advantage of GHK over the obvious frequency simulator, which draws error vectors and counts how often the alternative wins, is easy to see in the two-dimensional case that arises with three alternatives. The frequency simulator is a step function of the parameters, so a gradient-based optimizer cannot use it, and it is noisy. GHK is smooth in the parameters and far more precise for the same number of draws.
+
+```{r}
+set.seed(357)
+# P(e1 < b1, e2 < b2) for bivariate normal e with covariance Omega
+ghk_2d <- function(b, Omega, R) {
+  L <- t(chol(Omega))                       # lower-triangular Cholesky factor
+  p1 <- pnorm(b[1] / L[1, 1])
+  e1 <- qnorm(runif(R) * p1)                # draws of the first error truncated above
+  mean(p1 * pnorm((b[2] - L[2, 1] * e1) / L[2, 2]))
+}
+freq_2d <- function(b, Omega, R) {
+  e <- mvtnorm::rmvnorm(R, sigma = Omega)
+  mean(e[, 1] < b[1] & e[, 2] < b[2])
+}
+Omega_d <- matrix(c(1, 0.6, 0.6, 1.5), 2)  # covariance of the utility differences
+b_d <- c(0.4, -0.2)
+exact_d <- mvtnorm::pmvnorm(upper = b_d, sigma = Omega_d)[1]
+sim_d <- t(sapply(c(10, 100, 1000), function(R) {
+  g <- replicate(200, ghk_2d(b_d, Omega_d, R))
+  f <- replicate(200, freq_2d(b_d, Omega_d, R))
+  c(draws = R, ghk_mean = mean(g), ghk_sd = sd(g), freq_mean = mean(f), freq_sd = sd(f))
+}))
+round(sim_d, 4)
+```
+
+Both simulators are centered on the exact probability, `r round(exact_d, 4)`, but across 200 replications the GHK estimate is several times less variable at every number of draws. In practice `mlogit` fits the multinomial probit by simulated maximum likelihood with `probit = TRUE`. The Bayesian alternative avoids the integral altogether. Data augmentation treats the latent utilities as unknowns and draws them from truncated normals inside a Gibbs sampler [@albert1993bayesian], and @mcculloch1994exact extend this to the multinomial probit, implemented in `bayesm::rmnpGibbs`.
+
+### Mixed (Random-Parameters) Logit {#sec-dc-mixed-logit}
 
 The mixed logit, surveyed and popularized by @train2009discrete, lets the taste coefficients vary across individuals according to a mixing distribution. Conditional on an individual draw $\boldsymbol\beta_i$, the probabilities are ordinary logit,
 
@@ -370,9 +526,11 @@ $$
 P_{il} = \int \frac{e^{\boldsymbol\beta'\mathbf x_{il}}}{\sum_j e^{\boldsymbol\beta'\mathbf x_{ij}}}\, f(\boldsymbol\beta;\boldsymbol\theta)\, d\boldsymbol\beta .
 $$
 
-@mcfadden2000mixed showed that mixed logit can approximate any random-utility choice model arbitrarily well by suitable choice of the mixing distribution $f$, and that it breaks IIA because the random coefficients induce correlation in utilities across alternatives. The integral has no closed form, so estimation uses simulated maximum likelihood: draw $R$ values of $\boldsymbol\beta$, usually with variance-reducing Halton sequences, average the conditional probabilities, and maximize. Distributions are chosen to respect economics: normal or transformed normal for tastes that may switch sign, log-normal or sign-constrained distributions for price coefficients that should stay negative, and bounded triangular or uniform distributions when log-normal tails generate implausible values. With panel data, repeated choices by the same person identify the individual-specific coefficients more sharply, and individual posterior means $\hat{\boldsymbol\beta}_i = \sum_r P_{ir}\boldsymbol\beta_r / \sum_r P_{ir}$ summarize each person's tastes. Coefficients can be parameterized directly in willingness-to-pay space rather than preference space when the monetary trade-offs are the object of interest.
+@mcfadden2000mixed showed that mixed logit can approximate any random-utility choice model arbitrarily well by suitable choice of the mixing distribution $f$, and that it breaks IIA because the random coefficients induce correlation in utilities across alternatives. The integral has no closed form, so estimation uses simulated maximum likelihood: draw $R$ values of $\boldsymbol\beta$, usually with variance-reducing Halton sequences, average the conditional probabilities, and maximize. Distributions are chosen to respect economics: normal or transformed normal for tastes that may switch sign, log-normal or sign-constrained distributions for price coefficients that should stay negative, and bounded triangular or uniform distributions when log-normal tails generate implausible values. With panel data, repeated choices by the same person identify the individual-specific coefficients more sharply, and individual posterior means $\hat{\boldsymbol\beta}_i = \sum_r P_{ir}\boldsymbol\beta_r / \sum_r P_{ir}$ summarize each person's tastes. Coefficients can be parameterized directly in willingness-to-pay space rather than preference space when the monetary trade-offs are the object of interest [@scarpa2008utility].
 
-### Latent Class Logit
+A hand-coded simulated maximum likelihood estimator of a mixed logit, with Halton draws, appears in Section \@ref(sec-se-msl-example). Chapter \@ref(sec-cbc) develops the hierarchical Bayes alternative, which samples each person's coefficients directly and is the standard estimator for conjoint data in marketing.
+
+### Latent Class Logit {#sec-dc-latent-class}
 
 A discrete alternative to the continuous mixing of mixed logit is the latent class model, in which the population is a mixture of a finite number $C$ of segments, each with its own coefficient vector $\boldsymbol\beta_c$ and a membership probability $\pi_c$ that may depend on individual characteristics. The choice probability is the segment-weighted average
 
@@ -381,7 +539,76 @@ P_{il} = \sum_{c=1}^{C} \pi_c \,
 \frac{e^{\boldsymbol\beta_c'\mathbf x_{il}}}{\sum_j e^{\boldsymbol\beta_c'\mathbf x_{ij}}} .
 $$
 
-Latent class logit suits applications where heterogeneity is better described as a small number of distinct consumer types, loyal versus price-sensitive shoppers say, than as a smooth distribution, and it sidesteps the need to assume a parametric form for the mixing distribution. The number of classes is selected by information criteria such as the BIC, since the usual likelihood-ratio test is non-standard when classes may be empty. The `gmnl` package estimates both mixed and latent-class logit in R.
+Latent class logit suits applications where heterogeneity is better described as a small number of distinct consumer types, loyal versus price-sensitive shoppers say, than as a smooth distribution, and it sidesteps the need to assume a parametric form for the mixing distribution. The number of classes is selected by information criteria such as the BIC, since the usual likelihood-ratio test is non-standard when classes may be empty. In marketing the model goes back to @kamakura1989probabilistic, who used it to recover segments with different price sensitivities from scanner data.
+
+With panel data the class is a property of the person, not of each choice, so the likelihood of person $i$ is $\sum_c \pi_c \prod_t P_{it}(\boldsymbol\beta_c)$, with the product over that person's choices inside the sum over classes. The EM algorithm of @dempster1977maximum is a natural estimator [@train2008em]. The E-step computes each person's posterior probability of belonging to each class by Bayes' rule. The M-step updates the class shares as the average of those probabilities, and each class's coefficients by a conditional logit in which every choice is weighted by its owner's posterior probability of being in that class. The code below simulates 400 people in two segments, a quality-seeking segment with low price sensitivity (60 percent) and a price-sensitive segment (40 percent), and fits one to three classes. For speed the M-step takes a single Newton step on each weighted logit instead of maximizing it fully, which still increases the likelihood at every iteration.
+
+```{r}
+set.seed(384)
+N_lc <- 400
+T_lc <- 8
+J_lc <- 3
+n_lc <- N_lc * T_lc * J_lc
+X_lc <- cbind(quality = rnorm(n_lc), price = sample(1:4, n_lc, replace = TRUE))
+class_lc <- ifelse(runif(N_lc) < 0.6, 1, 2)
+B_lc <- rbind(c(1.0, -0.3), c(0.2, -1.5))          # rows are classes
+person_lc <- rep(seq_len(N_lc), each = T_lc * J_lc)
+u_lc <- rowSums(X_lc * B_lc[class_lc[person_lc], ]) - log(-log(runif(n_lc)))
+y_lc <- max.col(t(matrix(u_lc, nrow = J_lc)))
+d_lc <- matrix(FALSE, J_lc, N_lc * T_lc)
+d_lc[cbind(y_lc, seq_len(N_lc * T_lc))] <- TRUE
+
+# weighted conditional logit: one Newton step from b, weights w per choice
+newton_step <- function(b, w) {
+  P <- as.vector(cl_probs(b, X_lc, J_lc))
+  w_row <- rep(w, each = J_lc)
+  grad <- crossprod(X_lc, w_row * (as.vector(d_lc) - P))
+  X_bar <- rowsum(X_lc * P, rep(seq_len(N_lc * T_lc), each = J_lc))
+  info <- crossprod(X_lc * (w_row * P), X_lc) - crossprod(X_bar * w, X_bar)
+  drop(b + solve(info, grad))
+}
+
+lc_em <- function(C, maxit = 1000, tol = 1e-7, seed = 1) {
+  set.seed(seed)
+  B <- matrix(rnorm(2 * C, c(0.5, -0.8), 0.5), C, 2, byrow = TRUE)
+  share <- rep(1 / C, C)
+  ll_old <- -Inf
+  for (it in seq_len(maxit)) {
+    # E-step: log-likelihood of each person's choices under each class
+    ll_pc <- sapply(seq_len(C), function(c) {
+      colSums(matrix(log(cl_probs(B[c, ], X_lc, J_lc)[d_lc]), nrow = T_lc))
+    })
+    lw <- sweep(matrix(ll_pc, N_lc), 2, log(share), "+")
+    m <- apply(lw, 1, max)
+    ll <- sum(m + log(rowSums(exp(lw - m))))
+    post <- exp(lw - m) / rowSums(exp(lw - m))     # posterior class probabilities
+    # M-step
+    share <- colMeans(post)
+    for (c in seq_len(C)) B[c, ] <- newton_step(B[c, ], rep(post[, c], each = T_lc))
+    if (ll - ll_old < tol) break
+    ll_old <- ll
+  }
+  list(B = B, share = share, loglik = ll, post = post, npar = 3 * C - 1)
+}
+
+lc_fits <- lapply(1:3, lc_em)
+data.frame(classes = 1:3,
+           loglik = sapply(lc_fits, `[[`, "loglik"),
+           BIC = sapply(lc_fits, function(f) -2 * f$loglik + f$npar * log(N_lc)))
+```
+
+```{r}
+# order classes by price sensitivity, since class labels are arbitrary
+lc2 <- lc_fits[[2]]
+ord <- order(lc2$B[, 2], decreasing = TRUE)
+est_lc <- cbind(lc2$B[ord, ], share = lc2$share[ord])
+colnames(est_lc) <- c("quality", "price", "share")
+rbind(truth_class_1 = c(B_lc[1, ], 0.6), truth_class_2 = c(B_lc[2, ], 0.4),
+      est_class_1 = est_lc[1, ], est_class_2 = est_lc[2, ])
+accuracy_lc <- mean(apply(lc2$post[, ord], 1, which.max) == class_lc)
+```
+
+The BIC picks two classes, and the two-class fit recovers the segment coefficients and shares. Assigning each person to the class with the highest posterior probability classifies `r round(100 * accuracy_lc)` percent of people correctly from only eight choices each. Two practical points follow from the code. Class labels are arbitrary, since permuting them leaves the likelihood unchanged, so estimates must be ordered by a substantive feature, as here by price sensitivity, before they are compared or averaged across runs. And the likelihood has local maxima, so the EM algorithm should be started from several random points with the best fit kept. The three-class model barely improves the log-likelihood over two classes, the usual sign of an overfitted mixture whose extra class duplicates an existing one. The `gmnl` package estimates both mixed and latent-class logit in R [@sarrias2017multinomial].
 
 ## Interpretation, Marginal Effects, and Fit
 
@@ -533,4 +760,4 @@ Estimation nests three loops. An inner loop solves the system of share equations
 
 ## Summary
 
-The random utility model is the common thread of this chapter. A latent index crossing a threshold gives binary logit and probit; a single index cut into ordered bins gives ordered logit and probit; competing alternative-specific utilities give multinomial and conditional logit, whose i.i.d.-Gumbel errors impose the independence of irrelevant alternatives. Relaxing that assumption motivates nested logit, multinomial probit, and the highly flexible mixed and latent-class logit. Because all of these models are nonlinear, interpretation runs through marginal effects, where the distinction between the partial effect at the average and the average partial effect matters, through elasticities and semi-elasticities, and through careful treatment of interaction terms and model fit. The same likelihood machinery extends to count data through Poisson and negative binomial regression, where Poisson quasi-maximum likelihood with robust standard errors is a robust default that also clarifies the modern advice to avoid log-of-zero transformations. Finally, aggregating the random-utility logic over consumers, with the Berry inversion and BLP random coefficients and instruments for endogenous prices, yields the demand systems that anchor the structural industrial-organization analysis in Section \@ref(sec-structural-io).
+The random utility model is the common thread of this chapter. A latent index crossing a threshold gives binary logit and probit; a single index cut into ordered bins gives ordered logit and probit; competing alternative-specific utilities give multinomial and conditional logit, whose i.i.d.-Gumbel errors impose the independence of irrelevant alternatives. Relaxing that assumption motivates nested logit, multinomial probit, and the highly flexible mixed and latent-class logit. Writing the likelihood by hand, checking its gradient, and confirming by simulation that it recovers known parameters is the habit that makes these extensions safe to use, and Chapter \@ref(sec-cbc) applies it to hierarchical Bayes estimation of conjoint data. Because all of these models are nonlinear, interpretation runs through marginal effects, where the distinction between the partial effect at the average and the average partial effect matters, through elasticities and semi-elasticities, and through careful treatment of interaction terms and model fit. The same likelihood machinery extends to count data through Poisson and negative binomial regression, where Poisson quasi-maximum likelihood with robust standard errors is a robust default that also clarifies the modern advice to avoid log-of-zero transformations. Finally, aggregating the random-utility logic over consumers, with the Berry inversion and BLP random coefficients and instruments for endogenous prices, yields the demand systems that anchor the structural industrial-organization analysis in Section \@ref(sec-structural-io).
