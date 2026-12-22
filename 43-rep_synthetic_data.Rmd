@@ -1,7 +1,7 @@
 # Replication and Synthetic Data {#sec-replication}
 
 ::: {.chapter-abstract}
-**Abstract.** Replication is the mechanism by which an empirical claim becomes knowledge rather than assertion, yet the data it requires are often proprietary, confidential, or otherwise unavailable. This chapter sets out the replication standard, the requirement that data, code, and methodological detail be complete enough for an independent party to reproduce a study's findings, and examines both where that standard is hard to meet and where a legitimate exception applies. It reviews the repositories that host replication materials and the current state of replication practice across fields, then turns to the software environment underneath the code, showing how a change in R alone moves a seeded bootstrap estimate and comparing what lockfiles (renv), containers (Docker and rocker), and functional package management (Nix through rix) each pin. The second half turns to synthetic data as a route to sharing without disclosure, covering its benefits, the limitation that a synthesizer reproduces only the structure it was told to model, and the practical difference between generating synthetic data with full access to the original and generating it under restricted access. A worked application constructs an original dataset, a restricted version of it, and a synthetic replacement built with synthpop, then compares what each preserves and what each destroys.
+**Abstract.** Replication is the mechanism by which an empirical claim becomes knowledge rather than assertion, yet the data it requires are often proprietary, confidential, or otherwise unavailable. This chapter sets out the replication standard, the requirement that data, code, and methodological detail be complete enough for an independent party to reproduce a study's findings, and examines both where that standard is hard to meet and where a legitimate exception applies. It reviews the repositories that host replication materials and the current state of replication practice across fields, then turns to the software environment underneath the code, showing how a change in R alone moves a seeded bootstrap estimate and comparing what lockfiles (renv), containers (Docker and rocker), and functional package management (Nix through rix) each pin. It then asks how a reader would know that a rerun agrees with the paper, and answers with a set of habits: a manifest of SHA-256 fingerprints that names the whole deposit, frozen thread counts, collation, and time zone, estimates recorded in exact hexadecimal form, a stated list of timestamps stripped before outputs are compared, a measure of how far each estimate moves under a second seed, and keyed fingerprints that let restricted files be verified without being guessed. The second half turns to synthetic data as a route to sharing without disclosure, covering its benefits, the limitation that a synthesizer reproduces only the structure it was told to model, and the practical difference between generating synthetic data with full access to the original and generating it under restricted access. A worked application constructs an original dataset, a restricted version of it, and a synthetic replacement built with synthpop, then compares what each preserves and what each destroys.
 
 **Keywords:** Replication, Reproducibility, Computational environments, Software versioning, Synthetic data, Data sharing, Data confidentiality, Research transparency
 :::
@@ -487,6 +487,457 @@ pinned environment still produces irreproducible
 output if workers share a stream. It removes one class of excuse, so that when
 a rerun disagrees with the paper, the disagreement says something about the
 analysis.
+
+## Verifying a Rerun {#sec-verifying-rerun}
+
+Pinning the environment makes a rerun possible. It does not say whether the
+rerun agrees with the paper, or how a reader would know. Agreement has to be
+defined before it can be checked: which files were deposited, which settings
+were in force, which numbers count as the result, which differences are noise,
+and how much of the result was decided by the seed. This section takes those
+in turn. Each comes with a habit that costs a few lines of code at deposit and
+saves a dispute later.
+
+### Fingerprinting the Deposit
+
+A cryptographic hash is a fingerprint of a file's bytes. SHA-256, the standard
+choice, turns any file into 64 hexadecimal characters. Change one character of
+the file and the fingerprint changes completely, and no one can usefully
+construct two different files that share a fingerprint. That second property
+is what makes a hash useful as evidence. Once the fingerprint of a replication
+package is printed in a paper or a README, the author cannot later swap in a
+corrected file without the swap showing, and a reader can confirm that the
+files they downloaded are the files the paper was computed from. This is the
+check behind the immutable versioning listed above as an essential property of
+a repository, made available to anyone rather than left to the repository.
+
+A deposit has many files, so the practical unit is a manifest: one line per
+file, giving its hash and its path, followed by a single hash over the
+manifest itself. The single hash names the whole deposit. If it changes, the
+manifest says which file changed.
+
+```{r verify-manifest}
+library(digest)
+
+hash_file <- function(path) digest(path, algo = "sha256", file = TRUE)
+
+# A toy deposit: one data file and one script
+deposit <- file.path(tempdir(), "deposit")
+dir.create(file.path(deposit, "data"), recursive = TRUE, showWarnings = FALSE)
+dir.create(file.path(deposit, "code"), showWarnings = FALSE)
+cars <- mtcars
+write.csv(cars, file.path(deposit, "data", "cars.csv"))
+writeLines(c("d <- read.csv('data/cars.csv')",
+             "fit <- lm(mpg ~ wt, data = d)"),
+           file.path(deposit, "code", "analysis.R"))
+
+build_manifest <- function(root) {
+  files <- list.files(root, recursive = TRUE, all.files = TRUE, no.. = TRUE)
+  files <- sort(files, method = "radix")  # byte order, whatever the locale
+  data.frame(path = files,
+             sha256 = vapply(file.path(root, files), hash_file, character(1)),
+             row.names = NULL)
+}
+
+# One hash over the manifest, in the same layout sha256sum writes
+manifest_hash <- function(m) {
+  digest(paste0(m$sha256, "  ", m$path, "\n", collapse = ""),
+         algo = "sha256", serialize = FALSE)
+}
+
+before <- build_manifest(deposit)
+transform(before, sha256 = paste0(substr(sha256, 1, 16), "..."))
+```
+
+Now suppose one figure in the data is restated after the paper went out, the
+kind of quiet correction that is invisible in a file listing.
+
+```{r verify-manifest-tamper}
+cars["Mazda RX4", "mpg"] <- 21.1   # was 21.0
+write.csv(cars, file.path(deposit, "data", "cars.csv"))
+after <- build_manifest(deposit)
+
+data.frame(
+  path    = before$path,
+  changed = before$sha256 != after$sha256
+)
+c(deposit_before = substr(manifest_hash(before), 1, 16),
+  deposit_after  = substr(manifest_hash(after), 1, 16))
+```
+
+The single hash moves, and the manifest points at the one file responsible.
+Two details make the manifest itself reproducible. The paths are sorted in
+byte order (`method = "radix"`) rather than in the order of the machine's
+language settings, for a reason the next subsection makes concrete, and every
+line is spelled the same way on every platform: hash, two spaces, path with
+forward slashes. That layout is the one the standard command-line tools read,
+so in a real project the last lines of the master script write it to a file,
+
+```{r verify-manifest-write, eval = FALSE}
+m <- build_manifest(".")
+m <- m[m$path != "MANIFEST.sha256", ]  # a manifest cannot list itself
+writeLines(paste0(m$sha256, "  ", m$path), "MANIFEST.sha256")
+manifest_hash(m)  # print this in the README and the paper
+```
+
+and a reader checks the downloaded package with `sha256sum -c MANIFEST.sha256`
+on Linux or `shasum -a 256 -c MANIFEST.sha256` on macOS, or by rebuilding the
+manifest in R and comparing. The same manifest, regenerated for each release of
+a dataset, is a compact companion to the version diffs of Section
+\@ref(sec-data-dictionaries): the diff says what changed in the content, and the
+manifest says that something did.
+
+### Freezing the Settings That Move Results
+
+Some settings change results without changing a single line of code or a
+single package version. They live in the operating system and the process,
+and the session manifest above records only some of them.
+
+The first is the number of threads. Floating-point addition is not
+associative, so $(a + b) + c$ and $a + (b + c)$ can differ in the last bits
+[@goldberg1991every]. A multithreaded linear algebra library, or a package that
+splits a loop across cores, adds a long sum in pieces, one per thread, and then
+adds the pieces. Change the number of threads and the pieces change, and so do
+the trailing digits of the total [@demmel2015parallel]. The chunk below
+simulates that by adding the same hundred thousand numbers in one, two, four,
+and eight blocks.
+
+```{r verify-threads}
+set.seed(1)
+x <- rnorm(1e5) * 10^runif(1e5, -6, 6)  # values spanning 12 orders of magnitude
+
+# Add x in k blocks, as k threads would, then add the block totals
+sum_in_blocks <- function(x, k) {
+  block <- ceiling(seq_along(x) * k / length(x))
+  partial <- vapply(split(x, block), function(b) Reduce(`+`, b), numeric(1))
+  Reduce(`+`, partial)
+}
+
+threads <- c(1, 2, 4, 8)
+totals <- vapply(threads, sum_in_blocks, numeric(1), x = x)
+data.frame(
+  threads,
+  decimal      = sprintf("%.17g", totals),
+  exact        = sprintf("%a", totals),
+  same_as_one  = totals == totals[1]
+)
+```
+
+The differences sit far below anything a paper would print, and R's own
+`sum()` accumulates in extended precision, which hides most of them. They
+matter in two places. An iterative estimator that stops when a change falls
+below a tolerance can take a different number of steps, and a result that is
+compared bit for bit, as the next subsection recommends, will not match. A run
+that is meant to be checked exactly is therefore a single-threaded run. The
+cost is speed, which is why the setting belongs to the final run that produces
+the deposited numbers rather than to exploratory work. The high-performance
+computing chapter makes the parallel point for random number streams
+(Chapter \@ref(sec-hpc)): a published result must not depend on how many cores
+produced it.
+
+The second is collation, the rule that orders text. Under a language locale,
+sorting ignores case at first and puts `apple` next to `Apple`. Under the `C`
+locale it compares bytes, so every uppercase letter precedes every lowercase
+one. This reaches estimates through `factor()`, which orders its levels by the
+current collation, and the first level is the reference category of every
+regression that uses the factor.
+
+```{r verify-collation}
+firms <- c("northwind", "Contoso", "acme")
+in_locale <- levels(factor(firms))
+
+old <- Sys.getlocale("LC_COLLATE")
+invisible(Sys.setlocale("LC_COLLATE", "C"))
+in_c <- levels(factor(firms))
+invisible(Sys.setlocale("LC_COLLATE", old))
+
+rbind(session_locale = in_locale, C = in_c)
+```
+
+```{r verify-collation-note, include = FALSE}
+code <- function(x) paste0("`", x, "`")
+collation_note <- if (identical(in_locale, in_c)) {
+  paste("The session that rendered this chapter already collates in byte",
+        "order, so the two rows match here. On a machine set to a language",
+        "locale they do not.")
+} else {
+  paste0("Under the session's locale the reference category is ",
+         code(in_locale[1]), ". Under the C locale it is ", code(in_c[1]),
+         ", and every coefficient on that factor is now measured against a",
+         " different firm.")
+}
+```
+
+`r collation_note`
+Two analysts with the same code and data can therefore report different
+coefficients without either being wrong, and the difference disappears the
+moment someone sets the reference level explicitly with `relevel()`, which is
+the better fix. Fixing the collation for the whole run is the backstop for the
+places no one thought to check, such as a `sort()` that picks the first few
+names or the row order of an exported table.
+
+The third is the clock. Parsing a date-time without a time zone uses the
+machine's time zone, so a timestamp near midnight lands on a different calendar
+day in Boston and in Singapore, and a time that falls in the hour skipped by
+daylight saving does not exist at all in some zones. Running the analysis in
+Coordinated Universal Time (UTC) removes both problems.
+
+Thread counts are read when the linear algebra library loads, which happens
+when R starts, so they cannot be set from inside the script. The right place is
+a project-level `.Renviron` file, which R reads at startup and which belongs in
+the replication package:
+
+```bash
+# .Renviron in the project root
+TZ=UTC
+OMP_NUM_THREADS=1
+OPENBLAS_NUM_THREADS=1
+MKL_NUM_THREADS=1
+MKL_CBWR=COMPATIBLE
+```
+
+`MKL_CBWR` asks Intel's library to use the same code path on every processor
+rather than the fastest one for the processor it finds. The remaining settings
+go at the top of the master script, before any analysis runs:
+
+```{r verify-freeze, eval = FALSE}
+invisible(Sys.setlocale("LC_COLLATE", "C"))
+data.table::setDTthreads(1)        # packages with their own thread pools
+fixest::setFixest_nthreads(1)
+```
+
+Pipelines that also call Python need `PYTHONHASHSEED` fixed as well, since
+Python otherwise randomizes the order in which it iterates over sets.
+
+### Recording Numbers Exactly
+
+Once the settings are frozen, a rerun on the same environment should reproduce
+every estimate to the last bit, and it is worth checking that it does. The
+obstacle is the way numbers are usually saved. A table rounded to four decimals
+cannot reveal a difference in the tenth, and even a full decimal printout is a
+conversion that two programs can perform differently. The exact record is the
+hexadecimal spelling of the stored binary value, which is what the `exact`
+column above shows. It is written by `sprintf("%a", x)` in R, by
+`float.hex()` in Python, and by the `%21x` format in Stata, and it reads back
+to the identical number.
+
+```{r verify-hex}
+estimates <- c(slope = coef(lm(mpg ~ wt, data = mtcars))[["wt"]],
+               total = totals[1])
+saved <- data.frame(name = names(estimates), value = sprintf("%a", estimates))
+saved
+
+restored <- setNames(as.numeric(saved$value), saved$name)
+identical(restored, estimates)
+```
+
+A capture file of this kind, written next to the rounded tables, turns the
+question "did the rerun reproduce the paper?" into a comparison with a yes or
+no answer. When the rerun is on a different platform, exact agreement is not
+the right standard, and `all.equal()` with a stated tolerance takes over. The
+exact record still tells the reader which of the two cases they are in.
+
+### Comparing Outputs Without the Noise
+
+Figures and documents carry bytes that change on every run without carrying any
+information: the creation date of a PDF, the name and version of the program
+that wrote it, timestamps inside `.xlsx` and `.docx` files (which are zip
+archives that record when each part was written), and lines in a log that
+report elapsed time or memory. A hash comparison of two runs fails on these
+alone. The chunk below draws the same plot twice, a second apart.
+
+```{r verify-pdf-noise}
+draw <- function(path) {
+  pdf(path)
+  plot(mpg ~ wt, data = mtcars)
+  invisible(dev.off())
+}
+first  <- tempfile(fileext = ".pdf")
+second <- tempfile(fileext = ".pdf")
+draw(first)
+Sys.sleep(1.1)  # long enough for the clock to reach the next second
+draw(second)
+
+# Overwrite the digits of each date stamp with zeros, then hash
+normalized_hash <- function(path) {
+  b <- readBin(path, "raw", file.size(path))
+  for (tag in c("/CreationDate (D:", "/ModDate (D:")) {
+    for (i in grepRaw(tag, b, fixed = TRUE, all = TRUE)) {
+      start <- i + nchar(tag)
+      b[start:(start + 13)] <- charToRaw("0")
+    }
+  }
+  digest(b, algo = "sha256", serialize = FALSE)
+}
+
+c(bytes_identical      = hash_file(first) == hash_file(second),
+  identical_after_norm = normalized_hash(first) == normalized_hash(second))
+```
+
+The two files differ only in their date stamps, and once those are blanked the
+fingerprints agree. The general rule is to write down, before comparing, the
+short list of fields that are stripped, and to strip nothing else, so that
+normalization cannot hide a real difference. The better rule is to keep the
+noise out in the first place. The software world's reproducible-builds effort
+settled on an environment variable, `SOURCE_DATE_EPOCH`, that tells a
+compliant tool which fixed date to stamp instead of the current one
+[@lamb2022reproducible]. Not every tool honors it (R's own `pdf()` device
+ignores it), so it complements normalization rather than replacing it. The
+same reasoning explains the `header = FALSE` argument to stargazer in the
+reporting chapter (Chapter \@ref(sec-reporting)), which removes a build-time
+banner that would otherwise make two builds of one manuscript differ.
+
+### How Much Did the Seed Decide?
+
+Fixing the seed makes a randomized procedure repeatable. It does not make the
+result independent of the seed, and the two are easy to confuse. A bootstrap
+interval, a permutation p-value, a cross-validated tuning parameter, a random
+train and test split, and a synthetic dataset are each one draw from a
+distribution of possible answers, and the seed picks which one. The variability
+of that draw is Monte Carlo error, and @koehler2009assessment argue that it
+should be reported like any other source of uncertainty, rather than hidden
+behind a fixed seed.
+
+A direct way to report it is to run the whole analysis a second time under a
+different seed and measure how far each estimate moves, in units of its
+standard error. The function below produces four estimates of the effect of
+weight on fuel economy: the least squares slope, which uses no random numbers,
+the two ends of a percentile bootstrap interval, the slope estimated on one
+random half of the data, as split-sample designs do, and the median of that
+slope over many random halves.
+
+```{r verify-seed-run}
+run_analysis <- function(seed, B) {
+  set.seed(seed)
+  slope <- function(d) coef(lm(mpg ~ wt, data = d))[["wt"]]
+  n <- nrow(mtcars)
+
+  boot  <- replicate(B, slope(mtcars[sample(n, replace = TRUE), ]))
+  one   <- slope(mtcars[sample(n, n / 2), ])
+  many  <- replicate(B / 4, slope(mtcars[sample(n, n / 2), ]))
+
+  data.frame(
+    estimate = c("ols_slope", "boot_lower", "boot_upper",
+                 "split_slope", "split_median"),
+    value    = c(slope(mtcars), quantile(boot, c(0.025, 0.975)),
+                 one, median(many)),
+    row.names = NULL
+  )
+}
+```
+
+The comparison pairs estimates by name, not by position, and refuses to
+proceed if a name repeats, since an ambiguous pair would silently be reported
+as no movement at all. An estimate present under only one seed is listed as
+unpaired rather than dropped.
+
+```{r verify-seed-compare}
+seed_movement <- function(seeds, B, se) {
+  a <- run_analysis(seeds[1], B)
+  b <- run_analysis(seeds[2], B)
+  stopifnot(!anyDuplicated(a$estimate), !anyDuplicated(b$estimate))
+  m <- merge(a, b, by = "estimate", all = TRUE, sort = FALSE,
+             suffixes = c("_seed1", "_seed2"))
+  unpaired <- m$estimate[is.na(m$value_seed1) | is.na(m$value_seed2)]
+  if (length(unpaired)) message("Unpaired: ", toString(unpaired))
+  setNames(abs(m$value_seed2 - m$value_seed1) / se, m$estimate)
+}
+
+se_slope <- sqrt(vcov(lm(mpg ~ wt, data = mtcars))["wt", "wt"])
+movement <- cbind(
+  B_200  = seed_movement(c(2019, 2020), B = 200,  se = se_slope),
+  B_2000 = seed_movement(c(2019, 2020), B = 2000, se = se_slope)
+)
+round(movement, 3)
+```
+
+```{r verify-seed-check, include = FALSE}
+# The prose below describes this pattern. Fail the render if it stops holding.
+boot_rows <- c("boot_lower", "boot_upper")
+stopifnot(
+  all(movement["ols_slope", ] == 0),
+  all(movement[boot_rows, "B_2000"] < movement[boot_rows, "B_200"]),
+  movement["boot_upper", "B_200"] > 0.25,
+  movement["split_slope", "B_2000"] > 0.5,
+  all(movement["split_median", ] < movement["split_slope", ])
+)
+```
+
+The table reads as a diagnosis. The least squares slope does not move, as it
+should not. With 200 replications the upper bootstrap limit moves by
+`r sprintf("%.2f", movement["boot_upper", "B_200"])` of a standard error, enough
+to matter if the interval sits near zero, and with 2,000 by
+`r sprintf("%.2f", movement["boot_upper", "B_2000"])`. Movement that shrinks as
+the number of replications grows is the signal that more replications would
+make the seed irrelevant, and the first column says 200 was too few. The single
+random split moves by
+`r sprintf("%.2f", movement["split_slope", "B_200"])` standard errors with 200
+replications and by
+`r sprintf("%.2f", movement["split_slope", "B_2000"])` with 2,000, because it is
+one draw however large `B` is. More computation does nothing for it. Only
+repeating the split and aggregating does, as the median row shows, which is the
+reason repeated sample splitting is standard in double machine learning
+(Section \@ref(sec-dml-robustness)). A p-value computed by permutation behaves
+like the bootstrap limits, with a Monte Carlo standard error of roughly
+$\sqrt{p(1 - p)/B}$, which is worth computing whenever $p$ lands near a
+threshold.
+
+Reporting one number per estimate, the movement under a second seed, costs a
+second run and answers in advance the question a referee would otherwise ask by
+changing the seed and watching what happens. It complements the specification
+curve of Section \@ref(sec-specification-curve-analysis), which varies the
+analyst's choices, by varying the one choice the analyst did not really make.
+
+### Fingerprints for Restricted Data
+
+The exceptions to replication above include data that cannot be shared. A
+deposit of restricted data can still publish the manifest, so that an approved
+reader working in the secure facility can confirm that the files there are the
+files the paper used. There is a catch. A hash cannot be reversed, but it can be
+checked against a guess, and some restricted files are small enough to guess.
+The treatment status of twelve named firms has only $2^{12} = 4096$ possible
+values, and trying all of them takes a fraction of a second.
+
+```{r verify-guess}
+set.seed(7)
+secret <- paste(sample(0:1, 12, replace = TRUE), collapse = "")
+public_fingerprint <- digest(secret, algo = "sha256", serialize = FALSE)
+
+# Anyone holding the public fingerprint can hash every possible file
+candidates <- apply(expand.grid(rep(list(0:1), 12)), 1, paste, collapse = "")
+candidate_hashes <- vapply(candidates, digest, character(1),
+                           algo = "sha256", serialize = FALSE)
+recovered <- candidates[candidate_hashes == public_fingerprint]
+identical(unname(recovered), secret)
+```
+
+The published fingerprint has disclosed the file. The remedy is a keyed hash,
+HMAC-SHA256 [@bellare1996keying], which mixes a secret key into the hash. The
+key is 32 random bytes kept with the restricted data and released only to
+approved readers. Without it, a guess cannot be checked, and with it, the
+fingerprint verifies exactly as before. Including the file's path in the hashed
+message gives every file its own fingerprint, so two restricted files with the
+same contents do not reveal that they match.
+
+```{r verify-hmac}
+# For illustration only. A real key comes from openssl::rand_bytes(32),
+# never from a seeded generator.
+key <- as.raw(sample(0:255, 32, replace = TRUE))
+keyed <- function(path, contents) {
+  hmac(key, paste0(path, "\n", contents), "sha256")
+}
+salted_fingerprint <- keyed("data/treatment.txt", secret)
+
+c(guess_confirmed_without_key = any(candidate_hashes == salted_fingerprint),
+  verified_with_key = keyed("data/treatment.txt", secret) == salted_fingerprint)
+```
+
+The public manifest of a restricted deposit then lists keyed fingerprints for
+the restricted files and ordinary ones for everything else. The paper can still
+print a single hash for the whole deposit, and it still detects any change,
+while confirming nothing about what the restricted files contain. When even
+that is more than a data owner will allow, the remaining route is to share
+something that is not the data at all.
 
 ## Synthetic Data
 
