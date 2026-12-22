@@ -95,60 +95,62 @@ The book is organized into five parts plus an appendix. This section is auto-gen
 
 29. Experimental Design
 30. Interference and Spillover Effects
-31. Sampling
-32. Survey and Response Quality
-33. Analysis of Variance
-34. Multivariate Methods
+31. Adaptive Experiments and Bandits
+32. Sampling
+33. Survey and Response Quality
+34. Analysis of Variance
+35. Multivariate Methods
 
 - *B. Quasi-Experimental Design*
 
-35. Quasi-Experimental Methods
-36. Regression Discontinuity
-37. Temporal Discontinuity Designs
-38. Synthetic Difference-in-Differences
-39. Difference-in-Differences
-40. Changes-in-Changes
-41. Synthetic Control
-42. Event Studies
-43. Instrumental Variables
-44. Matching Methods
-45. Machine Learning for Causal Inference
-46. Uplift Modeling and Heterogeneous Treatment Effects
-47. Text as Data and NLP for Causal Inference
+36. Quasi-Experimental Methods
+37. Regression Discontinuity
+38. Temporal Discontinuity Designs
+39. Synthetic Difference-in-Differences
+40. Difference-in-Differences
+41. Changes-in-Changes
+42. Synthetic Control
+43. Event Studies
+44. Instrumental Variables
+45. Matching Methods
+46. Machine Learning for Causal Inference
+47. Uplift Modeling and Heterogeneous Treatment Effects
+48. Text as Data and NLP for Causal Inference
 
 - *C. Other Concerns*
 
-48. Endogeneity
-49. Biases
-50. Directed Acyclic Graphs
-51. Controls
+49. Endogeneity
+50. Biases
+51. Directed Acyclic Graphs
+52. Controls
 
 **Part V. Miscellaneous**
 
-52. Reporting Your Analysis
-53. Exploratory Data Analysis
-54. Sensitivity Analysis and Robustness Checks
-55. Replication and Synthetic Data
-56. Differential Privacy
-57. High-Performance Computing
-58. Clustered and Robust Inference
+53. Reporting Your Analysis
+54. Exploratory Data Analysis
+55. Sensitivity Analysis and Robustness Checks
+56. Replication and Synthetic Data
+57. Differential Privacy
+58. High-Performance Computing
+59. Clustered and Robust Inference
 
 **Part VI. Structural Econometrics**
 
-59. Estimation Methods for Structural Models
-60. Structural Econometrics and Demand Estimation
-61. Dynamic Discrete Choice
-62. Dynamic Games
-63. Structural Models of Selection and Unobserved Heterogeneity
-64. Production Functions and Productivity
-65. Frontier and Efficiency Analysis
-66. Markups, Market Power, and Mergers
-67. Demand Systems
-68. Structural Models of Auctions
-69. Machine Learning and AI for Structural Estimation
-70. Structural Models in Marketing
-71. Branding and Brand Equity
-72. Structural Models in Finance
+60. Estimation Methods for Structural Models
+61. Structural Econometrics and Demand Estimation
+62. Dynamic Discrete Choice
+63. Dynamic Games
+64. Structural Models of Selection and Unobserved Heterogeneity
+65. Production Functions and Productivity
+66. Frontier and Efficiency Analysis
+67. Markups, Market Power, and Mergers
+68. Demand Systems
+69. Structural Models of Auctions
+70. Machine Learning and AI for Structural Estimation
+71. Structural Models in Marketing
+72. Choice-Based Conjoint and Hierarchical Bayes Choice Models
+73. Branding and Brand Equity
+74. Structural Models in Finance
 
 **Appendix**
 
