@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<title>Chapter 32 Adaptive Experiments and Bandits | A Guide on Data Analysis</title>
+<meta name="author" content="Mike Nguyen">
+<meta name="description" content="The randomized experiments in Chapter 30 fix the assignment mechanism before the first unit arrives. Every unit faces the same probability of each arm, the analysis treats the realized assignment...">
+<meta name="generator" content="bookdown 0.45 with bs4_book()">
+<meta property="og:title" content="Chapter 32 Adaptive Experiments and Bandits | A Guide on Data Analysis">
+<meta property="og:type" content="book">
+<meta property="og:url" content="https://mikenguyen13.github.io/data_analysis/sec-adaptive-experiments.html">
+<meta property="og:image" content="https://mikenguyen13.github.io/data_analysis/images/cover.jpg">
+<meta property="og:description" content="The randomized experiments in Chapter 30 fix the assignment mechanism before the first unit arrives. Every unit faces the same probability of each arm, the analysis treats the realized assignment...">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Chapter 32 Adaptive Experiments and Bandits | A Guide on Data Analysis">
+<meta name="twitter:description" content="The randomized experiments in Chapter 30 fix the assignment mechanism before the first unit arrives. Every unit faces the same probability of each arm, the analysis treats the realized assignment...">
+<meta name="twitter:image" content="https://mikenguyen13.github.io/data_analysis/images/cover.jpg">
+<!-- JS --><script src="https://cdnjs.cloudflare.com/ajax/libs/clipboard.js/2.0.6/clipboard.min.js" integrity="sha256-inc5kl9MA1hkeYUt+EC3BhlIgyp/2jDIyBLS6k3UxPI=" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/fuse.js/6.4.6/fuse.js" integrity="sha512-zv6Ywkjyktsohkbp9bb45V6tEMoWhzFzXis+LrMehmJZZSys19Yxf1dopHx7WzIKxr5tK2dVcYmaCk2uqdjF4A==" crossorigin="anonymous"></script><script src="https://kit.fontawesome.com/6ecbd6c532.js" crossorigin="anonymous"></script><script src="libs/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<link href="libs/bootstrap-4.6.0/bootstrap.min.css" rel="stylesheet">
+<script src="libs/bootstrap-4.6.0/bootstrap.bundle.min.js"></script><script src="libs/bs3compat-0.9.0/transition.js"></script><script src="libs/bs3compat-0.9.0/tabs.js"></script><script src="libs/bs3compat-0.9.0/bs3compat.js"></script><link href="libs/bs4_book-1.0.0/bs4_book.css" rel="stylesheet">
+<script src="libs/bs4_book-1.0.0/bs4_book.js"></script><script src="libs/htmlwidgets-1.6.4/htmlwidgets.js"></script><script src="libs/viz-1.8.2/viz.js"></script><link href="libs/DiagrammeR-styles-0.2/styles.css" rel="stylesheet">
+<script src="libs/grViz-binding-1.0.11/grViz.js"></script><script src="libs/kePrint-0.0.1/kePrint.js"></script><link href="libs/lightable-0.0.1/lightable.css" rel="stylesheet">
+<!-- ============================================================
+         Google Analytics (gtag.js) + SEO structured data.
+         Injected into <head> of every page via _output.yml in_header.
+         ============================================================ --><script async src="https://www.googletagmanager.com/gtag/js?id=G-DMNX2X65HQ"></script><script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-DMNX2X65HQ');
+    </script><!-- schema.org structured data: helps Google treat the book as an
+         authoritative, citable work and can enable rich results. --><script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Book",
+      "name": "A Guide on Data Analysis",
+
+      "inLanguage": "en",
+      "bookFormat": "https://schema.org/EBook",
+      "description": "This is a guide on how to conduct data analysis in the field of data science, statistics, or machine learning.",
+      "author": { "@type": "Person", "name": "Mike Nguyen" },
+      "publisher": { "@type": "Person", "name": "Mike Nguyen" }
+    }
+    </script><!-- Search Console / Bing ownership verification.
+         Google: https://search.google.com/search-console -> add URL-prefix property
+         -> "HTML tag" -> paste the content value below and uncomment the line. --><!-- <meta name="google-site-verification" content="PASTE_GOOGLE_CODE"> --><!-- <meta name="msvalidate.01" content="PASTE_BING_CODE"> --><!-- Schema.org structured data for AI crawlers and search engines --><script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Book",
+          "@id": "https://mikenguyen13.github.io/data_analysis/#book",
+          "name": "A Guide on Data Analysis",
+          "alternateName": "Foundations of Data Analysis",
+          "author": {"@id": "https://mikenguyen.netlify.app/#person"},
+          "publisher": {"@type": "Organization", "name": "Springer Cham"},
+          "datePublished": "2025",
+          "inLanguage": "en",
+          "isbn": "978-3-032-01858-8",
+          "url": "https://mikenguyen13.github.io/data_analysis/",
+          "image": "https://mikenguyen13.github.io/data_analysis/images/cover.jpg",
+          "sameAs": [
+            "https://doi.org/10.1007/978-3-032-01858-8",
+            "https://link.springer.com/book/9783032018342",
+            "https://link.springer.com/book/9783032017185",
+            "https://link.springer.com/book/9783032018380",
+            "https://github.com/mikenguyen13/data_analysis"
+          ],
+          "description": "A book on data analysis, causal inference, and econometrics, written for readers with little to no prior background. Published by Springer Cham (2025) as a four-volume series.",
+          "about": [
+            "Data Analysis",
+            "Causal Inference",
+            "Econometrics",
+            "Difference-in-Differences",
+            "Regression Discontinuity",
+            "Synthetic Control",
+            "Instrumental Variables",
+            "Matching Methods",
+            "Directed Acyclic Graphs",
+            "Sensitivity Analysis",
+            "Linear Regression",
+            "Generalized Linear Models",
+            "R programming"
+          ],
+          "license": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+          "copyrightHolder": {"@id": "https://mikenguyen.netlify.app/#person"},
+          "copyrightYear": 2025,
+          "hasPart": [
+            {"@type": "Book", "name": "Foundations of Data Analysis", "volumeNumber": 1, "isbn": "978-3-032-01858-8", "url": "https://doi.org/10.1007/978-3-032-01858-8"},
+            {"@type": "Book", "name": "Regression Techniques for Data Analysis", "volumeNumber": 2, "isbn": "978-3-032-01834-2", "url": "https://link.springer.com/book/9783032018342"},
+            {"@type": "Book", "name": "Advanced Modeling and Data Challenges", "volumeNumber": 3, "isbn": "978-3-032-01718-5", "url": "https://link.springer.com/book/9783032017185"},
+            {"@type": "Book", "name": "Experimental Design", "volumeNumber": 4, "isbn": "978-3-032-01838-0", "url": "https://link.springer.com/book/9783032018380"}
+          ]
+        },
+        {
+          "@type": "Person",
+          "@id": "https://mikenguyen.netlify.app/#person",
+          "name": "Mike Nguyen",
+          "givenName": "Mike",
+          "familyName": "Nguyen",
+          "url": "https://mikenguyen.netlify.app",
+          "sameAs": [
+            "https://github.com/mikenguyen13",
+            "https://mikenguyen13.github.io/data_analysis/"
+          ]
+        }
+      ]
+    }
+    </script><!-- Styling for the per-chapter abstract and keyword blocks required by the
+         Springer manuscript guidelines. Delivered as a head include rather than
+         through the bs4_book `css:` option so that bookdown's own stylesheet
+         handling is left untouched. --><style>
+    .chapter-abstract {
+      border-left: 3px solid #b8c4d0;
+      background: #f7f9fb;
+      padding: 0.85rem 1.1rem;
+      margin: 1.25rem 0 1.75rem 0;
+      font-size: 0.94em;
+      line-height: 1.55;
+    }
+    .chapter-abstract p { margin-bottom: 0.6rem; }
+    .chapter-abstract p:last-child { margin-bottom: 0; }
+    </style>
+<!-- E10 (growth experiments): Google Scholar citation tags for the online edition,
+         from the book's entry in research-methods-mcp/sources.yml (no DOI or publisher
+         for the online edition). citation_pdf_url names the PDF build at the site root;
+         redirects/set_canonical_host.R moves it to the canonical host with the rest.
+         citation_title is single-quoted on purpose: bookdown rewrites every
+         content="<book title>..." in the head to the chapter title, and Scholar wants
+         the book's title on every page. --><meta name="citation_title" content="A Guide on Data Analysis">
+<meta name="citation_author" content="Nguyen, Mike">
+<meta name="citation_publication_date" content="2020">
+<meta name="citation_pdf_url" content="https://mikenguyen13.github.io/data_analysis/data_analysis.pdf">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/autocomplete.js/0.38.0/autocomplete.jquery.min.js" integrity="sha512-GU9ayf+66Xx2TmpxqJpliWbT5PiGYxpaG8rfnBEk1LL8l1KGkRShhngwdXK1UgqhAzWpZHSiYPc09/NwDQIGyg==" crossorigin="anonymous"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/mark.js/8.11.1/mark.min.js" integrity="sha512-5CYOlHXGh6QpOFA/TeTylKLWfB3ftPsde7AnmhuitiTX4K5SqCLBeKro6sPS8ilsz1Q4NRx3v8Ko2IBiszzdww==" crossorigin="anonymous"></script><!-- CSS --><style type="text/css">
+    
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+  </style>
+<style type="text/css">
+    /* Used with Pandoc 2.11+ new --citeproc when CSL is used */
+    div.csl-bib-body { }
+    div.csl-entry {
+      clear: both;
+        }
+    .hanging div.csl-entry {
+      margin-left:2em;
+      text-indent:-2em;
+    }
+    div.csl-left-margin {
+      min-width:2em;
+      float:left;
+    }
+    div.csl-right-inline {
+      margin-left:2em;
+      padding-left:1em;
+    }
+    div.csl-indent {
+      margin-left: 2em;
+    }
+  </style>
+<link rel="canonical" href="https://mikenguyen13.github.io/data_analysis/sec-adaptive-experiments.html">
+</head>
+<body data-spy="scroll" data-target="#toc">
+
+<div class="container-fluid">
+<div class="row">
+  <header class="col-sm-12 col-lg-3 sidebar sidebar-book"><a class="sr-only sr-only-focusable" href="#content">Skip to main content</a>
+
+    <div class="d-flex align-items-start justify-content-between">
+      <h1>
+        <a href="index.html" title="">A Guide on Data Analysis</a>
+      </h1>
+      <button class="btn btn-outline-primary d-lg-none ml-2 mt-1" type="button" data-toggle="collapse" data-target="#main-nav" aria-expanded="true" aria-controls="main-nav"><i class="fas fa-bars"></i><span class="sr-only">Show table of contents</span></button>
+    </div>
+
+    <div id="main-nav" class="collapse-lg">
+      <form role="search">
+        <input id="search" class="form-control" type="search" placeholder="Search" aria-label="Search">
+</form>
+
+      <nav aria-label="Table of contents"><h2>Table of contents</h2>
+        <ul class="book-toc list-unstyled">
+<li><a class="" href="index.html">Preface</a></li>
+<li><a class="" href="introduction.html"><span class="header-section-number">1</span> Introduction</a></li>
+<li><a class="" href="prerequisites.html"><span class="header-section-number">2</span> Prerequisites</a></li>
+<li><a class="" href="descriptive-statistics.html"><span class="header-section-number">3</span> Descriptive Statistics</a></li>
+<li><a class="" href="basic-statistical-inference.html"><span class="header-section-number">4</span> Basic Statistical Inference</a></li>
+<li class="book-part">II. REGRESSION</li>
+<li><a class="" href="linear-regression.html"><span class="header-section-number">5</span> Linear Regression</a></li>
+<li><a class="" href="non-linear-regression.html"><span class="header-section-number">6</span> Non-Linear Regression</a></li>
+<li><a class="" href="generalized-linear-models.html"><span class="header-section-number">7</span> Generalized Linear Models</a></li>
+<li><a class="" href="sec-discrete-choice.html"><span class="header-section-number">8</span> Discrete Choice and Limited Dependent Variables</a></li>
+<li><a class="" href="sec-tweedie-regression.html"><span class="header-section-number">9</span> Tweedie Regression</a></li>
+<li><a class="" href="sec-linear-mixed-models.html"><span class="header-section-number">10</span> Linear Mixed Models</a></li>
+<li><a class="" href="sec-nonlinear-and-generalized-linear-mixed-models.html"><span class="header-section-number">11</span> Nonlinear and Generalized Linear Mixed Models</a></li>
+<li><a class="" href="sec-nonparametric-regression.html"><span class="header-section-number">12</span> Nonparametric Regression</a></li>
+<li><a class="" href="sec-quantile-distributional.html"><span class="header-section-number">13</span> Quantile Regression and Distributional Methods</a></li>
+<li class="book-part">III. RAMIFICATIONS</li>
+<li><a class="" href="data.html"><span class="header-section-number">14</span> Data</a></li>
+<li><a class="" href="sec-time-series.html"><span class="header-section-number">15</span> Time Series Analysis</a></li>
+<li><a class="" href="variable-transformation.html"><span class="header-section-number">16</span> Variable Transformation</a></li>
+<li><a class="" href="imputation-missing-data.html"><span class="header-section-number">17</span> Imputation (Missing Data)</a></li>
+<li><a class="" href="model-specification-tests.html"><span class="header-section-number">18</span> Model Specification Tests</a></li>
+<li><a class="" href="variable-selection.html"><span class="header-section-number">19</span> Variable Selection</a></li>
+<li><a class="" href="hypothesis-testing.html"><span class="header-section-number">20</span> Hypothesis Testing</a></li>
+<li><a class="" href="sec-marginal-effects.html"><span class="header-section-number">21</span> Marginal Effects</a></li>
+<li><a class="" href="sec-moderation.html"><span class="header-section-number">22</span> Moderation</a></li>
+<li><a class="" href="sec-conditional-process.html"><span class="header-section-number">23</span> Moderated Mediation and Conditional Process Analysis</a></li>
+<li><a class="" href="sec-mediation.html"><span class="header-section-number">24</span> Mediation</a></li>
+<li><a class="" href="sec-mechanism-designs.html"><span class="header-section-number">25</span> Designing for Mechanisms</a></li>
+<li><a class="" href="sec-decomposition.html"><span class="header-section-number">26</span> Decomposition Methods</a></li>
+<li><a class="" href="prediction-and-estimation.html"><span class="header-section-number">27</span> Prediction and Estimation</a></li>
+<li><a class="" href="sec-distribution-shift.html"><span class="header-section-number">28</span> Prediction Under Distribution Shift</a></li>
+<li class="book-part">IV. CAUSAL INFERENCE</li>
+<li><a class="" href="sec-causal-inference.html"><span class="header-section-number">29</span> Causal Inference</a></li>
+<li class="book-part">A. EXPERIMENTAL DESIGN</li>
+<li><a class="" href="sec-experimental-design.html"><span class="header-section-number">30</span> Experimental Design</a></li>
+<li><a class="" href="sec-interference-spillover.html"><span class="header-section-number">31</span> Interference and Spillover Effects</a></li>
+<li><a class="active" href="sec-adaptive-experiments.html"><span class="header-section-number">32</span> Adaptive Experiments and Bandits</a></li>
+<li><a class="" href="sampling.html"><span class="header-section-number">33</span> Sampling</a></li>
+<li><a class="" href="sec-survey-reliability.html"><span class="header-section-number">34</span> Survey and Response Quality</a></li>
+<li><a class="" href="sec-analysis-of-variance-anova.html"><span class="header-section-number">35</span> Analysis of Variance</a></li>
+<li><a class="" href="sec-multivariate-methods.html"><span class="header-section-number">36</span> Multivariate Methods</a></li>
+<li class="book-part">B. QUASI-EXPERIMENTAL DESIGN</li>
+<li><a class="" href="sec-quasi-experimental.html"><span class="header-section-number">37</span> Quasi-Experimental Methods</a></li>
+<li><a class="" href="sec-regression-discontinuity.html"><span class="header-section-number">38</span> Regression Discontinuity</a></li>
+<li><a class="" href="sec-temporal-discontinuity-designs.html"><span class="header-section-number">39</span> Temporal Discontinuity Designs</a></li>
+<li><a class="" href="sec-synthetic-difference-in-differences.html"><span class="header-section-number">40</span> Synthetic Difference-in-Differences</a></li>
+<li><a class="" href="sec-difference-in-differences.html"><span class="header-section-number">41</span> Difference-in-Differences</a></li>
+<li><a class="" href="sec-changes-in-changes.html"><span class="header-section-number">42</span> Changes-in-Changes</a></li>
+<li><a class="" href="sec-synthetic-control.html"><span class="header-section-number">43</span> Synthetic Control</a></li>
+<li><a class="" href="sec-event-studies.html"><span class="header-section-number">44</span> Event Studies</a></li>
+<li><a class="" href="sec-instrumental-variables.html"><span class="header-section-number">45</span> Instrumental Variables</a></li>
+<li><a class="" href="sec-matching-methods.html"><span class="header-section-number">46</span> Matching Methods</a></li>
+<li><a class="" href="sec-ml-causal.html"><span class="header-section-number">47</span> Machine Learning for Causal Inference</a></li>
+<li><a class="" href="sec-uplift-modeling.html"><span class="header-section-number">48</span> Uplift Modeling and Heterogeneous Treatment Effects</a></li>
+<li><a class="" href="sec-nlp-causal.html"><span class="header-section-number">49</span> Text as Data and NLP for Causal Inference</a></li>
+<li class="book-part">C. OTHER CONCERNS</li>
+<li><a class="" href="sec-endogeneity.html"><span class="header-section-number">50</span> Endogeneity</a></li>
+<li><a class="" href="sec-biases.html"><span class="header-section-number">51</span> Biases</a></li>
+<li><a class="" href="sec-directed-acyclic-graphs.html"><span class="header-section-number">52</span> Directed Acyclic Graphs</a></li>
+<li><a class="" href="sec-controls.html"><span class="header-section-number">53</span> Controls</a></li>
+<li class="book-part">V. MISCELLANEOUS</li>
+<li><a class="" href="sec-reporting.html"><span class="header-section-number">54</span> Reporting Your Analysis</a></li>
+<li><a class="" href="sec-exploratory-data-analysis.html"><span class="header-section-number">55</span> Exploratory Data Analysis</a></li>
+<li><a class="" href="sec-sensitivity-robustness.html"><span class="header-section-number">56</span> Sensitivity Analysis and Robustness Checks</a></li>
+<li><a class="" href="sec-replication.html"><span class="header-section-number">57</span> Replication and Synthetic Data</a></li>
+<li><a class="" href="sec-differential-privacy.html"><span class="header-section-number">58</span> Differential Privacy</a></li>
+<li><a class="" href="sec-hpc.html"><span class="header-section-number">59</span> High-Performance Computing</a></li>
+<li><a class="" href="sec-clustered-inference.html"><span class="header-section-number">60</span> Clustered and Robust Inference</a></li>
+<li class="book-part">VI. STRUCTURAL ECONOMETRICS</li>
+<li><a class="" href="sec-structural-estimation.html"><span class="header-section-number">61</span> Estimation Methods for Structural Models</a></li>
+<li><a class="" href="sec-structural-io.html"><span class="header-section-number">62</span> Structural Econometrics and Demand Estimation</a></li>
+<li><a class="" href="sec-dynamic-discrete-choice.html"><span class="header-section-number">63</span> Dynamic Discrete Choice</a></li>
+<li><a class="" href="sec-dynamic-games.html"><span class="header-section-number">64</span> Dynamic Games</a></li>
+<li><a class="" href="sec-structural-selection.html"><span class="header-section-number">65</span> Structural Models of Selection and Unobserved Heterogeneity</a></li>
+<li><a class="" href="sec-production-productivity.html"><span class="header-section-number">66</span> Production Functions and Productivity</a></li>
+<li><a class="" href="sec-frontier-efficiency.html"><span class="header-section-number">67</span> Frontier and Efficiency Analysis</a></li>
+<li><a class="" href="sec-markups-mergers.html"><span class="header-section-number">68</span> Markups, Market Power, and Mergers</a></li>
+<li><a class="" href="sec-demand-systems.html"><span class="header-section-number">69</span> Demand Systems</a></li>
+<li><a class="" href="sec-structural-auctions.html"><span class="header-section-number">70</span> Structural Models of Auctions</a></li>
+<li><a class="" href="sec-ml-structural.html"><span class="header-section-number">71</span> Machine Learning and AI for Structural Estimation</a></li>
+<li><a class="" href="sec-structural-marketing.html"><span class="header-section-number">72</span> Structural Models in Marketing</a></li>
+<li><a class="" href="sec-cbc.html"><span class="header-section-number">73</span> Choice-Based Conjoint and Hierarchical Bayes Choice Models</a></li>
+<li><a class="" href="sec-branding-brand-equity.html"><span class="header-section-number">74</span> Branding and Brand Equity</a></li>
+<li><a class="" href="sec-structural-finance.html"><span class="header-section-number">75</span> Structural Models in Finance</a></li>
+<li class="book-part">APPENDIX</li>
+<li><a class="" href="appendix.html"><span class="header-section-number">A</span> Appendix</a></li>
+<li><a class="" href="bookdown-cheat-sheet.html"><span class="header-section-number">B</span> Bookdown cheat sheet</a></li>
+<li><a class="" href="references.html">References</a></li>
+</ul>
+
+        <div class="book-extra">
+          <p><a id="book-repo" href="https://github.com/mikenguyen13/data_analysis">View book source <i class="fab fa-github"></i></a></p>
+        </div>
+      </nav>
+</div>
+  </header><main class="col-sm-12 col-md-9 col-lg-7" id="content"><div id="sec-adaptive-experiments" class="section level1" number="32">
+<h1>
+<span class="header-section-number">32</span> Adaptive Experiments and Bandits<a class="anchor" aria-label="anchor" href="#sec-adaptive-experiments"><i class="fas fa-link"></i></a>
+</h1>
+<p>The randomized experiments in Chapter <a href="sec-experimental-design.html#sec-experimental-design">30</a> fix the assignment mechanism before the first unit arrives. Every unit faces the same probability of each arm, the analysis treats the realized assignment as a draw from that known design, and the difference in means is unbiased because nothing about the design depends on the outcomes. The sequential selection procedure in Section <a href="sec-experimental-design.html#sec-sequential-selection">30.7</a> relaxes one part of this, letting the total sample size respond to the accumulating variance estimate, but it deliberately keeps the allocation fixed at <span class="math inline">\(1/K\)</span> and closes with a demonstration that adaptive allocation, not adaptive stopping, is what biases arm estimates.</p>
+<p>This chapter takes up the designs that adapt the allocation itself. A multi-armed bandit, a response-adaptive clinical trial, an exploration sampling design for policy choice, and a contextual recommender that updates its policy every night all share one feature: the probability that the next unit receives arm <span class="math inline">\(k\)</span> depends on the outcomes already observed. That feature can buy a great deal. Fewer patients receive an inferior therapy, less advertising budget is spent on a losing creative, and the experiment concentrates its sample where the decision is still in doubt. It also changes what the data can tell us afterwards. Sample means become biased, conventional confidence intervals can lose their coverage, and data logged by an adaptive system become a peculiar kind of observational data whose propensity score is known only if someone wrote it down.</p>
+<p>The emphasis here is causal and experimental. The algorithms themselves, including epsilon-greedy, upper confidence bounds, Thompson sampling, and their contextual extensions, are developed at length in the companion book <em>Advanced Data Analysis</em>, in the chapters on <a href="https://advanced-data-analysis.netlify.app/063-multi-armed-bandits.html">multi-armed bandits</a> and <a href="https://advanced-data-analysis.netlify.app/070-contextual-bandits.html">contextual bandits</a>. This chapter treats them as assignment mechanisms and asks the questions an experimenter must answer: what is the estimand, what does the design identify, how should it be analyzed, and when is the adaptivity worth its cost. It follows the chapter on interference (Chapter <a href="sec-interference-spillover.html#sec-interference-spillover">31</a>), and several of the threats raised there return in adaptive form.</p>
+<div id="sec-adaptive-vs-fixed" class="section level2" number="32.1">
+<h2>
+<span class="header-section-number">32.1</span> Fixed-Sample Tests Versus Adaptive Designs<a class="anchor" aria-label="anchor" href="#sec-adaptive-vs-fixed"><i class="fas fa-link"></i></a>
+</h2>
+<div id="the-assignment-mechanism-as-the-object-of-design" class="section level3" number="32.1.1">
+<h3>
+<span class="header-section-number">32.1.1</span> The Assignment Mechanism as the Object of Design<a class="anchor" aria-label="anchor" href="#the-assignment-mechanism-as-the-object-of-design"><i class="fas fa-link"></i></a>
+</h3>
+<p>Units <span class="math inline">\(t = 1, \dots, T\)</span> arrive in sequence. Each has potential outcomes <span class="math inline">\(Y_t(1), \dots, Y_t(K)\)</span>, and the experimenter assigns an arm <span class="math inline">\(A_t\)</span>. Write <span class="math inline">\(H_{t-1}\)</span> for the history of assignments and outcomes observed before unit <span class="math inline">\(t\)</span>, and <span class="math inline">\(X_t\)</span> for covariates seen at the moment of assignment. The design is summarized by the assignment probabilities</p>
+<p><span class="math display">\[
+e_t(k) = \Pr\left(A_t = k \mid H_{t-1}, X_t\right), \qquad k = 1, \dots, K .
+\]</span></p>
+<p>A conventional A/B test sets <span class="math inline">\(e_t(k)\)</span> to a constant such as <span class="math inline">\(1/K\)</span>. An adaptive design lets <span class="math inline">\(e_t(k)\)</span> move with <span class="math inline">\(H_{t-1}\)</span>. Two facts carry through the rest of the chapter. First, an adaptive design is still a randomized experiment. Conditional on the history, assignment is random with probabilities the experimenter chose, so the sequential analogue of unconfoundedness holds by construction,</p>
+<p><span class="math display">\[
+A_t \perp \left\{Y_t(1), \dots, Y_t(K)\right\} \mid H_{t-1}, X_t ,
+\]</span></p>
+<p>and the propensity score is known exactly, as it is in the inverse probability weighting designs of Section <a href="sec-matching-methods.html#sec-inverse-probability-weighting">46.7</a>. Second, the marginal probability that a unit receives arm <span class="math inline">\(k\)</span> is no longer the same for all units, and it is correlated with the outcomes of earlier units on that arm. The first fact is why valid inference remains possible. The second is why the familiar estimators stop working.</p>
+</div>
+<div id="two-objectives-that-pull-apart" class="section level3" number="32.1.2">
+<h3>
+<span class="header-section-number">32.1.2</span> Two Objectives That Pull Apart<a class="anchor" aria-label="anchor" href="#two-objectives-that-pull-apart"><i class="fas fa-link"></i></a>
+</h3>
+<p>The arms have means <span class="math inline">\(\mu_k = E[Y_t(k)]\)</span> and the best has mean <span class="math inline">\(\mu^\ast = \max_k \mu_k\)</span>. Two quantities summarize what a design achieves. The cumulative regret</p>
+<p><span class="math display">\[
+\text{Regret}(T) = \sum_{t=1}^{T} \left(\mu^\ast - \mu_{A_t}\right)
+\]</span></p>
+<p>is the outcome forgone during the experiment by not always assigning the best arm. It is the opportunity cost that clinicians, advertisers, and program officers feel directly. The estimation error, by contrast, concerns what is learned. For a contrast <span class="math inline">\(\mu_k - \mu_j\)</span> estimated from <span class="math inline">\(N_k\)</span> and <span class="math inline">\(N_j\)</span> units, the variance is of order <span class="math inline">\(\sigma^2 (1/N_k + 1/N_j)\)</span>.</p>
+<p>Equal allocation minimizes the variance of every pairwise contrast for a given budget, and in exchange its regret grows linearly in <span class="math inline">\(T\)</span>, at rate <span class="math inline">\(\mu^\ast - \bar{\mu}\)</span> where <span class="math inline">\(\bar{\mu}\)</span> is the average arm mean. A good bandit algorithm does the opposite. <span class="citation">Lai and Robbins (<a href="references.html#ref-lai1985asymptotically">1985</a>)</span> showed that any algorithm whose regret is uniformly small must still sample each inferior arm about <span class="math inline">\(\log T\)</span> times, divided by an information distance between that arm and the best, and that this rate is achievable. Logarithmic regret therefore means that inferior arms receive a vanishing share of the sample, and contrasts involving them are estimated with a precision that grows only like <span class="math inline">\(\sqrt{\log T}\)</span> instead of <span class="math inline">\(\sqrt{T}\)</span>. <span class="citation">Simchi-Levi and Wang (<a href="references.html#ref-simchilevi2025multi">2025</a>)</span> formalize the tension as a multi-objective problem and characterize the designs on the Pareto frontier, where neither regret nor the error in estimating the average treatment effect can be improved without worsening the other.</p>
+</div>
+<div id="when-adaptivity-pays" class="section level3" number="32.1.3">
+<h3>
+<span class="header-section-number">32.1.3</span> When Adaptivity Pays<a class="anchor" aria-label="anchor" href="#when-adaptivity-pays"><i class="fas fa-link"></i></a>
+</h3>
+<p>The conditions under which an adaptive design earns its added complexity can be read from that trade-off.</p>
+<ul>
+<li><p><strong>The outcomes inside the experiment matter.</strong> In a trial where each participant is a patient, or a campaign where each impression costs money, regret is real welfare. When the value of the experiment lies almost entirely in the decision taken after it ends, as in the product launches considered in Section <a href="sec-experimental-design.html#sec-sequential-selection">30.7</a>, in-experiment regret is a minor term and the precision of the launch decision dominates.</p></li>
+<li><p><strong>There are many arms and the gaps are large.</strong> With two arms and a small effect, an adaptive design has little to exploit and much to lose in precision. With ten arms of which several are clearly poor, dropping the poor arms early frees most of the sample for the arms still in contention.</p></li>
+<li><p><strong>Outcomes arrive quickly relative to the assignment cadence.</strong> An algorithm can only adapt to outcomes it has seen. If conversion is measured after thirty days and the experiment runs for six weeks, there is almost nothing to adapt to.</p></li>
+<li><p><strong>The environment is stable.</strong> Adaptive allocation shifts the arm mix over calendar time. If the outcome itself drifts over calendar time, the two become confounded, a point developed in Section <a href="sec-adaptive-experiments.html#sec-adaptive-checklist">32.5</a>.</p></li>
+<li><p><strong>The required output is a decision, not an effect size.</strong> When the stakeholder needs a defensible estimate of how much better the winner is, with a confidence interval, the analysis burden of adaptive data is substantial, and a fixed design with adaptive stopping is often the better tool.</p></li>
+</ul>
+</div>
+</div>
+<div id="sec-adaptive-goals" class="section level2" number="32.2">
+<h2>
+<span class="header-section-number">32.2</span> Adaptive Designs for Different Goals<a class="anchor" aria-label="anchor" href="#sec-adaptive-goals"><i class="fas fa-link"></i></a>
+</h2>
+<p>“Bandit” is used loosely for any design that shifts traffic toward promising arms. The designs differ in what they optimize, and choosing the wrong objective is a more common failure than choosing the wrong algorithm.</p>
+<div id="regret-minimization" class="section level3" number="32.2.1">
+<h3>
+<span class="header-section-number">32.2.1</span> Regret Minimization<a class="anchor" aria-label="anchor" href="#regret-minimization"><i class="fas fa-link"></i></a>
+</h3>
+<p>The classic bandit objective is to minimize cumulative regret. Thompson sampling, proposed by <span class="citation">Thompson (<a href="references.html#ref-thompson1933likelihood">1933</a>)</span> for exactly the clinical setting that motivates much of this chapter, assigns each arm with the posterior probability that it is the best,</p>
+<p><span class="math display">\[
+e_t(k) = \Pr\left(\mu_k = \max_j \mu_j \mid H_{t-1}\right),
+\]</span></p>
+<p>which is typically implemented by drawing once from each arm’s posterior and assigning the arm with the largest draw. Its appeal for experimenters is that the assignment is randomized, with an explicit and computable propensity, whereas deterministic index rules such as upper confidence bounds assign with probability zero or one and leave nothing to weight by. <span class="citation">Russo et al. (<a href="references.html#ref-russo2018tutorial">2018</a>)</span> give a thorough treatment and <span class="citation">Lattimore and Szepesvári (<a href="references.html#ref-lattimore2020bandit">2020</a>)</span> develop the theory of regret for the whole family. The companion <a href="https://advanced-data-analysis.netlify.app/063-multi-armed-bandits.html">multi-armed bandits</a> chapter implements these algorithms.</p>
+</div>
+<div id="best-arm-identification" class="section level3" number="32.2.2">
+<h3>
+<span class="header-section-number">32.2.2</span> Best-Arm Identification<a class="anchor" aria-label="anchor" href="#best-arm-identification"><i class="fas fa-link"></i></a>
+</h3>
+<p>If the experiment exists to pick a winner, in-experiment regret is beside the point. Best-arm identification asks for a design that identifies <span class="math inline">\(\arg\max_k \mu_k\)</span> with probability at least <span class="math inline">\(1 - \alpha\)</span> using as few samples as possible (the fixed-confidence setting), or that maximizes the probability of a correct choice for a given budget (the fixed-budget setting). <span class="citation">Kaufmann et al. (<a href="references.html#ref-kaufmann2016complexity">2016</a>)</span> derive lower bounds on the sample complexity of both settings and show that the two need not coincide. The algorithms that do well here explore more evenly than regret minimizers. <span class="citation">Russo (<a href="references.html#ref-russo2020simple">2020</a>)</span> proposes top-two variants of Thompson sampling, which with some probability assign the arm that is the posterior’s second choice rather than its first, and proves that the posterior probability placed on a wrong arm then vanishes at an exponential rate that is optimal, or close to optimal, among all allocation rules. The sequential selection rule in Section <a href="sec-experimental-design.html#sec-sequential-selection">30.7</a> sits in this same family, with the difference that it never alters the allocation.</p>
+</div>
+<div id="policy-choice" class="section level3" number="32.2.3">
+<h3>
+<span class="header-section-number">32.2.3</span> Policy Choice<a class="anchor" aria-label="anchor" href="#policy-choice"><i class="fas fa-link"></i></a>
+</h3>
+<p><span class="citation">Kasy and Sautmann (<a href="references.html#ref-kasy2021adaptive">2021</a>)</span> frame the experimental objective in welfare terms. After the experiment, a policymaker implements the arm with the highest posterior mean, and the loss is the policy regret <span class="math inline">\(\mu^\ast - \mu_{\hat{k}}\)</span> of that choice. In-experiment outcomes do not enter. Their exploration sampling design modifies Thompson sampling by assigning arm <span class="math inline">\(k\)</span> in each wave with share</p>
+<p><span class="math display">\[
+q_{t}(k) = S_t \, p_{t}(k) \left(1 - p_{t}(k)\right),
+\]</span></p>
+<p>where <span class="math inline">\(p_t(k)\)</span> is the posterior probability that arm <span class="math inline">\(k\)</span> is optimal and <span class="math inline">\(S_t\)</span> normalizes the shares. The factor <span class="math inline">\(1 - p_t(k)\)</span> withdraws traffic from an arm once it is almost surely the best, because additional samples there no longer change the decision, and redirects it to the arms whose status is still uncertain. They prove an asymptotic optimality result for this rule, show welfare gains in calibrated simulations over both non-adaptive designs and standard bandits, and apply it to choosing among six recruitment strategies for an agricultural extension program in India. <span class="citation">Caria et al. (<a href="references.html#ref-caria2024adaptive">2024</a>)</span> extend the approach to targeted assignment in a field experiment on job search assistance for Syrian refugees and Jordanian job seekers, using a tempered variant of Thompson sampling that balances precise estimation of treatment effects against participants’ welfare.</p>
+<p>An earlier strand in econometrics adapts the allocation for precision rather than welfare. <span class="citation">Hahn et al. (<a href="references.html#ref-hahn2011adaptive">2011</a>)</span> use a first stage to estimate conditional outcome variances and then choose the second-stage propensity score, as a function of covariates, to minimize the variance of the average treatment effect estimator. This is Neyman allocation made adaptive, and it is a reminder that adaptivity can serve estimation as well as exploitation.</p>
+</div>
+<div id="response-adaptive-randomization-in-clinical-trials" class="section level3" number="32.2.4">
+<h3>
+<span class="header-section-number">32.2.4</span> Response-Adaptive Randomization in Clinical Trials<a class="anchor" aria-label="anchor" href="#response-adaptive-randomization-in-clinical-trials"><i class="fas fa-link"></i></a>
+</h3>
+<p>Medicine has the longest experience with adaptive allocation, and the most careful debate about it. Response-adaptive randomization skews allocation toward the arm that appears to be working, with the ethical aim of treating more trial participants with the better therapy. <span class="citation">Villar et al. (<a href="references.html#ref-villar2015multi">2015</a>)</span> show that bandit-optimal designs can deliver large gains in patient benefit, and that these gains come with a loss of statistical power and with bias in the conventional estimates. <span class="citation">Robertson et al. (<a href="references.html#ref-robertson2023response">2023</a>)</span> review the arguments on both sides, separate the criticisms that hold in general from those that apply only to particular designs, and give practical guidance on when response-adaptive randomization is defensible. Time trends in the patient population are one of the concerns they examine, because a trend can bias comparisons when allocation changes over time. <span class="citation">Pallmann et al. (<a href="references.html#ref-pallmann2018adaptive">2018</a>)</span> survey the broader family of adaptive clinical designs, including group-sequential stopping, sample size re-estimation, and arm dropping, with an emphasis on pre-specification and transparent reporting.</p>
+<p>In the social sciences, <span class="citation">Offer-Westort et al. (<a href="references.html#ref-offerwestort2021adaptive">2021</a>)</span> introduce adaptive designs to political science and propose a control-augmented algorithm. When the scientific target is the largest effect relative to control, a pure bandit starves the control arm and leaves the comparison imprecise. Their design allocates more to the leading arm, as Thompson sampling does, and also more to the control arm as the set of plausible winners narrows.</p>
+</div>
+<div id="sequential-testing-and-always-valid-inference" class="section level3" number="32.2.5">
+<h3>
+<span class="header-section-number">32.2.5</span> Sequential Testing and Always-Valid Inference<a class="anchor" aria-label="anchor" href="#sequential-testing-and-always-valid-inference"><i class="fas fa-link"></i></a>
+</h3>
+<p>Adapting when to stop is a different problem from adapting whom to treat. A fixed-allocation experiment monitored continuously, with the analyst free to stop the first time a result looks significant, inflates the false positive rate unless the test is designed for optional stopping. Classical group-sequential boundaries <span class="citation">(<a href="references.html#ref-pocock1977group">Pocock 1977</a>; <a href="references.html#ref-obrien1979multiple">O’Brien and Fleming 1979</a>)</span> solve this for a small number of planned looks. Always-valid p-values and confidence sequences extend it to continuous monitoring <span class="citation">(<a href="references.html#ref-johari2022always">Johari, Koomen, et al. 2022</a>; <a href="references.html#ref-howard2021time">Howard et al. 2021</a>)</span>, and <span class="citation">Ramdas et al. (<a href="references.html#ref-ramdas2023game">2023</a>)</span> develop the general theory through test martingales and e-values. Section <a href="sec-experimental-design.html#sec-sequential-selection">30.7</a> discusses why this solves the peeking problem without solving the planning problem.</p>
+<p>The two kinds of adaptivity interact. Under adaptive allocation, a confidence sequence for an arm mean cannot be built from the arm’s sample mean alone, because that mean is biased. It must be built from the weighted scores introduced in Section <a href="sec-adaptive-experiments.html#sec-adaptive-inference">32.3</a>. <span class="citation">Waudby-Smith et al. (<a href="references.html#ref-waudbysmith2024anytime">2024</a>)</span> construct confidence sequences of this kind for policy values estimated from contextual bandit data, valid uniformly over time, so that an adaptive experiment can be monitored and stopped at any moment without losing coverage.</p>
+</div>
+</div>
+<div id="sec-adaptive-inference" class="section level2" number="32.3">
+<h2>
+<span class="header-section-number">32.3</span> Inference After Adaptive Data Collection<a class="anchor" aria-label="anchor" href="#sec-adaptive-inference"><i class="fas fa-link"></i></a>
+</h2>
+<div id="why-the-sample-mean-is-biased" class="section level3" number="32.3.1">
+<h3>
+<span class="header-section-number">32.3.1</span> Why the Sample Mean Is Biased<a class="anchor" aria-label="anchor" href="#why-the-sample-mean-is-biased"><i class="fas fa-link"></i></a>
+</h3>
+<p>The naive estimate of <span class="math inline">\(\mu_k\)</span> is the arm’s sample mean, <span class="math inline">\(\bar{Y}_k = \sum_t 1\{A_t = k\} Y_t / N_k\)</span>, with <span class="math inline">\(N_k = \sum_t 1\{A_t = k\}\)</span>. Under a fixed design <span class="math inline">\(N_k\)</span> is fixed or independent of outcomes, and <span class="math inline">\(\bar{Y}_k\)</span> is unbiased. Under an adaptive design <span class="math inline">\(N_k\)</span> is random and depends on the outcomes already observed on arm <span class="math inline">\(k\)</span>. An arm that draws an unlucky run early sees its posterior fall, receives less traffic, and keeps its unlucky sample largely undiluted. An arm that draws a lucky run receives more traffic, and the later draws pull its mean back toward the truth. The errors that get corrected are the optimistic ones, and the pessimistic ones are frozen in. <span class="citation">Nie et al. (<a href="references.html#ref-nie2018adaptively">2018</a>)</span> show that for algorithms of this optimistic kind, including Thompson sampling and upper confidence bounds, the sample mean of each arm is biased downward, and they propose a correction based on selective inference. <span class="citation">Shin et al. (<a href="references.html#ref-shin2021bias">2021</a>)</span> show that the sign is not universal. Adaptive sampling toward high values biases means downward, but adaptive stopping and adaptive choice of which arm to report can bias them upward, which is the winner’s curse familiar from fixed designs.</p>
+<p>The bias is not the only problem. Because the number of draws <span class="math inline">\(N_k\)</span> is itself random and correlated with the data, the standardized sample mean need not be asymptotically normal. <span class="citation">Zhang et al. (<a href="references.html#ref-zhang2020inference">2020</a>)</span> show that ordinary least squares estimates from bandit data fail to be asymptotically normal when there is no unique best arm, which is precisely the null hypothesis an experimenter most often wants to test, and that Wald tests can then over-reject and intervals under-cover. <span class="citation">Kuang and Wager (<a href="references.html#ref-kuang2024weak">2024</a>)</span> study the regime that matters for most experiments, where arm differences are small relative to noise, and show that the sample paths of a broad class of randomized adaptive designs, Thompson sampling among them, converge to the solution of a stochastic differential equation rather than to anything resembling a fixed design.</p>
+</div>
+<div id="inverse-propensity-weighting-with-logged-probabilities" class="section level3" number="32.3.2">
+<h3>
+<span class="header-section-number">32.3.2</span> Inverse Propensity Weighting With Logged Probabilities<a class="anchor" aria-label="anchor" href="#inverse-propensity-weighting-with-logged-probabilities"><i class="fas fa-link"></i></a>
+</h3>
+<p>The remedy starts from the fact that the propensities <span class="math inline">\(e_t(k)\)</span> are known. The inverse propensity weighted estimate of <span class="math inline">\(\mu_k\)</span> is</p>
+<p><span class="math display">\[
+\hat{\mu}_k^{\text{IPW}} = \frac{1}{T} \sum_{t=1}^{T} \frac{1\{A_t = k\}}{e_t(k)} Y_t .
+\]</span></p>
+<p>Conditional on the history, assignment is independent of the potential outcomes, so</p>
+<p><span class="math display">\[
+E\left[\frac{1\{A_t = k\}}{e_t(k)} Y_t \,\middle|\, H_{t-1}\right] = \frac{e_t(k)}{e_t(k)} \, E\left[Y_t(k)\right] = \mu_k ,
+\]</span></p>
+<p>and each summand minus <span class="math inline">\(\mu_k\)</span> is a martingale difference. The estimator is exactly unbiased, whatever rule generated the propensities, provided each <span class="math inline">\(e_t(k)\)</span> is strictly positive. It is the Horvitz-Thompson estimator <span class="citation">(<a href="references.html#ref-horvitz1952generalization">Horvitz and Thompson 1952</a>)</span> applied to a sequential design. A useful by-product is that if the arm means drift over time, the same argument shows that <span class="math inline">\(\hat{\mu}_k^{\text{IPW}}\)</span> is unbiased for the time-averaged mean <span class="math inline">\(T^{-1}\sum_t E[Y_t(k)]\)</span>, whereas the sample mean weights the periods in proportion to how often arm <span class="math inline">\(k\)</span> happened to be assigned in each.</p>
+<p>The price is variance. Each term is scaled by <span class="math inline">\(1/e_t(k)\)</span>, so periods in which an arm was rarely assigned contribute large, noisy terms, and the variance grows with <span class="math inline">\(\sum_t 1/e_t(k)\)</span>. This is why a minimum exploration floor, a lower bound on every <span class="math inline">\(e_t(k)\)</span>, is as much a requirement of the analysis as of the algorithm.</p>
+</div>
+<div id="augmented-ipw-and-adaptive-weights" class="section level3" number="32.3.3">
+<h3>
+<span class="header-section-number">32.3.3</span> Augmented IPW and Adaptive Weights<a class="anchor" aria-label="anchor" href="#augmented-ipw-and-adaptive-weights"><i class="fas fa-link"></i></a>
+</h3>
+<p>Augmentation reduces that variance without giving up unbiasedness. Let <span class="math inline">\(\hat{m}_{t-1}(k)\)</span> be any estimate of <span class="math inline">\(\mu_k\)</span>, or of <span class="math inline">\(E[Y_t(k) \mid X_t]\)</span> in the contextual case, that uses only data observed before unit <span class="math inline">\(t\)</span>. The augmented inverse propensity weighted score <span class="citation">(<a href="references.html#ref-robins1994estimation">Robins et al. 1994</a>)</span> is</p>
+<p><span class="math display">\[
+\hat{\Gamma}_t(k) = \hat{m}_{t-1}(k) + \frac{1\{A_t = k\}}{e_t(k)} \left(Y_t - \hat{m}_{t-1}(k)\right) .
+\]</span></p>
+<p>Because <span class="math inline">\(\hat{m}_{t-1}(k)\)</span> is fixed given the history, the same conditioning argument gives <span class="math inline">\(E[\hat{\Gamma}_t(k) \mid H_{t-1}] = \mu_k\)</span>, so the average of the scores is unbiased however poor the outcome model is. A good outcome model shrinks the residual that the inverse weight multiplies, and with it the variance.</p>
+<p>Unbiasedness does not deliver valid confidence intervals on its own. The conditional variance of each score is driven by <span class="math inline">\(1/e_t(k)\)</span>. When an arm’s propensity decays over the experiment, or wanders depending on which arm happened to look good early, the sum of these conditional variances does not settle down to a fixed quantity, and the martingale central limit theorem that would deliver normality does not apply. <span class="citation">Hadad et al. (<a href="references.html#ref-hadad2021confidence">2021</a>)</span> note that the problem can arise even when propensities are bounded below, for example when several arms are tied and the algorithm commits to one of them at random. They resolve this by averaging the scores with adaptive weights <span class="math inline">\(h_t(k)\)</span> that are themselves determined by the history,</p>
+<p><span class="math display">\[
+\hat{\mu}_k^{h} = \frac{\sum_{t} h_t(k) \, \hat{\Gamma}_t(k)}{\sum_{t} h_t(k)}, \qquad
+\hat{V}_k^{h} = \frac{\sum_{t} h_t(k)^2 \left(\hat{\Gamma}_t(k) - \hat{\mu}_k^{h}\right)^2}{\left(\sum_{t} h_t(k)\right)^2} .
+\]</span></p>
+<p>Their variance-stabilizing weights are chosen so that the sum of the terms <span class="math inline">\(h_t(k)^2 / e_t(k)\)</span>, a proxy for the conditional variance, is fixed in advance rather than left to chance. The simplest member of the family, which they call constant allocation, sets <span class="math inline">\(h_t(k) = \sqrt{e_t(k)/T}\)</span>, so that every observation contributes the same amount to that proxy. Provided the propensities do not decay faster than a polynomial rate in <span class="math inline">\(t\)</span>, these weights restore asymptotic normality of <span class="math inline">\((\hat{\mu}_k^{h} - \mu_k)/\sqrt{\hat{V}_k^{h}}\)</span>, and with it valid Wald intervals and tests for arm values and for differences between arms. The weights downweight the periods in which an arm was rarely assigned, which is exactly where the uniform estimator is noisiest. Because the normalization by <span class="math inline">\(\sum_t h_t(k)\)</span> is random, the weighted estimator is consistent rather than exactly unbiased in finite samples, a trade the simulation below makes visible.</p>
+<p>These ideas have been extended in several directions. <span class="citation">Zhan et al. (<a href="references.html#ref-zhan2021off">2021</a>)</span> develop adaptively weighted doubly robust estimators for policy values from contextual bandit data. <span class="citation">Bibaut et al. (<a href="references.html#ref-bibaut2021post">2021</a>)</span> propose a contextual adaptive doubly robust estimator whose stabilization uses adaptive estimates of the conditional standard deviation. <span class="citation">Zhang et al. (<a href="references.html#ref-zhang2021statistical">2021</a>)</span> give adaptively weighted M-estimators that cover targets such as the parameters of a logistic regression for binary rewards. <span class="citation">Cook et al. (<a href="references.html#ref-cook2024semiparametric">2024</a>)</span> show that an adaptive AIPW estimator of the average treatment effect attains the semiparametric efficiency bound under weaker conditions than earlier work and pair it with anytime-valid confidence sequences.</p>
+</div>
+<div id="batched-designs" class="section level3" number="32.3.4">
+<h3>
+<span class="header-section-number">32.3.4</span> Batched Designs<a class="anchor" aria-label="anchor" href="#batched-designs"><i class="fas fa-link"></i></a>
+</h3>
+<p>Most production systems do not update after every unit. They update a policy at the end of each hour, day, or wave, and assign the next batch under fixed probabilities. Batching is good for analysis as well as engineering. <span class="citation">Perchet et al. (<a href="references.html#ref-perchet2016batched">2016</a>)</span> show that a small number of batches is enough to achieve near-optimal regret, so little is lost by updating rarely. <span class="citation">Zhang et al. (<a href="references.html#ref-zhang2020inference">2020</a>)</span> exploit the batch structure for inference: within a batch the propensities are fixed, so the batch-level estimate is a conventional fixed-design estimate, and the batch-wise statistics can be combined into a test that is asymptotically normal even when the arms are tied. Batching also makes the logging problem simple, because the full propensity vector is constant within a batch and can be recorded once per batch.</p>
+</div>
+<div id="log-the-propensities" class="section level3" number="32.3.5">
+<h3>
+<span class="header-section-number">32.3.5</span> Log the Propensities<a class="anchor" aria-label="anchor" href="#log-the-propensities"><i class="fas fa-link"></i></a>
+</h3>
+<p>Every estimator in this section needs <span class="math inline">\(e_t(k)\)</span> for the arm actually assigned, and the doubly robust estimators of Section <a href="sec-adaptive-experiments.html#sec-off-policy-evaluation">32.4</a> need the whole vector. An adaptive system that records only the chosen arm has produced observational data with a confounder, the history, that is known to have driven assignment but whose effect can no longer be undone. Reconstructing propensities afterwards from the algorithm’s code and the replayed history is fragile, especially for Thompson sampling, where the probability of the realized assignment is an integral over the posterior that the system never computed explicitly. The minimum logging record for each unit is the unit identifier, the decision timestamp, the policy version or batch, the covariates as observed at decision time, the full vector of assignment probabilities, the arm assigned, and the outcome with the time it was measured. When the probabilities are estimated by Monte Carlo draws from the posterior, the system should either record the estimate it used and then randomize with exactly those probabilities, as the simulation below does, or compute them accurately enough that the difference does not matter.</p>
+</div>
+<div id="simulation-thompson-sampling-and-corrected-estimators" class="section level3" number="32.3.6">
+<h3>
+<span class="header-section-number">32.3.6</span> Simulation: Thompson Sampling and Corrected Estimators<a class="anchor" aria-label="anchor" href="#simulation-thompson-sampling-and-corrected-estimators"><i class="fas fa-link"></i></a>
+</h3>
+<p>The simulation runs a batched Thompson sampling experiment with three arms whose means are evenly spaced, a control, a middle arm, and a best arm. At the start of each batch it computes the posterior probability that each arm is best, mixes those probabilities with a uniform exploration floor, logs them, and then randomizes the batch with exactly the logged probabilities. The first batch is a balanced random permutation, so every arm starts with data and every unit in it has assignment probability <span class="math inline">\(1/K\)</span>. The outcome model used for augmentation is simply the running sample mean of each arm from earlier batches, which is a poor and biased model, and which illustrates that the augmented estimators do not need a good one to be unbiased.</p>
+<div class="sourceCode" id="cb485"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># One batched Thompson sampling experiment with Gaussian outcomes and a</span></span>
+<span><span class="co"># flat-prior Gaussian posterior with known sigma. Returns the log a careful</span></span>
+<span><span class="co"># system would keep: arm, outcome, the full vector of assignment</span></span>
+<span><span class="co"># probabilities, and the outcome model fitted on earlier batches only.</span></span>
+<span><span class="va">run_ts</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">mu</span>, <span class="va">sigma</span> <span class="op">=</span> <span class="fl">1</span>, <span class="va">n_batch</span> <span class="op">=</span> <span class="fl">100</span>, <span class="va">batch_size</span> <span class="op">=</span> <span class="fl">20</span>,</span>
+<span>                   <span class="va">floor</span> <span class="op">=</span> <span class="fl">0.01</span>, <span class="va">draws</span> <span class="op">=</span> <span class="fl">2000</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">K</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html">length</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span></span>
+<span>    <span class="va">n_tot</span> <span class="op">&lt;-</span> <span class="va">n_batch</span> <span class="op">*</span> <span class="va">batch_size</span></span>
+<span>    <span class="va">arm</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/integer.html">integer</a></span><span class="op">(</span><span class="va">n_tot</span><span class="op">)</span></span>
+<span>    <span class="va">y</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html">numeric</a></span><span class="op">(</span><span class="va">n_tot</span><span class="op">)</span></span>
+<span>    <span class="va">prop</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html">matrix</a></span><span class="op">(</span><span class="cn">NA_real_</span>, <span class="va">n_tot</span>, <span class="va">K</span><span class="op">)</span></span>
+<span>    <span class="va">mhat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html">matrix</a></span><span class="op">(</span><span class="fl">0</span>, <span class="va">n_tot</span>, <span class="va">K</span><span class="op">)</span></span>
+<span>    <span class="va">s</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html">numeric</a></span><span class="op">(</span><span class="va">K</span><span class="op">)</span></span>
+<span>    <span class="va">n</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html">numeric</a></span><span class="op">(</span><span class="va">K</span><span class="op">)</span></span>
+<span>    <span class="kw">for</span> <span class="op">(</span><span class="va">b</span> <span class="kw">in</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html">seq_len</a></span><span class="op">(</span><span class="va">n_batch</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
+<span>        <span class="va">idx</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="va">b</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span> <span class="op">*</span> <span class="va">batch_size</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html">seq_len</a></span><span class="op">(</span><span class="va">batch_size</span><span class="op">)</span></span>
+<span>        <span class="kw">if</span> <span class="op">(</span><span class="va">b</span> <span class="op">==</span> <span class="fl">1</span><span class="op">)</span> <span class="op">{</span></span>
+<span>            <span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep</a></span><span class="op">(</span><span class="fl">1</span> <span class="op">/</span> <span class="va">K</span>, <span class="va">K</span><span class="op">)</span></span>
+<span>            <span class="va">m_prev</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep</a></span><span class="op">(</span><span class="fl">0</span>, <span class="va">K</span><span class="op">)</span></span>
+<span>        <span class="op">}</span> <span class="kw">else</span> <span class="op">{</span></span>
+<span>            <span class="va">m_prev</span> <span class="op">&lt;-</span> <span class="va">s</span> <span class="op">/</span> <span class="va">n</span></span>
+<span>            <span class="va">post</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html">rnorm</a></span><span class="op">(</span><span class="va">draws</span> <span class="op">*</span> <span class="va">K</span>, <span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep</a></span><span class="op">(</span><span class="va">m_prev</span>, each <span class="op">=</span> <span class="va">draws</span><span class="op">)</span>,</span>
+<span>                                 <span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep</a></span><span class="op">(</span><span class="va">sigma</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span>, each <span class="op">=</span> <span class="va">draws</span><span class="op">)</span><span class="op">)</span>, <span class="va">draws</span>, <span class="va">K</span><span class="op">)</span></span>
+<span>            <span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tabulate.html">tabulate</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/maxCol.html">max.col</a></span><span class="op">(</span><span class="va">post</span><span class="op">)</span>, <span class="va">K</span><span class="op">)</span> <span class="op">/</span> <span class="va">draws</span>  <span class="co"># Pr(arm k is best)</span></span>
+<span>            <span class="va">p</span> <span class="op">&lt;-</span> <span class="va">floor</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="va">K</span> <span class="op">*</span> <span class="va">floor</span><span class="op">)</span> <span class="op">*</span> <span class="va">p</span>          <span class="co"># exploration floor</span></span>
+<span>        <span class="op">}</span></span>
+<span>        <span class="va">a</span> <span class="op">&lt;-</span> <span class="kw">if</span> <span class="op">(</span><span class="va">b</span> <span class="op">==</span> <span class="fl">1</span><span class="op">)</span> <span class="op">{</span></span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/sample.html">sample</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep_len</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html">seq_len</a></span><span class="op">(</span><span class="va">K</span><span class="op">)</span>, <span class="va">batch_size</span><span class="op">)</span><span class="op">)</span>  <span class="co"># balanced first batch</span></span>
+<span>        <span class="op">}</span> <span class="kw">else</span> <span class="op">{</span></span>
+<span>            <span class="fu"><a href="https://rdrr.io/r/base/sample.html">sample.int</a></span><span class="op">(</span><span class="va">K</span>, <span class="va">batch_size</span>, replace <span class="op">=</span> <span class="cn">TRUE</span>, prob <span class="op">=</span> <span class="va">p</span><span class="op">)</span></span>
+<span>        <span class="op">}</span></span>
+<span>        <span class="va">yy</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html">rnorm</a></span><span class="op">(</span><span class="va">batch_size</span>, <span class="va">mu</span><span class="op">[</span><span class="va">a</span><span class="op">]</span>, <span class="va">sigma</span><span class="op">)</span></span>
+<span>        <span class="va">arm</span><span class="op">[</span><span class="va">idx</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">a</span></span>
+<span>        <span class="va">y</span><span class="op">[</span><span class="va">idx</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">yy</span></span>
+<span>        <span class="va">prop</span><span class="op">[</span><span class="va">idx</span>, <span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep</a></span><span class="op">(</span><span class="va">p</span>, each <span class="op">=</span> <span class="va">batch_size</span><span class="op">)</span></span>
+<span>        <span class="va">mhat</span><span class="op">[</span><span class="va">idx</span>, <span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep</a></span><span class="op">(</span><span class="va">m_prev</span>, each <span class="op">=</span> <span class="va">batch_size</span><span class="op">)</span></span>
+<span>        <span class="va">s</span> <span class="op">&lt;-</span> <span class="va">s</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html">vapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html">seq_len</a></span><span class="op">(</span><span class="va">K</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html">sum</a></span><span class="op">(</span><span class="va">yy</span><span class="op">[</span><span class="va">a</span> <span class="op">==</span> <span class="va">k</span><span class="op">]</span><span class="op">)</span>, <span class="fl">0</span><span class="op">)</span></span>
+<span>        <span class="va">n</span> <span class="op">&lt;-</span> <span class="va">n</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/tabulate.html">tabulate</a></span><span class="op">(</span><span class="va">a</span>, <span class="va">K</span><span class="op">)</span></span>
+<span>    <span class="op">}</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/list.html">list</a></span><span class="op">(</span>arm <span class="op">=</span> <span class="va">arm</span>, y <span class="op">=</span> <span class="va">y</span>, prop <span class="op">=</span> <span class="va">prop</span>, mhat <span class="op">=</span> <span class="va">mhat</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="co"># Four estimates of each arm mean from one log, with standard errors.</span></span>
+<span><span class="va">estimate_arms</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">log</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">K</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html">ncol</a></span><span class="op">(</span><span class="va">log</span><span class="op">$</span><span class="va">prop</span><span class="op">)</span></span>
+<span>    <span class="va">nT</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html">length</a></span><span class="op">(</span><span class="va">log</span><span class="op">$</span><span class="va">y</span><span class="op">)</span></span>
+<span>    <span class="va">out</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/vector.html">vector</a></span><span class="op">(</span><span class="st">"list"</span>, <span class="va">K</span><span class="op">)</span></span>
+<span>    <span class="kw">for</span> <span class="op">(</span><span class="va">k</span> <span class="kw">in</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html">seq_len</a></span><span class="op">(</span><span class="va">K</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
+<span>        <span class="va">hit</span> <span class="op">&lt;-</span> <span class="va">log</span><span class="op">$</span><span class="va">arm</span> <span class="op">==</span> <span class="va">k</span></span>
+<span>        <span class="va">e</span> <span class="op">&lt;-</span> <span class="va">log</span><span class="op">$</span><span class="va">prop</span><span class="op">[</span>, <span class="va">k</span><span class="op">]</span></span>
+<span>        <span class="va">yk</span> <span class="op">&lt;-</span> <span class="va">log</span><span class="op">$</span><span class="va">y</span><span class="op">[</span><span class="va">hit</span><span class="op">]</span></span>
+<span>        <span class="va">ipw_i</span> <span class="op">&lt;-</span> <span class="va">hit</span> <span class="op">*</span> <span class="va">log</span><span class="op">$</span><span class="va">y</span> <span class="op">/</span> <span class="va">e</span></span>
+<span>        <span class="va">g</span> <span class="op">&lt;-</span> <span class="va">log</span><span class="op">$</span><span class="va">mhat</span><span class="op">[</span>, <span class="va">k</span><span class="op">]</span> <span class="op">+</span> <span class="va">hit</span> <span class="op">/</span> <span class="va">e</span> <span class="op">*</span> <span class="op">(</span><span class="va">log</span><span class="op">$</span><span class="va">y</span> <span class="op">-</span> <span class="va">log</span><span class="op">$</span><span class="va">mhat</span><span class="op">[</span>, <span class="va">k</span><span class="op">]</span><span class="op">)</span>  <span class="co"># AIPW scores</span></span>
+<span>        <span class="va">h</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="va">e</span><span class="op">)</span>                                            <span class="co"># stabilizing weights</span></span>
+<span>        <span class="va">aw</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html">sum</a></span><span class="op">(</span><span class="va">h</span> <span class="op">*</span> <span class="va">g</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html">sum</a></span><span class="op">(</span><span class="va">h</span><span class="op">)</span></span>
+<span>        <span class="va">out</span><span class="op">[[</span><span class="va">k</span><span class="op">]</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span></span>
+<span>            arm <span class="op">=</span> <span class="va">k</span>,</span>
+<span>            estimator <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"Naive arm mean"</span>, <span class="st">"IPW"</span>,</span>
+<span>                          <span class="st">"AIPW, uniform weights"</span>, <span class="st">"AIPW, adaptive weights"</span><span class="op">)</span>,</span>
+<span>            est <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">yk</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">ipw_i</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">g</span><span class="op">)</span>, <span class="va">aw</span><span class="op">)</span>,</span>
+<span>            se <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/sd.html">sd</a></span><span class="op">(</span><span class="va">yk</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html">length</a></span><span class="op">(</span><span class="va">yk</span><span class="op">)</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/stats/sd.html">sd</a></span><span class="op">(</span><span class="va">ipw_i</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="va">nT</span><span class="op">)</span>,</span>
+<span>                   <span class="fu"><a href="https://rdrr.io/r/stats/sd.html">sd</a></span><span class="op">(</span><span class="va">g</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="va">nT</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sum.html">sum</a></span><span class="op">(</span><span class="va">h</span><span class="op">^</span><span class="fl">2</span> <span class="op">*</span> <span class="op">(</span><span class="va">g</span> <span class="op">-</span> <span class="va">aw</span><span class="op">)</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html">sum</a></span><span class="op">(</span><span class="va">h</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>            n_arm <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html">sum</a></span><span class="op">(</span><span class="va">hit</span><span class="op">)</span><span class="op">)</span></span>
+<span>    <span class="op">}</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/do.call.html">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="va">out</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="va">mu_true</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0.1</span>, <span class="fl">0.2</span><span class="op">)</span>   <span class="co"># control, middle arm, best arm</span></span>
+<span><span class="va">n_batch_ts</span> <span class="op">&lt;-</span> <span class="fl">100</span></span>
+<span><span class="va">batch_size_ts</span> <span class="op">&lt;-</span> <span class="fl">20</span></span>
+<span><span class="va">floor_ts</span> <span class="op">&lt;-</span> <span class="fl">0.01</span></span>
+<span><span class="va">R_ts</span> <span class="op">&lt;-</span> <span class="fl">1000</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html">set.seed</a></span><span class="op">(</span><span class="fl">2026</span><span class="op">)</span></span>
+<span><span class="va">ts_res</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html">seq_len</a></span><span class="op">(</span><span class="va">R_ts</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">r</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">d</span> <span class="op">&lt;-</span> <span class="fu">estimate_arms</span><span class="op">(</span><span class="fu">run_ts</span><span class="op">(</span><span class="va">mu_true</span>, n_batch <span class="op">=</span> <span class="va">n_batch_ts</span>,</span>
+<span>                              batch_size <span class="op">=</span> <span class="va">batch_size_ts</span>, floor <span class="op">=</span> <span class="va">floor_ts</span><span class="op">)</span><span class="op">)</span></span>
+<span>    <span class="va">d</span><span class="op">$</span><span class="va">rep</span> <span class="op">&lt;-</span> <span class="va">r</span></span>
+<span>    <span class="va">d</span></span>
+<span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">ts_res</span><span class="op">$</span><span class="va">truth</span> <span class="op">&lt;-</span> <span class="va">mu_true</span><span class="op">[</span><span class="va">ts_res</span><span class="op">$</span><span class="va">arm</span><span class="op">]</span></span>
+<span><span class="va">ts_res</span><span class="op">$</span><span class="va">err</span> <span class="op">&lt;-</span> <span class="va">ts_res</span><span class="op">$</span><span class="va">est</span> <span class="op">-</span> <span class="va">ts_res</span><span class="op">$</span><span class="va">truth</span></span>
+<span><span class="va">ts_res</span><span class="op">$</span><span class="va">cover</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">abs</a></span><span class="op">(</span><span class="va">ts_res</span><span class="op">$</span><span class="va">err</span><span class="op">)</span> <span class="op">&lt;=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html">qnorm</a></span><span class="op">(</span><span class="fl">0.975</span><span class="op">)</span> <span class="op">*</span> <span class="va">ts_res</span><span class="op">$</span><span class="va">se</span></span>
+<span></span>
+<span><span class="co"># Average traffic each arm received</span></span>
+<span><span class="va">arm_share</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tapply.html">tapply</a></span><span class="op">(</span><span class="va">ts_res</span><span class="op">$</span><span class="va">n_arm</span>, <span class="va">ts_res</span><span class="op">$</span><span class="va">arm</span>, <span class="va">mean</span><span class="op">)</span> <span class="op">/</span> <span class="op">(</span><span class="va">n_batch_ts</span> <span class="op">*</span> <span class="va">batch_size_ts</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Round.html">round</a></span><span class="op">(</span><span class="va">arm_share</span>, <span class="fl">3</span><span class="op">)</span></span>
+<span><span class="co">#&gt;     1     2     3 </span></span>
+<span><span class="co">#&gt; 0.072 0.188 0.740</span></span></code></pre></div>
+<p>The last line reports the average share of the sample each arm received. Thompson sampling did its job, sending 74 percent of the traffic to the best arm and leaving 7 percent for the control. Table <a href="sec-adaptive-experiments.html#tab:adapt-ts-table">32.1</a> summarizes the four estimators across replications, for each arm mean and for the lift of the best arm over control, which is the number a product team would report.</p>
+<div class="sourceCode" id="cb486"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">est_levels</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"Naive arm mean"</span>, <span class="st">"IPW"</span>, <span class="st">"AIPW, uniform weights"</span>,</span>
+<span>                <span class="st">"AIPW, adaptive weights"</span><span class="op">)</span></span>
+<span><span class="va">arm_labels</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"Control arm"</span>, <span class="st">"Middle arm"</span>, <span class="st">"Best arm"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">summarise_err</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">err</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span>bias <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">err</span><span class="op">)</span>, mcse <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/sd.html">sd</a></span><span class="op">(</span><span class="va">err</span><span class="op">)</span> <span class="op">/</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html">length</a></span><span class="op">(</span><span class="va">err</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>      rmse <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">err</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="va">arm_tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/split.html">split</a></span><span class="op">(</span><span class="va">ts_res</span>, <span class="fu"><a href="https://rdrr.io/r/base/list.html">list</a></span><span class="op">(</span><span class="va">ts_res</span><span class="op">$</span><span class="va">arm</span>, <span class="va">ts_res</span><span class="op">$</span><span class="va">estimator</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>    <span class="kw">function</span><span class="op">(</span><span class="va">d</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span>Estimand <span class="op">=</span> <span class="va">arm_labels</span><span class="op">[</span><span class="va">d</span><span class="op">$</span><span class="va">arm</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span>,</span>
+<span>                           Estimator <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">estimator</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>,</span>
+<span>                           <span class="fu"><a href="https://rdrr.io/r/base/t.html">t</a></span><span class="op">(</span><span class="fu">summarise_err</span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">err</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>                           coverage <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">cover</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Lift of best arm over control, replication by replication</span></span>
+<span><span class="va">wide</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/reshape.html">reshape</a></span><span class="op">(</span><span class="va">ts_res</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"rep"</span>, <span class="st">"estimator"</span>, <span class="st">"arm"</span>, <span class="st">"est"</span><span class="op">)</span><span class="op">]</span>,</span>
+<span>                idvar <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"rep"</span>, <span class="st">"estimator"</span><span class="op">)</span>, timevar <span class="op">=</span> <span class="st">"arm"</span>,</span>
+<span>                direction <span class="op">=</span> <span class="st">"wide"</span><span class="op">)</span></span>
+<span><span class="va">wide</span><span class="op">$</span><span class="va">lift_err</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="va">wide</span><span class="op">$</span><span class="va">est.3</span> <span class="op">-</span> <span class="va">wide</span><span class="op">$</span><span class="va">est.1</span><span class="op">)</span> <span class="op">-</span> <span class="op">(</span><span class="va">mu_true</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span> <span class="op">-</span> <span class="va">mu_true</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">lift_tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/split.html">split</a></span><span class="op">(</span><span class="va">wide</span>, <span class="va">wide</span><span class="op">$</span><span class="va">estimator</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">d</span><span class="op">)</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span>Estimand <span class="op">=</span> <span class="st">"Lift, best vs control"</span>, Estimator <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">estimator</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>,</span>
+<span>               <span class="fu"><a href="https://rdrr.io/r/base/t.html">t</a></span><span class="op">(</span><span class="fu">summarise_err</span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">lift_err</span><span class="op">)</span><span class="op">)</span>, coverage <span class="op">=</span> <span class="cn">NA</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">ts_tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://amices.org/mice/reference/cbind.html">rbind</a></span><span class="op">(</span><span class="va">arm_tab</span>, <span class="va">lift_tab</span><span class="op">)</span></span>
+<span><span class="va">ts_tab</span><span class="op">$</span><span class="va">Estimand</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html">factor</a></span><span class="op">(</span><span class="va">ts_tab</span><span class="op">$</span><span class="va">Estimand</span>,</span>
+<span>                          levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="va">arm_labels</span>, <span class="st">"Lift, best vs control"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">ts_tab</span><span class="op">$</span><span class="va">Estimator</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html">factor</a></span><span class="op">(</span><span class="va">ts_tab</span><span class="op">$</span><span class="va">Estimator</span>, levels <span class="op">=</span> <span class="va">est_levels</span><span class="op">)</span></span>
+<span><span class="va">ts_tab</span> <span class="op">&lt;-</span> <span class="va">ts_tab</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html">order</a></span><span class="op">(</span><span class="va">ts_tab</span><span class="op">$</span><span class="va">Estimand</span>, <span class="va">ts_tab</span><span class="op">$</span><span class="va">Estimator</span><span class="op">)</span>, <span class="op">]</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html">rownames</a></span><span class="op">(</span><span class="va">ts_tab</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span>
+<span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html">kable</a></span><span class="op">(</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/transform.html">transform</a></span><span class="op">(</span><span class="va">ts_tab</span>, bias <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html">round</a></span><span class="op">(</span><span class="va">bias</span>, <span class="fl">4</span><span class="op">)</span>, mcse <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html">round</a></span><span class="op">(</span><span class="va">mcse</span>, <span class="fl">4</span><span class="op">)</span>,</span>
+<span>              rmse <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html">round</a></span><span class="op">(</span><span class="va">rmse</span>, <span class="fl">4</span><span class="op">)</span>, coverage <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html">round</a></span><span class="op">(</span><span class="va">coverage</span>, <span class="fl">3</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>    col.names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"Estimand"</span>, <span class="st">"Estimator"</span>, <span class="st">"Bias"</span>, <span class="st">"Monte Carlo SE"</span>,</span>
+<span>                  <span class="st">"RMSE"</span>, <span class="st">"95% CI coverage"</span><span class="op">)</span>,</span>
+<span>    caption <span class="op">=</span> <span class="st">"Bias, RMSE, and interval coverage of four estimators after batched Thompson sampling"</span><span class="op">)</span></span></code></pre></div>
+<div class="inline-table"><table class="table table-sm">
+<caption>
+<span id="tab:adapt-ts-table">Table 32.1: </span>Bias, RMSE, and interval coverage of four estimators after batched Thompson sampling</caption>
+<colgroup>
+<col width="24%">
+<col width="25%">
+<col width="8%">
+<col width="16%">
+<col width="7%">
+<col width="17%">
+</colgroup>
+<thead><tr class="header">
+<th align="left">Estimand</th>
+<th align="left">Estimator</th>
+<th align="right">Bias</th>
+<th align="right">Monte Carlo SE</th>
+<th align="right">RMSE</th>
+<th align="right">95% CI coverage</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">Control arm</td>
+<td align="left">Naive arm mean</td>
+<td align="right">-0.0479</td>
+<td align="right">0.0035</td>
+<td align="right">0.1195</td>
+<td align="right">0.948</td>
+</tr>
+<tr class="even">
+<td align="left">Control arm</td>
+<td align="left">IPW</td>
+<td align="right">-0.0016</td>
+<td align="right">0.0046</td>
+<td align="right">0.1439</td>
+<td align="right">0.930</td>
+</tr>
+<tr class="odd">
+<td align="left">Control arm</td>
+<td align="left">AIPW, uniform weights</td>
+<td align="right">-0.0006</td>
+<td align="right">0.0046</td>
+<td align="right">0.1468</td>
+<td align="right">0.924</td>
+</tr>
+<tr class="even">
+<td align="left">Control arm</td>
+<td align="left">AIPW, adaptive weights</td>
+<td align="right">-0.0226</td>
+<td align="right">0.0038</td>
+<td align="right">0.1223</td>
+<td align="right">0.924</td>
+</tr>
+<tr class="odd">
+<td align="left">Middle arm</td>
+<td align="left">Naive arm mean</td>
+<td align="right">-0.0438</td>
+<td align="right">0.0029</td>
+<td align="right">0.1026</td>
+<td align="right">0.934</td>
+</tr>
+<tr class="even">
+<td align="left">Middle arm</td>
+<td align="left">IPW</td>
+<td align="right">0.0007</td>
+<td align="right">0.0031</td>
+<td align="right">0.0988</td>
+<td align="right">0.941</td>
+</tr>
+<tr class="odd">
+<td align="left">Middle arm</td>
+<td align="left">AIPW, uniform weights</td>
+<td align="right">0.0001</td>
+<td align="right">0.0032</td>
+<td align="right">0.1014</td>
+<td align="right">0.940</td>
+</tr>
+<tr class="even">
+<td align="left">Middle arm</td>
+<td align="left">AIPW, adaptive weights</td>
+<td align="right">-0.0217</td>
+<td align="right">0.0028</td>
+<td align="right">0.0899</td>
+<td align="right">0.943</td>
+</tr>
+<tr class="odd">
+<td align="left">Best arm</td>
+<td align="left">Naive arm mean</td>
+<td align="right">-0.0082</td>
+<td align="right">0.0014</td>
+<td align="right">0.0463</td>
+<td align="right">0.939</td>
+</tr>
+<tr class="even">
+<td align="left">Best arm</td>
+<td align="left">IPW</td>
+<td align="right">-0.0028</td>
+<td align="right">0.0012</td>
+<td align="right">0.0377</td>
+<td align="right">0.952</td>
+</tr>
+<tr class="odd">
+<td align="left">Best arm</td>
+<td align="left">AIPW, uniform weights</td>
+<td align="right">-0.0027</td>
+<td align="right">0.0012</td>
+<td align="right">0.0393</td>
+<td align="right">0.957</td>
+</tr>
+<tr class="even">
+<td align="left">Best arm</td>
+<td align="left">AIPW, adaptive weights</td>
+<td align="right">-0.0062</td>
+<td align="right">0.0013</td>
+<td align="right">0.0409</td>
+<td align="right">0.949</td>
+</tr>
+<tr class="odd">
+<td align="left">Lift, best vs control</td>
+<td align="left">Naive arm mean</td>
+<td align="right">0.0397</td>
+<td align="right">0.0037</td>
+<td align="right">0.1243</td>
+<td align="right">NA</td>
+</tr>
+<tr class="even">
+<td align="left">Lift, best vs control</td>
+<td align="left">IPW</td>
+<td align="right">-0.0012</td>
+<td align="right">0.0046</td>
+<td align="right">0.1464</td>
+<td align="right">NA</td>
+</tr>
+<tr class="odd">
+<td align="left">Lift, best vs control</td>
+<td align="left">AIPW, uniform weights</td>
+<td align="right">-0.0021</td>
+<td align="right">0.0047</td>
+<td align="right">0.1499</td>
+<td align="right">NA</td>
+</tr>
+<tr class="even">
+<td align="left">Lift, best vs control</td>
+<td align="left">AIPW, adaptive weights</td>
+<td align="right">0.0164</td>
+<td align="right">0.0040</td>
+<td align="right">0.1264</td>
+<td align="right">NA</td>
+</tr>
+</tbody>
+</table></div>
+<div class="sourceCode" id="cb487"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span></span>
+<span><span class="co"># Quantities quoted in the text</span></span>
+<span><span class="va">naive_rows</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/subset.html">subset</a></span><span class="op">(</span><span class="va">ts_tab</span>, <span class="va">Estimator</span> <span class="op">==</span> <span class="st">"Naive arm mean"</span><span class="op">)</span></span>
+<span><span class="va">naive_ctrl_bias</span> <span class="op">&lt;-</span> <span class="va">naive_rows</span><span class="op">$</span><span class="va">bias</span><span class="op">[</span><span class="va">naive_rows</span><span class="op">$</span><span class="va">Estimand</span> <span class="op">==</span> <span class="st">"Control arm"</span><span class="op">]</span></span>
+<span><span class="va">naive_lift_bias</span> <span class="op">&lt;-</span> <span class="va">naive_rows</span><span class="op">$</span><span class="va">bias</span><span class="op">[</span><span class="va">naive_rows</span><span class="op">$</span><span class="va">Estimand</span> <span class="op">==</span> <span class="st">"Lift, best vs control"</span><span class="op">]</span></span>
+<span><span class="va">sd_naive_ctrl</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/sd.html">sd</a></span><span class="op">(</span><span class="va">ts_res</span><span class="op">$</span><span class="va">err</span><span class="op">[</span><span class="va">ts_res</span><span class="op">$</span><span class="va">arm</span> <span class="op">==</span> <span class="fl">1</span> <span class="op">&amp;</span> <span class="va">ts_res</span><span class="op">$</span><span class="va">estimator</span> <span class="op">==</span> <span class="st">"Naive arm mean"</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">ipw_max_abs_z</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/with.html">with</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/subset.html">subset</a></span><span class="op">(</span><span class="va">ts_tab</span>, <span class="va">Estimator</span> <span class="op"><a href="https://rdrr.io/r/base/match.html">%in%</a></span> <span class="va">est_levels</span><span class="op">[</span><span class="fl">2</span><span class="op">:</span><span class="fl">3</span><span class="op">]</span><span class="op">)</span>,</span>
+<span>                      <span class="fu"><a href="https://rdrr.io/r/base/Extremes.html">max</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">abs</a></span><span class="op">(</span><span class="va">bias</span> <span class="op">/</span> <span class="va">mcse</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<div class="sourceCode" id="cb488"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html">library</a></span><span class="op">(</span><span class="va"><a href="https://ggplot2.tidyverse.org">ggplot2</a></span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html">ggplot</a></span><span class="op">(</span><span class="va">ts_tab</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">Estimator</span>, y <span class="op">=</span> <span class="va">bias</span>, colour <span class="op">=</span> <span class="va">Estimator</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_abline.html">geom_hline</a></span><span class="op">(</span>yintercept <span class="op">=</span> <span class="fl">0</span>, linetype <span class="op">=</span> <span class="st">"dashed"</span>, colour <span class="op">=</span> <span class="st">"grey40"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_linerange.html">geom_pointrange</a></span><span class="op">(</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html">aes</a></span><span class="op">(</span>ymin <span class="op">=</span> <span class="va">bias</span> <span class="op">-</span> <span class="fl">1.96</span> <span class="op">*</span> <span class="va">mcse</span>, ymax <span class="op">=</span> <span class="va">bias</span> <span class="op">+</span> <span class="fl">1.96</span> <span class="op">*</span> <span class="va">mcse</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html">facet_wrap</a></span><span class="op">(</span><span class="op">~</span> <span class="va">Estimand</span>, nrow <span class="op">=</span> <span class="fl">2</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_brewer.html">scale_colour_brewer</a></span><span class="op">(</span>palette <span class="op">=</span> <span class="st">"Dark2"</span>, guide <span class="op">=</span> <span class="st">"none"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/scale_discrete.html">scale_x_discrete</a></span><span class="op">(</span>labels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span><span class="st">"Naive"</span>, <span class="st">"IPW"</span>, <span class="st">"AIPW\nuniform"</span>, <span class="st">"AIPW\nadaptive"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html">labs</a></span><span class="op">(</span>x <span class="op">=</span> <span class="cn">NULL</span>, y <span class="op">=</span> <span class="st">"Mean of estimate minus truth"</span>,</span>
+<span>         title <span class="op">=</span> <span class="st">"Bias after batched Thompson sampling"</span>,</span>
+<span>         subtitle <span class="op">=</span> <span class="st">"Naive arm means versus estimators that use the logged probabilities"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span></span>
+<span>    <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html">theme</a></span><span class="op">(</span>axis.text.x <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html">element_text</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">8</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<div class="figure" style="text-align: center">
+<span style="display:block;" id="fig:adapt-ts-fig"></span>
+<img src="22.7-adaptive-experiments_files/figure-html/adapt-ts-fig-1.png" alt="Mean estimation error of four estimators across replications of a batched Thompson sampling experiment. Bars are 95 percent Monte Carlo intervals. The naive arm mean is biased downward on the arms the algorithm abandons, which inflates the estimated lift of the winner. IPW and uniformly weighted AIPW, which weight by the logged assignment probabilities, remove the bias, and adaptively weighted AIPW reduces it." width="90%"><p class="caption">
+Figure 32.1: Mean estimation error of four estimators across replications of a batched Thompson sampling experiment. Bars are 95 percent Monte Carlo intervals. The naive arm mean is biased downward on the arms the algorithm abandons, which inflates the estimated lift of the winner. IPW and uniformly weighted AIPW, which weight by the logged assignment probabilities, remove the bias, and adaptively weighted AIPW reduces it.
+</p>
+</div>
+<p>Three lessons come out of Table <a href="sec-adaptive-experiments.html#tab:adapt-ts-table">32.1</a> and Figure <a href="sec-adaptive-experiments.html#fig:adapt-ts-fig">32.1</a>.</p>
+<p>First, the naive arm mean is biased downward on every arm, most heavily on the arms the algorithm abandons. On the control arm the bias is -0.048, which is 0.44 of the estimator’s own sampling standard deviation. That is the frozen pessimism described above. Because the best arm is sampled heavily, its bias is small, and so the estimated lift of the best arm over control is inflated by 0.04 on average, against a true lift of 0.2. A team that ships the winner of a bandit test and reports the naive lift will overstate what it shipped.</p>
+<p>Second, IPW and the uniformly weighted AIPW estimator are unbiased, using nothing but the logged probabilities. The argument above guarantees exact unbiasedness, and the table agrees up to simulation noise. The largest of their eight estimated biases is 2.3 Monte Carlo standard errors from zero, an ordinary deviation among eight correlated comparisons, and every one of them is an order of magnitude smaller than the naive bias on the starved arms. The augmentation uses a deliberately crude, biased outcome model and still introduces no bias. The cost appears in the RMSE column. On the control arm, which the algorithm starved most, IPW and uniformly weighted AIPW have a larger RMSE than the naive mean despite having no bias, because the inverse weights are large exactly where the arm was rarely assigned. Unbiasedness is bought with variance, and the exploration floor is what keeps that variance finite.</p>
+<p>Third, the adaptively weighted AIPW estimator sits between the two. Its weights favor the periods in which an arm was assigned often, which lowers its variance on the starved arms, and its random normalization leaves a small finite-sample bias, visibly smaller than the naive one. Its purpose is not unbiasedness but a studentized statistic that is approximately normal, which is what makes the interval valid as the propensities decay. In this design the floor keeps every propensity at or above 0.01, and the coverage of the nominal 95 percent intervals ranges from 0.924 to 0.957 across estimators and arms. The coverage column should not be read as a general result. <span class="citation">Hadad et al. (<a href="references.html#ref-hadad2021confidence">2021</a>)</span> document designs with decaying propensities in which the naive and uniformly weighted intervals under-cover and the adaptively weighted interval does not, and <span class="citation">Zhang et al. (<a href="references.html#ref-zhang2020inference">2020</a>)</span> document the failure of normality that occurs when arms are tied.</p>
+</div>
+</div>
+<div id="sec-off-policy-evaluation" class="section level2" number="32.4">
+<h2>
+<span class="header-section-number">32.4</span> Off-Policy Evaluation of Logged Decisions<a class="anchor" aria-label="anchor" href="#sec-off-policy-evaluation"><i class="fas fa-link"></i></a>
+</h2>
+<p>The same logic answers a question that arises whenever a firm has been running a personalization system: what would have happened under a different policy? A policy <span class="math inline">\(\pi\)</span> maps covariates to a distribution over arms, <span class="math inline">\(\pi(k \mid x)\)</span>. Its value is</p>
+<p><span class="math display">\[
+V(\pi) = E\left[\sum_{k} \pi(k \mid X) \, \mu(X, k)\right], \qquad \mu(x, k) = E\left[Y(k) \mid X = x\right].
+\]</span></p>
+<p>The logs record, for each decision, the covariates <span class="math inline">\(X_t\)</span>, the logging probabilities <span class="math inline">\(e_t(k) = \Pr(A_t = k \mid X_t, H_{t-1})\)</span>, the action <span class="math inline">\(A_t\)</span>, and the outcome <span class="math inline">\(Y_t\)</span>. Evaluating a new policy from these logs, without deploying it, is off-policy evaluation. It is a causal inference problem in which the logging policy plays the role of the treatment assignment mechanism, the target policy defines the counterfactual of interest, and overlap means that the logging policy put positive probability on every action the target policy might take.</p>
+<p>There are three standard estimators. The direct method fits an outcome model <span class="math inline">\(\hat{\mu}(x, k)\)</span> and averages <span class="math inline">\(\sum_k \pi(k \mid X_t)\hat{\mu}(X_t, k)\)</span> over the logged covariates. It is only as good as the outcome model, and with skewed logging it extrapolates into regions of covariate space where one action was rarely taken. Inverse propensity scoring reweights logged outcomes,</p>
+<p><span class="math display">\[
+\hat{V}^{\text{IPS}}(\pi) = \frac{1}{T}\sum_{t} \frac{\pi(A_t \mid X_t)}{e_t(A_t)} \, Y_t ,
+\]</span></p>
+<p>which is unbiased when the propensities are correct and is the estimator behind replay evaluation of news recommendation <span class="citation">(<a href="references.html#ref-li2010contextual">Li et al. 2010</a>, <a href="references.html#ref-li2011unbiased">2011</a>)</span> and the counterfactual analysis of ad placement at Bing <span class="citation">(<a href="references.html#ref-bottou2013counterfactual">Bottou et al. 2013</a>)</span>. The doubly robust estimator combines them,</p>
+<p><span class="math display">\[
+\hat{V}^{\text{DR}}(\pi) = \frac{1}{T}\sum_{t} \left[\sum_{k} \pi(k \mid X_t)\hat{\mu}(X_t, k) + \frac{\pi(A_t \mid X_t)}{e_t(A_t)}\left(Y_t - \hat{\mu}(X_t, A_t)\right)\right],
+\]</span></p>
+<p>and is consistent if either the propensities or the outcome model is correct <span class="citation">(<a href="references.html#ref-dudik2014doubly">Dudík et al. 2014</a>)</span>. In logged experimental data the propensities are known, so the doubly robust estimator is unbiased by design and the outcome model serves only to reduce variance. This is the same AIPW construction as in Section <a href="sec-adaptive-experiments.html#sec-adaptive-inference">32.3</a> and in the observational settings of Section <a href="sec-matching-methods.html#sec-inverse-probability-weighting">46.7</a>. Learning a new policy, rather than evaluating a given one, maximizes such an estimate over a policy class, which connects this section to the policy learning methods of <span class="citation">Athey and Wager (<a href="references.html#ref-athey2021policy">2021</a>)</span> and to the targeting problems in Chapter <a href="sec-uplift-modeling.html#sec-uplift-modeling">48</a>.</p>
+<p>The simulation below logs decisions from a policy that treats units with high <span class="math inline">\(X\)</span> more often, then evaluates a simple threshold rule. The outcome model is a linear regression with an interaction, which misses the curvature of the true baseline outcome. It is cross-fitted on two folds, so that each observation’s prediction comes from a model fitted on the other half.</p>
+<div class="sourceCode" id="cb489"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="co"># Truth: baseline mu0(x) = 0.5 x^2, effect tau(x) = 0.8 x - 0.2.</span></span>
+<span><span class="co"># Logging policy: Pr(A = 1 | x) = 0.1 + 0.8 * plogis(2 x), always in [0.1, 0.9].</span></span>
+<span><span class="co"># Target policy: treat if x &gt; 0.</span></span>
+<span><span class="va">mu0</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">x</span><span class="op">^</span><span class="fl">2</span></span>
+<span><span class="va">tau</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fl">0.8</span> <span class="op">*</span> <span class="va">x</span> <span class="op">-</span> <span class="fl">0.2</span></span>
+<span><span class="va">e_log</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fl">0.1</span> <span class="op">+</span> <span class="fl">0.8</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html">plogis</a></span><span class="op">(</span><span class="fl">2</span> <span class="op">*</span> <span class="va">x</span><span class="op">)</span></span>
+<span><span class="va">pi_target</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html">as.numeric</a></span><span class="op">(</span><span class="va">x</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># V(pi) = E[mu0(X)] + E[tau(X) 1{X &gt; 0}] for X ~ N(0, 1)</span></span>
+<span><span class="va">v_true</span> <span class="op">&lt;-</span> <span class="fl">0.5</span> <span class="op">+</span> <span class="fl">0.8</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html">dnorm</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span> <span class="op">-</span> <span class="fl">0.2</span> <span class="op">*</span> <span class="fl">0.5</span></span>
+<span></span>
+<span><span class="va">ope_once</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">n</span> <span class="op">=</span> <span class="fl">2000</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
+<span>    <span class="va">e1</span> <span class="op">&lt;-</span> <span class="fu">e_log</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
+<span>    <span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html">rbinom</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span>, <span class="va">e1</span><span class="op">)</span></span>
+<span>    <span class="va">y</span> <span class="op">&lt;-</span> <span class="fu">mu0</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">+</span> <span class="va">a</span> <span class="op">*</span> <span class="fu">tau</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html">rnorm</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
+<span>    <span class="va">pa</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html">ifelse</a></span><span class="op">(</span><span class="va">a</span> <span class="op">==</span> <span class="fl">1</span>, <span class="va">e1</span>, <span class="fl">1</span> <span class="op">-</span> <span class="va">e1</span><span class="op">)</span>      <span class="co"># logged probability of the action taken</span></span>
+<span>    <span class="va">pt</span> <span class="op">&lt;-</span> <span class="fu">pi_target</span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
+<span>    <span class="va">match_t</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html">ifelse</a></span><span class="op">(</span><span class="va">a</span> <span class="op">==</span> <span class="fl">1</span>, <span class="va">pt</span>, <span class="fl">1</span> <span class="op">-</span> <span class="va">pt</span><span class="op">)</span> <span class="co"># target probability of the action taken</span></span>
+<span>    <span class="co"># cross-fitted linear outcome model with an interaction (misses x^2)</span></span>
+<span>    <span class="va">fold</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/sample.html">sample</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/rep.html">rep</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="fl">2</span>, length.out <span class="op">=</span> <span class="va">n</span><span class="op">)</span><span class="op">)</span></span>
+<span>    <span class="va">m1</span> <span class="op">&lt;-</span> <span class="va">m0</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/numeric.html">numeric</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
+<span>    <span class="kw">for</span> <span class="op">(</span><span class="va">f</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="fl">2</span><span class="op">)</span> <span class="op">{</span></span>
+<span>        <span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/lm.html">lm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">*</span> <span class="va">a</span>, data <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span><span class="va">y</span>, <span class="va">x</span>, <span class="va">a</span><span class="op">)</span><span class="op">[</span><span class="va">fold</span> <span class="op">!=</span> <span class="va">f</span>, <span class="op">]</span><span class="op">)</span></span>
+<span>        <span class="va">m1</span><span class="op">[</span><span class="va">fold</span> <span class="op">==</span> <span class="va">f</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html">predict</a></span><span class="op">(</span><span class="va">fit</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">x</span><span class="op">[</span><span class="va">fold</span> <span class="op">==</span> <span class="va">f</span><span class="op">]</span>, a <span class="op">=</span> <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
+<span>        <span class="va">m0</span><span class="op">[</span><span class="va">fold</span> <span class="op">==</span> <span class="va">f</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/predict.html">predict</a></span><span class="op">(</span><span class="va">fit</span>, <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">x</span><span class="op">[</span><span class="va">fold</span> <span class="op">==</span> <span class="va">f</span><span class="op">]</span>, a <span class="op">=</span> <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span>
+<span>    <span class="op">}</span></span>
+<span>    <span class="va">m_pi</span> <span class="op">&lt;-</span> <span class="va">pt</span> <span class="op">*</span> <span class="va">m1</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="va">pt</span><span class="op">)</span> <span class="op">*</span> <span class="va">m0</span></span>
+<span>    <span class="va">m_a</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html">ifelse</a></span><span class="op">(</span><span class="va">a</span> <span class="op">==</span> <span class="fl">1</span>, <span class="va">m1</span>, <span class="va">m0</span><span class="op">)</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/c.html">c</a></span><span class="op">(</span>`Direct method` <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">m_pi</span><span class="op">)</span>,</span>
+<span>      `IPS` <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">match_t</span> <span class="op">/</span> <span class="va">pa</span> <span class="op">*</span> <span class="va">y</span><span class="op">)</span>,</span>
+<span>      `Doubly robust` <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">m_pi</span> <span class="op">+</span> <span class="va">match_t</span> <span class="op">/</span> <span class="va">pa</span> <span class="op">*</span> <span class="op">(</span><span class="va">y</span> <span class="op">-</span> <span class="va">m_a</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>      `Naive logged mean` <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html">mean</a></span><span class="op">(</span><span class="va">y</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html">set.seed</a></span><span class="op">(</span><span class="fl">11</span><span class="op">)</span></span>
+<span><span class="va">ope_res</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/t.html">t</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html">replicate</a></span><span class="op">(</span><span class="fl">1000</span>, <span class="fu">ope_once</span><span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">ope_tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html">data.frame</a></span><span class="op">(</span></span>
+<span>    Estimator <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html">colnames</a></span><span class="op">(</span><span class="va">ope_res</span><span class="op">)</span>,</span>
+<span>    Mean <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/pkg/Matrix/man/colSums-methods.html">colMeans</a></span><span class="op">(</span><span class="va">ope_res</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span>,</span>
+<span>    Bias <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/pkg/Matrix/man/colSums-methods.html">colMeans</a></span><span class="op">(</span><span class="va">ope_res</span><span class="op">)</span> <span class="op">-</span> <span class="va">v_true</span>, <span class="fl">4</span><span class="op">)</span>,</span>
+<span>    SD <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/apply.html">apply</a></span><span class="op">(</span><span class="va">ope_res</span>, <span class="fl">2</span>, <span class="va">sd</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span>,</span>
+<span>    RMSE <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/Round.html">round</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html">sqrt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/pkg/Matrix/man/colSums-methods.html">colMeans</a></span><span class="op">(</span><span class="op">(</span><span class="va">ope_res</span> <span class="op">-</span> <span class="va">v_true</span><span class="op">)</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span><span class="op">)</span>, <span class="fl">4</span><span class="op">)</span>,</span>
+<span>    row.names <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span>
+<span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html">kable</a></span><span class="op">(</span><span class="va">ope_tab</span>, caption <span class="op">=</span> <span class="st">"Off-policy evaluation of a threshold rule from logged decisions"</span><span class="op">)</span></span></code></pre></div>
+<div class="inline-table"><table class="table table-sm">
+<caption>
+<span id="tab:adapt-ope">Table 32.2: </span>Off-policy evaluation of a threshold rule from logged decisions</caption>
+<thead><tr class="header">
+<th align="left">Estimator</th>
+<th align="right">Mean</th>
+<th align="right">Bias</th>
+<th align="right">SD</th>
+<th align="right">RMSE</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">Direct method</td>
+<td align="right">0.8566</td>
+<td align="right">0.1375</td>
+<td align="right">0.0358</td>
+<td align="right">0.1421</td>
+</tr>
+<tr class="even">
+<td align="left">IPS</td>
+<td align="right">0.7193</td>
+<td align="right">0.0001</td>
+<td align="right">0.0371</td>
+<td align="right">0.0370</td>
+</tr>
+<tr class="odd">
+<td align="left">Doubly robust</td>
+<td align="right">0.7193</td>
+<td align="right">0.0001</td>
+<td align="right">0.0358</td>
+<td align="right">0.0358</td>
+</tr>
+<tr class="even">
+<td align="left">Naive logged mean</td>
+<td align="right">0.5937</td>
+<td align="right">-0.1254</td>
+<td align="right">0.0323</td>
+<td align="right">0.1295</td>
+</tr>
+</tbody>
+</table></div>
+<p>The value of the target rule is 0.7192. In Table <a href="sec-adaptive-experiments.html#tab:adapt-ope">32.2</a>, the average logged outcome estimates the value of the logging policy, not the target, and is the wrong answer to the question asked. The direct method inherits the misspecification of the outcome model. IPS and the doubly robust estimator are both centered on the truth because the logging probabilities are known, and the doubly robust estimator is the less variable of the two because the outcome model, wrong as it is, absorbs part of the variation in <span class="math inline">\(Y\)</span>. The variance advantage of the doubly robust estimator grows as the outcome model improves, while its unbiasedness never depended on the model. The same estimators remain valid when the logging policy was itself adaptive, provided the logged probabilities are those that applied at each decision, although inference then needs the adaptive weighting of Section <a href="sec-adaptive-experiments.html#sec-adaptive-inference">32.3</a> <span class="citation">(<a href="references.html#ref-zhan2021off">Zhan et al. 2021</a>; <a href="references.html#ref-bibaut2021post">Bibaut et al. 2021</a>)</span> or a time-uniform method <span class="citation">(<a href="references.html#ref-waudbysmith2024anytime">Waudby-Smith et al. 2024</a>)</span>.</p>
+</div>
+<div id="sec-adaptive-checklist" class="section level2" number="32.5">
+<h2>
+<span class="header-section-number">32.5</span> Practical Checklist<a class="anchor" aria-label="anchor" href="#sec-adaptive-checklist"><i class="fas fa-link"></i></a>
+</h2>
+<p>Adaptive designs fail more often through process than through statistics. The following points are worth settling before the first unit is assigned.</p>
+<ul>
+<li><p><strong>Pre-register the design and the analysis.</strong> State the objective (regret, best-arm identification, policy choice, or estimation), the algorithm and its prior, the batch schedule, the exploration floor, the stopping rule, the primary estimand, and the estimator that will be reported. Without this, an adaptive experiment offers many forking paths, since the analyst can choose after the fact among naive, weighted, and model-based estimates. <span class="citation">Pallmann et al. (<a href="references.html#ref-pallmann2018adaptive">2018</a>)</span> give reporting guidance for clinical adaptive designs that transfers well to other fields.</p></li>
+<li><p><strong>Separate the decision metric from guardrail metrics.</strong> The bandit optimizes a single reward. Revenue, retention, complaint rates, latency, and fairness across subgroups still need to be monitored, and a breach should pause or override the algorithm. Guardrails also need valid inference under adaptive allocation, so the logged propensities matter for them too.</p></li>
+<li><p><strong>Enforce a minimum exploration floor.</strong> Every arm should keep an assignment probability above a stated minimum throughout. The floor bounds the inverse weights and therefore the variance of every corrected estimator, guarantees overlap for later off-policy evaluation, and keeps a stale arm able to recover if the environment changes. The cost in regret is small and predictable.</p></li>
+<li><p><strong>Plan for delayed outcomes.</strong> If the outcome of interest is measured weeks after assignment, the algorithm will adapt to whatever is observed early, which is often a short-term proxy. Either update only on matured outcomes, batching accordingly, or adapt on a surrogate whose relationship to the long-run outcome has been validated, and be explicit that the design is optimizing the surrogate. Section <a href="sec-experimental-design.html#sec-long-term-treatments">30.8.2</a> discusses the estimation of long-term effects from short experiments.</p></li>
+<li><p><strong>Guard against drift and time trends.</strong> Because allocation changes over calendar time, any trend in the outcome is confounded with the arm mix in the naive comparison. Day-of-week cycles, novelty effects, and seasonal demand are typical culprits. Inverse propensity weighting with the logged probabilities protects the time-averaged estimand, and blocking assignment within time periods or keeping a fixed share of traffic on uniform randomization provides a clean comparison against which drift can be checked <span class="citation">(<a href="references.html#ref-robertson2023response">Robertson et al. 2023</a>)</span>.</p></li>
+<li><p><strong>Check for interference.</strong> Shifting traffic among arms changes the environment that other units face. In marketplaces, a winning pricing or ranking policy can change prices, inventories, and competitor behavior once it receives most of the traffic, so the effect measured at a small allocation is not the effect at full rollout <span class="citation">(<a href="references.html#ref-wager2021experimenting">Wager and Xu 2021</a>)</span>. Repeated exposure of the same user to different arms over time creates carryover. The designs in Chapter <a href="sec-interference-spillover.html#sec-interference-spillover">31</a> and the cluster randomization of Section <a href="sec-experimental-design.html#sec-cluster-randomization">30.6.5</a> apply here, with the added constraint that the randomization unit must be the unit at which the algorithm adapts.</p></li>
+<li><p><strong>Log everything needed for reanalysis.</strong> At minimum, record the full propensity vector, the policy version, the decision-time covariates, and outcome timestamps for every decision. Run an A/A version of the pipeline before launch, with identical arms, and confirm that the weighted estimators recover a zero contrast and that the logged probabilities match the realized assignment frequencies.</p></li>
+<li><p><strong>Report the right estimate.</strong> Report effect sizes from estimators that account for the adaptive design, with intervals from a method valid under it. If a naive estimate is shown, label it as such and explain the direction of its bias.</p></li>
+</ul>
+</div>
+<div id="sec-adaptive-state-of-the-art" class="section level2" number="32.6">
+<h2>
+<span class="header-section-number">32.6</span> State of the Art<a class="anchor" aria-label="anchor" href="#sec-adaptive-state-of-the-art"><i class="fas fa-link"></i></a>
+</h2>
+<p>Research since 2020 has moved adaptive experimentation from a collection of algorithms toward a coherent framework for design and inference.</p>
+<p><strong>Inference under adaptivity.</strong> <span class="citation">Hadad et al. (<a href="references.html#ref-hadad2021confidence">2021</a>)</span> established that adaptively weighted AIPW scores yield asymptotically normal estimates and valid intervals for arm values and contrasts when propensities decay, and <span class="citation">Zhan et al. (<a href="references.html#ref-zhan2021off">2021</a>)</span> and <span class="citation">Bibaut et al. (<a href="references.html#ref-bibaut2021post">2021</a>)</span> extended this to contextual bandits. <span class="citation">Zhang et al. (<a href="references.html#ref-zhang2020inference">2020</a>)</span> showed that batching restores normality even when arms are tied, and <span class="citation">Zhang et al. (<a href="references.html#ref-zhang2021statistical">2021</a>)</span> generalized adaptive weighting to M-estimators. <span class="citation">Cook et al. (<a href="references.html#ref-cook2024semiparametric">2024</a>)</span> showed that adaptive AIPW can be semiparametrically efficient and combined it with anytime-valid confidence sequences, and <span class="citation">Waudby-Smith et al. (<a href="references.html#ref-waudbysmith2024anytime">2024</a>)</span> provided confidence sequences for off-policy values that hold uniformly over time. On the bias of naive estimates, <span class="citation">Shin et al. (<a href="references.html#ref-shin2021bias">2021</a>)</span> clarified when sample means in bandits are biased up or down.</p>
+<p><strong>Design objectives.</strong> <span class="citation">Kasy and Sautmann (<a href="references.html#ref-kasy2021adaptive">2021</a>)</span> replaced in-sample regret with policy regret and showed that exploration sampling improves the post-experiment decision. <span class="citation">Russo (<a href="references.html#ref-russo2020simple">2020</a>)</span> gave simple Bayesian algorithms for best-arm identification. <span class="citation">Simchi-Levi and Wang (<a href="references.html#ref-simchilevi2025multi">2025</a>)</span> characterized the Pareto frontier between regret and the precision of treatment effect estimates and proposed designs that can be tuned along it, including for batched settings typical of clinical trials. <span class="citation">Kuang and Wager (<a href="references.html#ref-kuang2024weak">2024</a>)</span> developed diffusion limits for sequentially randomized experiments when effects are small relative to noise, which is the regime of most online experiments, and used them to study the regret of Thompson sampling and related designs.</p>
+<p><strong>Field applications and practice.</strong> <span class="citation">Offer-Westort et al. (<a href="references.html#ref-offerwestort2021adaptive">2021</a>)</span> brought adaptive designs to political science with a control-augmented algorithm aimed at the largest effect relative to control. <span class="citation">Caria et al. (<a href="references.html#ref-caria2024adaptive">2024</a>)</span> ran an adaptive and targeted field experiment on job search assistance for refugees, demonstrating how welfare considerations and estimation goals can be traded off in a real deployment. In medicine, <span class="citation">Robertson et al. (<a href="references.html#ref-robertson2023response">2023</a>)</span> took stock of the long debate over response-adaptive randomization and set out when it is and is not appropriate. The anytime-valid inference literature, unified by <span class="citation">Ramdas et al. (<a href="references.html#ref-ramdas2023game">2023</a>)</span>, now supplies the tools needed to monitor such experiments continuously without sacrificing error control.</p>
+<p>Three threads connect these developments to the rest of this book. The corrected estimators are the AIPW estimators of observational causal inference, with the important difference that the propensity score is known rather than estimated. The design trade-offs are the same ones that drive the sequential selection rule in Section <a href="sec-experimental-design.html#sec-sequential-selection">30.7</a>, which chooses to adapt only the stopping time precisely to avoid the inference problems documented here. And the threats to validity, from drift to interference, are the threats catalogued elsewhere in the experimental chapters, made more acute by the fact that the design itself moves over time.</p>
+
+</div>
+</div>
+<div style="
+  background: #1a1a2e;
+  border-bottom: 3px solid #e8a020;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 999;
+  font-family: sans-serif;
+">
+    <span style="font-size:1.1em;">📖</span>
+        <span style="font-size:0.82em; color:#e8e8e8; flex:1; min-width:200px;">
+            <strong style="color:#f5c842;">Free preview — limited per publisher guidelines.</strong>
+                Purchase the complete <em>A Guide on Data Analysis</em> series (Vols. 1–4) on Springer.
+            </span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <a href="https://tidd.ly/4oL3N2X" target="_blank" style="background:#e8a020;color:#1a1a2e;text-decoration:none;font-size:0.75em;font-weight:700;padding:4px 10px;border-radius:3px;">Vol. 1</a>
+                        <a href="https://tidd.ly/47PJ7kB" target="_blank" style="background:#e8a020;color:#1a1a2e;text-decoration:none;font-size:0.75em;font-weight:700;padding:4px 10px;border-radius:3px;">Vol. 2</a>
+                            <a href="https://tidd.ly/3JrB3xm" target="_blank" style="background:#e8a020;color:#1a1a2e;text-decoration:none;font-size:0.75em;font-weight:700;padding:4px 10px;border-radius:3px;">Vol. 3</a>
+                                <a href="https://tidd.ly/4oFridQ" target="_blank" style="background:#e8a020;color:#1a1a2e;text-decoration:none;font-size:0.75em;font-weight:700;padding:4px 10px;border-radius:3px;">Vol. 4</a>
+                                    </div>
+                                    </div>
+<!-- E7 (growth experiments): "Cite this section", after the body of every page.
+     As written here the box cites the book. tools/page_extras.R (run by
+     gen_sitemap_posit.R before deploy) rewrites it on each chapter page with that
+     chapter's title and URL, and puts the E9 "Related in other books" list in the
+     slot below. -->
+<style>
+.rm-related{margin:2.5rem 0 1rem;font-size:.9rem}
+.rm-related p{margin:0 0 .35rem}
+.rm-related ul{margin:0;padding-left:1.2rem}
+.rm-cite-box{margin:1.5rem 0 1rem;padding:.6rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:6px;font-size:.88rem;line-height:1.45}
+.rm-cite-box summary{cursor:pointer;font-weight:600}
+.rm-cite-box p{margin:.5rem 0 .3rem}
+.rm-cite-box pre{font-size:.78rem;white-space:pre-wrap;word-break:break-all;margin:0;padding:.5rem;background:rgba(0,0,0,.03)}
+</style>
+<!--rm-related--><aside class="rm-cite-box" aria-label="Cite this section" data-nosnippet><!--rm-cite-start-->
+<details>
+<summary>Cite this section</summary>
+<p><strong>APA</strong></p>
+<p class="rm-cite-apa">Nguyen, M. (2020). Adaptive Experiments and Bandits. In <em>A guide on data analysis</em>. https://mikenguyen13.github.io/data_analysis/sec-adaptive-experiments.html</p>
+<p><strong>BibTeX</strong></p>
+<pre class="rm-cite-bibtex">@incollection{Nguyen2020Guide-adaptive-experiments,
+  author    = {Nguyen, Mike},
+  title     = {Adaptive Experiments and Bandits},
+  booktitle = {A Guide on Data Analysis},
+  year      = {2020},
+  url       = {https://mikenguyen13.github.io/data_analysis/sec-adaptive-experiments.html}
+}</pre>
+</details>
+<!--rm-cite-end--></aside><!-- E3 (growth experiments): "Use this book with your AI assistant".
+     Included after the body of every page (home page and each chapter), so it sits at
+     the end of the chapter, above the previous/next links. The endpoint carries
+     ?src=book-data-analysis so the MCP server counts connections that start here. --><style>
+.rm-ai-box{margin:2.5rem 0 1rem;padding:.75rem 1rem;border:1px solid rgba(0,0,0,.12);border-radius:6px;font-size:.88rem;line-height:1.45;background:rgba(0,0,0,.02)}
+.rm-ai-box p{margin:0 0 .45rem}
+.rm-ai-box p:last-child{margin-bottom:0}
+.rm-ai-box .rm-ai-endpoint{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+.rm-ai-box code{font-size:.82rem;word-break:break-all;background:transparent;padding:0}
+.rm-ai-box button{font-size:.75rem;line-height:1.2;padding:.15rem .5rem;border:1px solid rgba(0,0,0,.25);border-radius:4px;background:transparent;cursor:pointer}
+.rm-ai-box .rm-ai-install{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.rm-ai-box .rm-ai-install img{height:22px;width:auto;vertical-align:middle}
+</style>
+<aside class="rm-ai-box" aria-label="Use this book with your AI assistant" data-nosnippet><p><strong>Use this book with your AI assistant.</strong> Ask questions about this book in Claude, Cursor, VS Code, or ChatGPT, with answers that cite the section.</p>
+<p class="rm-ai-endpoint"><span>Server URL:</span> <code id="rm-ai-url">https://research-methods-mcp.vercel.app/mcp?src=book-data-analysis</code> <button type="button" id="rm-ai-copy" hidden>Copy</button></p>
+<p class="rm-ai-install"><a href="https://cursor.com/en/install-mcp?name=research-methods&amp;config=eyJ1cmwiOiJodHRwczovL3Jlc2VhcmNoLW1ldGhvZHMtbWNwLnZlcmNlbC5hcHAvbWNwP3NyYz1ib29rLWRhdGEtYW5hbHlzaXMifQ%3D%3D"><img src="https://cursor.com/deeplink/mcp-install-dark.svg" alt="Add to Cursor" loading="lazy"></a> <a href="https://insiders.vscode.dev/redirect/mcp/install?name=research-methods&amp;config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fresearch-methods-mcp.vercel.app%2Fmcp%3Fsrc%3Dbook-data-analysis%22%7D"><img src="https://img.shields.io/badge/VS_Code-Install_server-0098FF?logo=visualstudiocode&amp;logoColor=white" alt="Install in VS Code" loading="lazy"></a> <a href="https://research-methods-mcp.vercel.app/">Setup for other apps</a></p>
+</aside><script>
+(function () {
+  var btn = document.getElementById("rm-ai-copy");
+  var url = document.getElementById("rm-ai-url");
+  if (!btn || !url || !navigator.clipboard) return;
+  btn.hidden = false;
+  btn.addEventListener("click", function () {
+    navigator.clipboard.writeText(url.textContent).then(function () {
+      btn.textContent = "Copied";
+      setTimeout(function () { btn.textContent = "Copy"; }, 2000);
+    });
+  });
+})();
+</script><div class="chapter-nav">
+<div class="prev"><a href="sec-interference-spillover.html"><span class="header-section-number">31</span> Interference and Spillover Effects</a></div>
+<div class="next"><a href="sampling.html"><span class="header-section-number">33</span> Sampling</a></div>
+</div></main><div class="col-md-3 col-lg-2 d-none d-md-block sidebar sidebar-chapter">
+    <nav id="toc" data-toggle="toc" aria-label="On this page"><h2>On this page</h2>
+      <ul class="nav navbar-nav">
+<li><a class="nav-link" href="#sec-adaptive-experiments"><span class="header-section-number">32</span> Adaptive Experiments and Bandits</a></li>
+<li>
+<a class="nav-link" href="#sec-adaptive-vs-fixed"><span class="header-section-number">32.1</span> Fixed-Sample Tests Versus Adaptive Designs</a><ul class="nav navbar-nav">
+<li><a class="nav-link" href="#the-assignment-mechanism-as-the-object-of-design"><span class="header-section-number">32.1.1</span> The Assignment Mechanism as the Object of Design</a></li>
+<li><a class="nav-link" href="#two-objectives-that-pull-apart"><span class="header-section-number">32.1.2</span> Two Objectives That Pull Apart</a></li>
+<li><a class="nav-link" href="#when-adaptivity-pays"><span class="header-section-number">32.1.3</span> When Adaptivity Pays</a></li>
+</ul>
+</li>
+<li>
+<a class="nav-link" href="#sec-adaptive-goals"><span class="header-section-number">32.2</span> Adaptive Designs for Different Goals</a><ul class="nav navbar-nav">
+<li><a class="nav-link" href="#regret-minimization"><span class="header-section-number">32.2.1</span> Regret Minimization</a></li>
+<li><a class="nav-link" href="#best-arm-identification"><span class="header-section-number">32.2.2</span> Best-Arm Identification</a></li>
+<li><a class="nav-link" href="#policy-choice"><span class="header-section-number">32.2.3</span> Policy Choice</a></li>
+<li><a class="nav-link" href="#response-adaptive-randomization-in-clinical-trials"><span class="header-section-number">32.2.4</span> Response-Adaptive Randomization in Clinical Trials</a></li>
+<li><a class="nav-link" href="#sequential-testing-and-always-valid-inference"><span class="header-section-number">32.2.5</span> Sequential Testing and Always-Valid Inference</a></li>
+</ul>
+</li>
+<li>
+<a class="nav-link" href="#sec-adaptive-inference"><span class="header-section-number">32.3</span> Inference After Adaptive Data Collection</a><ul class="nav navbar-nav">
+<li><a class="nav-link" href="#why-the-sample-mean-is-biased"><span class="header-section-number">32.3.1</span> Why the Sample Mean Is Biased</a></li>
+<li><a class="nav-link" href="#inverse-propensity-weighting-with-logged-probabilities"><span class="header-section-number">32.3.2</span> Inverse Propensity Weighting With Logged Probabilities</a></li>
+<li><a class="nav-link" href="#augmented-ipw-and-adaptive-weights"><span class="header-section-number">32.3.3</span> Augmented IPW and Adaptive Weights</a></li>
+<li><a class="nav-link" href="#batched-designs"><span class="header-section-number">32.3.4</span> Batched Designs</a></li>
+<li><a class="nav-link" href="#log-the-propensities"><span class="header-section-number">32.3.5</span> Log the Propensities</a></li>
+<li><a class="nav-link" href="#simulation-thompson-sampling-and-corrected-estimators"><span class="header-section-number">32.3.6</span> Simulation: Thompson Sampling and Corrected Estimators</a></li>
+</ul>
+</li>
+<li><a class="nav-link" href="#sec-off-policy-evaluation"><span class="header-section-number">32.4</span> Off-Policy Evaluation of Logged Decisions</a></li>
+<li><a class="nav-link" href="#sec-adaptive-checklist"><span class="header-section-number">32.5</span> Practical Checklist</a></li>
+<li><a class="nav-link" href="#sec-adaptive-state-of-the-art"><span class="header-section-number">32.6</span> State of the Art</a></li>
+</ul>
+
+      <div class="book-extra">
+        <ul class="list-unstyled">
+<li><a id="book-source" href="https://github.com/mikenguyen13/data_analysis/blob/main/22.7-adaptive-experiments.Rmd">View source <i class="fab fa-github"></i></a></li>
+          <li><a id="book-edit" href="https://github.com/mikenguyen13/data_analysis/edit/main/22.7-adaptive-experiments.Rmd">Edit this page <i class="fab fa-github"></i></a></li>
+        </ul>
+</div>
+    </nav>
+</div>
+
+</div>
+</div> <!-- .container -->
+
+<footer class="bg-primary text-light mt-5"><div class="container"><div class="row">
+
+  <div class="col-12 col-md-6 mt-3">
+    <p>"<strong>A Guide on Data Analysis</strong>" was written by Mike Nguyen. It was last built on 2026-12-22.</p>
+  </div>
+
+  <div class="col-12 col-md-6 mt-3">
+    <p>This book was built by the <a class="text-light" href="https://bookdown.org">bookdown</a> R package.</p>
+  </div>
+
+</div></div>
+</footer><!-- dynamically load mathjax for compatibility with self-contained --><script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    var src = "true";
+    if (src === "" || src === "true") src = "https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.9/latest.js?config=TeX-MML-AM_CHTML";
+    if (location.protocol !== "file:")
+      if (/^https?:/.test(src))
+        src = src.replace(/^https?:/, '');
+    script.src = src;
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script><script type="text/x-mathjax-config">const popovers = document.querySelectorAll('a.footnote-ref[data-toggle="popover"]');
+for (let popover of popovers) {
+  const div = document.createElement('div');
+  div.setAttribute('style', 'position: absolute; top: 0, left:0; width:0, height:0, overflow: hidden; visibility: hidden;');
+  div.innerHTML = popover.getAttribute('data-content');
+
+  var has_math = div.querySelector("span.math");
+  if (has_math) {
+    document.body.appendChild(div);
+    MathJax.Hub.Queue(["Typeset", MathJax.Hub, div]);
+    MathJax.Hub.Queue(function() {
+      popover.setAttribute('data-content', div.innerHTML);
+      document.body.removeChild(div);
+    })
+  }
+}
+</script>
+</body>
+</html>
