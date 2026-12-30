@@ -2788,6 +2788,24 @@ summary(probit_outcome)
 
 Table \@ref(tab:endog-heckman-mroz-comparison) compares the OLS, Heckman two-step, maximum-likelihood, and manually-implemented Heckman estimates of the married-women's wage equation on the Mroz data, with robust standard errors reported for the OLS column.
 
+```{r endog-stargazer-html-anchors, include=FALSE}
+# HTML only. stargazer's HTML mode deletes a "(\#tab:label)" anchor from the
+# title, and writes <caption> on the same line as <table>, where bookdown's HTML
+# pass does not look for a label. So for a title that opens with an anchor,
+# this strips the anchor before stargazer sees it and puts it back at the start
+# of the caption, on a line of its own. Every other call passes straight
+# through. LaTeX keeps the anchor intact, so nothing is defined for the PDF.
+if (!knitr::is_latex_output() && requireNamespace("stargazer", quietly = TRUE)) {
+  stargazer <- function(..., title = "") {
+    anchor <- regmatches(title, regexpr("^[(][\\\\]#tab:[A-Za-z0-9_.-]+[)] ", title))
+    if (!length(anchor)) return(stargazer::stargazer(..., title = title))
+    out <- capture.output(stargazer::stargazer(..., title = sub(anchor, "", title, fixed = TRUE)))
+    cat(sub("<caption>", paste0("\n<caption>", anchor), out, fixed = TRUE), sep = "\n")
+    invisible(out)
+  }
+}
+```
+
 ```{r endog-heckman-mroz-comparison, results='asis'}
 library(stargazer)
 library(plm)
@@ -2798,14 +2816,13 @@ cse = function(reg) {
   sqrt(diag(vcovHC(reg, type = "HC1")))
 }
 
-# Comparison table. results='asis' plus a tab: label is what makes this a
-# numbered float rather than a block of console output, so that the text can
-# refer to it by number.
+# Comparison table. results='asis' plus the bookdown anchor at the front of the
+# title is what makes this a numbered table rather than a block of console
+# output, so that the text can refer to it by number.
 stargazer(
   ols1, heck1, ml1, manually_est,
   se = list(cse(ols1), NULL, NULL, NULL),
-  title = "Married women's wage regressions, comparing OLS with the Heckman two-step, maximum-likelihood, and manually implemented estimators.",
-  label = "tab:endog-heckman-mroz-comparison",
+  title = "(\\#tab:endog-heckman-mroz-comparison) Married women's wage regressions, comparing OLS with the Heckman two-step, maximum-likelihood, and manually implemented estimators.",
   type = if (knitr::is_latex_output()) "latex" else "html",
   header = FALSE,
   df = FALSE,
