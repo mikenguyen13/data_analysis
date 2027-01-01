@@ -1,5 +1,11 @@
 # Matching Methods {#sec-matching-methods}
 
+::: {.chapter-abstract}
+**Abstract.** Matching makes treated and untreated units comparable on observed characteristics before outcomes are analyzed. This chapter presents matching as a way to reduce dependence on a model, and states plainly what it cannot do, which is remove bias from characteristics that were never observed. It follows the steps of an analysis: choosing a distance, forming matches, diagnosing balance and estimating the effect. It covers propensity scores, Mahalanobis distance, coarsened exact matching, genetic matching, entropy balancing and optimization-based designs, and connects them to inverse probability and overlap weighting and to regression. Later sections extend matching to high-dimensional covariates, learned preference embeddings, multiple and continuous treatments, treatments that change over time, and panel data. The final part takes up selection on unobservables, using Rosenbaum bounds, relative correlation restrictions and coefficient stability to ask how strong a hidden confounder would have to be to overturn a result. Worked examples in R accompany the methods.
+
+**Keywords:** Matching, Propensity score, Covariate balance, Inverse probability weighting, Selection on observables, Sensitivity analysis
+:::
+
 Matching is a strategy that aims to eliminate, or at least minimize, potential sources of bias by constructing treatment and comparison groups with similar observed characteristics. By doing so, any observed differences in outcomes between these groups can be attributed more confidently to the treatment itself rather than to other factors. In observational research, matching is frequently combined with [Difference-in-Differences] (DiD) techniques to address issues of selection bias, particularly when multiple pre-treatment outcomes are available.
 
 > Matching is defined as "any method that aims to equate (or "balance") the distribution of covariates in the treated and control groups." [@stuart2010matching, pp. 1]
@@ -9,7 +15,7 @@ Matching is particularly useful when:
 -   Outcomes are **not yet observed**, such as in follow-up studies, and you want to construct balanced treatment/control groups.
 -   Outcomes **are available**, but you wish to **reduce model dependence** and **improve robustness**.
 
-> Conceptually, matching can also be viewed through the lens of **missing data**, since we never observe both potential outcomes $(Y_i^T, Y_i^C)$ for any unit. Hence, this topic closely relates to [Imputation (Missing Data)].
+> Conceptually, matching can also be viewed through the lens of **missing data**, since we never observe both potential outcomes $(Y_i^T, Y_i^C)$ for any unit. Hence, matching can be read as a way to impute the missing potential outcome.
 
 ## Introduction and Motivation
 
@@ -18,7 +24,7 @@ Matching is particularly useful when:
 In many observational studies, researchers do not have the luxury of randomization. Subjects (people, firms, schools, etc.) typically select or are selected into treatment based on certain observed and/or unobserved characteristics. This can introduce systematic differences (selection bias) that confound causal inference. Matching attempts to approximate a randomized experiment by "balancing" these observed characteristics between treated and non-treated (control) units.
 
 -   **Goal:** Reduce model dependence and clarify causal effects by ensuring that treated and control subjects have sufficiently comparable covariates.
--   **Challenge:** Even if matching achieves balance in observed covariates, any **unobserved** confounders remain a threat to identification (i.e., Matching is only a selection observables identification strategy). Matching does not magically fix bias from unobserved variables.
+-   **Challenge:** Even if matching achieves balance in observed covariates, any **unobserved** confounders remain a threat to identification (i.e., matching is only a selection-on-observables identification strategy). Matching does not magically fix bias from unobserved variables.
 
 To understand why causal inference is difficult in observational studies, consider:
 
@@ -44,7 +50,7 @@ $$ E(Y_i^C | P(X), T) = E(Y_i^C | P(X), C) $$
 
 (See [Propensity Scores](#sec-propensity-scores) for further discussion.)
 
-The [Average Treatment Effect] (ATE) under matching is typically estimated as:
+The [Average Treatment Effect on the Treated] (ATT) under matching is typically estimated as:
 
 $$ \frac{1}{N_T} \sum_{i=1}^{N_T} \left(Y_i^T - \frac{1}{N_{C_i}} \sum_{j \in \mathcal{C}_i} Y_j^C\right) $$
 
@@ -52,8 +58,8 @@ where $\mathcal{C}_i$ denotes the matched controls for treated unit $i$.
 
 Standard Errors in Matching
 
--   Matching does not have a closed-form standard error for the ATE or ATT.
--   Therefore, we rely on bootstrapping to estimate uncertainty.
+-   Nearest neighbor matching with replacement and a fixed number of matches has an analytic large-sample variance, derived by @abadie2006large.
+-   The standard bootstrap is not valid for that estimator [@abadie2008failure]. After matching without replacement, a common choice is to cluster standard errors by matched set.
 
 > **Note**: Matching tends to yield larger standard errors than [OLS][Ordinary Least Squares] because it reduces the effective sample size by discarding unmatched observations.
 
@@ -71,17 +77,17 @@ With Matching:
 
 -   Balanced data → Reduces discretion → More credible causal inference
 
-+-----------------------+------------------------+----------------------+
-| Balance of Covariates | Complete Randomization | Fully Exact Matching |
-+=======================+========================+======================+
-| **Observed**          | On average             | Exact                |
-+-----------------------+------------------------+----------------------+
-| **Unobserved**        | On average             | On average           |
-+-----------------------+------------------------+----------------------+
++-----------------------+------------------------+-----------------------------+
+| Balance of Covariates | Complete Randomization | Fully Blocked Randomization |
++=======================+========================+=============================+
+| **Observed**          | On average             | Exact                       |
++-----------------------+------------------------+-----------------------------+
+| **Unobserved**        | On average             | On average                  |
++-----------------------+------------------------+-----------------------------+
 
-: Degree of Balance Across Designs
+: Degree of Balance Across Randomized Designs
 
-Fully blocked or exactly matched designs are not just *as good as* a complete randomization on these criteria, they dominate it. Imbalance is reduced because covariates are forced into alignment rather than left to chance; model dependence falls because the analyst is no longer using regression to paper over baseline differences; efficiency and statistical power rise because residual variation is no longer eaten by group differences; bias from observable heterogeneity is eliminated by construction rather than averaged away; the resulting estimates are more robust to specification choices; and the up-front design cost typically pays itself back in cleaner inference and a smaller required sample.
+A fully blocked randomized experiment is not just *as good as* complete randomization on these criteria, it dominates it. Exact matching tries to approximate the blocked design, but an exactly matched observational sample reproduces only the first row of the table. It does nothing for unobserved covariates. The case for blocking is as follows. Imbalance is reduced because covariates are forced into alignment rather than left to chance; model dependence falls because the analyst is no longer using regression to paper over baseline differences; efficiency and statistical power rise because residual variation is no longer eaten by group differences; bias from observable heterogeneity is eliminated by construction rather than averaged away; the resulting estimates are more robust to specification choices; and the up-front design cost typically pays itself back in cleaner inference and a smaller required sample.
 
 ------------------------------------------------------------------------
 
@@ -114,7 +120,7 @@ This implies that, conditional on covariates $X$, treatment assignment is indepe
 -   It is often satisfied approximately when unobserved covariates are highly correlated with the observed ones.
 -   If unobserved variables are unrelated to $X$, you can:
     -   Conduct sensitivity analysis to test the robustness of your estimates.
-    -   Apply design sensitivity techniques: If unobserved confounding is suspected, methods such as [@heller2009split]'s design sensitivity approaches or bounding approaches (e.g., the `rbounds` R package) can be used to test how robust findings are to hidden bias.
+    -   Apply design sensitivity techniques: If unobserved confounding is suspected, methods such as the design sensitivity approach of @heller2009split or bounding approaches (e.g., the `rbounds` R package) can be used to test how robust findings are to hidden bias.
 
 > This is the cornerstone assumption of matching: without it, causal inference from observational data is generally invalid.
 
@@ -140,8 +146,9 @@ This condition ensures that, for every value of the covariates $X$, there is a p
 SUTVA requires that:
 
 -   The potential outcomes for any individual unit do not depend on the treatment assignment of other units.
+-   There is only one version of each treatment level, so that $Y_i = Y_i(T_i)$.
 
-That is, there are **no interference or spillover effects** between units.
+The first part says that there are **no interference or spillover effects** between units.
 
 -   Mathematically, $Y_i(T_i)$ depends only on $T_i$, not on $T_j$ for any $j \neq i$.
 -   Violations can occur in settings like:
@@ -162,7 +169,7 @@ Summary of Assumptions for Matching
 +------------------------------+-------------------------------------------------------------------------------------+----------------------------------------------+
 | **Overlap (Positivity)**     | Each unit has a non-zero probability of treatment and control assignment            | $0 < P(T=1 \mid X) < 1$                      |
 +------------------------------+-------------------------------------------------------------------------------------+----------------------------------------------+
-| **SUTVA**                    | No interference between units; one unit's outcome unaffected by another's treatment | $Y_i(T_i)$ unaffected by $T_j$ for $j \ne i$ |
+| **SUTVA**                    | No interference between units, and only one version of each treatment level         | $Y_i(T_i)$ unaffected by $T_j$ for $j \ne i$ |
 +------------------------------+-------------------------------------------------------------------------------------+----------------------------------------------+
 
 These three assumptions form the foundation for valid causal inference using matching methods.
@@ -186,7 +193,10 @@ Let:
 The conditional treatment effect is:
 
 $$
-\tau(x) = R_1(x) - R_0(x), \quad \text{where } R_1(x) = E[Y(1) \mid X = x], \quad R_0(x) = E[Y(0) \mid X = x]
+\begin{gathered}
+\tau(x) = R_1(x) - R_0(x), \\
+\text{where } R_1(x) = E[Y(1) \mid X = x], \quad R_0(x) = E[Y(0) \mid X = x]
+\end{gathered}
 $$
 
 If we assume **homogeneous treatment effects**, then $\tau(x) = \tau$ for all $x$ (this is a homogeneity assumption on the treatment effect, not the parallel-trends assumption from [DiD](#sec-difference-in-differences), which is a separate restriction on counterfactual *time trends*). If the homogeneity assumption is relaxed, we can still estimate an **average** effect over the distribution of $X$.
@@ -214,24 +224,27 @@ Matching requires a distance metric to define similarity between treated and con
 
 -   Include as many pre-treatment covariates as possible to support conditional ignorability.
 -   Avoid post-treatment variables, which introduce bias.
--   Be cautious with variables (e.g., heavy drug users) highly correlated with the outcome (e.g., heavy drinkers) but not treatment (e.g., mediators).
+-   Include pre-treatment variables that predict the outcome even if they are only weakly related to treatment, because they improve precision.
+-   Avoid variables that predict treatment but not the outcome (instruments), and avoid mediators, which are affected by treatment.
 -   If variables are uncorrelated with both treatment and outcome, the cost of inclusion is small.
 
 #### Distance Measures
 
-+----------------------------+----------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
-| Method                     | Formula                                            | Notes                                                                                                                                    |
-+============================+====================================================+==========================================================================================================================================+
-| **Exact Matching**         | $D_{ij} = 0$ if $X_i = X_j$, else $\infty$         | Only feasible in low dimensions; can be relaxed via [Coarsened Exact Matching]                                                           |
-+----------------------------+----------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
-| **Mahalanobis Distance**   | $D_{ij} = (X_i - X_j)' \Sigma^{-1}(X_i - X_j)$     | $\Sigma$ (var-covar matrix of $X$) from control group if ATT is of interest or pooled if ATE is of interest; sensitive to dimensionality |
-+----------------------------+----------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
-| **Propensity Score**       | $D_{ij} = |e_i - e_j|$                             | Where $e_k$ is the estimated propensity score $P(T=1 \mid X_k)$ for unit $k$.                                                            |
-|                            |                                                    |                                                                                                                                          |
-|                            |                                                    | Advanced: **Prognostic scores** [@hansen2008prognostic] require modeling $E[Y(0)|X]$, so they depend on the outcome model.               |
-+----------------------------+----------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
-| **Logit Propensity Score** | $D_{ij} = |\text{logit}(e_i) - \text{logit}(e_j)|$ | More stable in tails of distribution                                                                                                     |
-+----------------------------+----------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
+Four measures of the distance $D_{ij}$ between units $i$ and $j$ are common in practice.
+
++----------------------------+------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
+| Method                     | Formula                                                                                              | Notes                                                                                                                                    |
++============================+======================================================================================================+==========================================================================================================================================+
+| **Exact Matching**         | $D_{ij} = 0$ if $X_i = X_j$, else $\infty$                                                           | Only feasible in low dimensions; can be relaxed via [Coarsened Exact Matching](#sec-cem)                                                 |
++----------------------------+------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
+| **Mahalanobis Distance**   | $D_{ij}=\sqrt{(X_i-X_j)'\Sigma^{-1}(X_i-X_j)}$                                                       | $\Sigma$ (var-covar matrix of $X$) from control group if ATT is of interest or pooled if ATE is of interest; sensitive to dimensionality |
++----------------------------+------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
+| **Propensity Score**       | $D_{ij} = |e_i - e_j|$                                                                               | Where $e_k$ is the estimated propensity score $P(T=1 \mid X_k)$ for unit $k$.                                                            |
+|                            |                                                                                                      |                                                                                                                                          |
+|                            |                                                                                                      | Advanced: **Prognostic scores** [@hansen2008prognostic] require modeling $E[Y(0)|X]$, so they depend on the outcome model.               |
++----------------------------+------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
+| **Logit Propensity Score** | $D_{ij} = |\text{logit}(e_i) - \text{logit}(e_j)|$                                                   | More stable in tails of distribution                                                                                                     |
++----------------------------+------------------------------------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------+
 
 > Tip: in high dimensions, exact and Mahalanobis matching perform poorly. Combining Mahalanobis with propensity score calipers can improve robustness [@rubin2000combining].
 
@@ -326,10 +339,10 @@ where $\tilde{p}$ is the empirical distribution.
 
 Must reflect uncertainty in both:
 
-1.  The matching procedure (sampling and distance calculation) (Step 3)
+1.  The matching procedure (sampling and distance calculation) (Steps 1 and 2)
 2.  The outcome model (regression, difference-in-means, etc.) (Step 4)
 
-Often estimated via bootstrapping.
+For nearest neighbor matching with replacement, use the analytic variance of @abadie2006large, because the standard bootstrap is not valid there [@abadie2008failure]. For matching without replacement, cluster standard errors by matched set.
 
 ------------------------------------------------------------------------
 
@@ -393,7 +406,7 @@ $$
 
 which is unbiased because $E[S_i Y_i / \pi_i] = Y_i$. Each observed unit stands in for $1/\pi_i$ population units, so rarely sampled units are upweighted to undo the selection.
 
-Causal inference under the potential outcomes framework poses the same problem. Each unit has two fixed potential outcomes $Y_i(1)$ and $Y_i(0)$, but treatment assignment reveals only one of them. Treatment plays the role of the sampling indicator, and the propensity score $e(X_i) = P(D_i = 1 \mid X_i)$ plays the role of the inclusion probability. Because $E[D / e(X) \mid X] = 1$, we obtain
+Causal inference under the potential outcomes framework poses the same problem. Each unit has two fixed potential outcomes $Y_i(1)$ and $Y_i(0)$, but treatment assignment reveals only one of them. Treatment plays the role of the sampling indicator, and the propensity score $e(X_i) = P(D_i = 1 \mid X_i)$ plays the role of the inclusion probability. Under unconfoundedness and overlap, $E[D\,Y(1) \mid X] = e(X)\,E[Y(1) \mid X]$, and similarly for the controls, so we obtain
 
 $$
 E[Y(1)] = E\left[\frac{D\, Y}{e(X)}\right], \qquad
@@ -439,7 +452,7 @@ which shrinks as the weights become more dispersed. Even a nominally large contr
 
 ### Overlap Weights
 
-When overlap is limited, plain ATE weights explode near $e(X) = 0$ or $1$. The overlap weights of @li2018balancing replace $1/e(X)$ and $1/(1-e(X))$ with $1-e(X)$ for treated units and $e(X)$ for controls. Three properties make them attractive in practice. They are bounded by construction, so no observation can dominate. They achieve exact mean balance on any covariate included in a logistic propensity model, a small-sample property rather than an asymptotic one. And they minimize the asymptotic variance of the weighted estimator within the class of balancing weights. The price is a change of estimand: overlap weights target the average treatment effect in the overlap population, the units most in equipoise between treatment and control, rather than the full-population ATE. In settings such as clinical decision-making or marginal policy expansion this subpopulation is often the one of substantive interest, which is why overlap weighting has moved quickly from a variance fix to a first-choice design.
+When overlap is limited, plain ATE weights explode near $e(X) = 0$ or $1$. The overlap weights of @li2018balancing replace $1/e(X)$ and $1/(1-e(X))$ with $1-e(X)$ for treated units and $e(X)$ for controls. Three properties make them attractive in practice. They are bounded by construction, so no observation can dominate. They achieve exact mean balance on any covariate included in a logistic propensity model, a small-sample property rather than an asymptotic one. And, when the outcome variance is constant, they minimize the asymptotic variance of the weighted estimator within the class of balancing weights. The price is a change of estimand: overlap weights target the average treatment effect in the overlap population, the units most in equipoise between treatment and control, rather than the full-population ATE. In settings such as clinical decision-making or marginal policy expansion this subpopulation is often the one of substantive interest, which is why overlap weighting has moved quickly from a variance fix to a first-choice design.
 
 ### A Small Simulation
 
@@ -465,7 +478,7 @@ e_hat  <- fitted(ps_fit)
 ate_naive <- mean(dat$y[dat$d == 1]) - mean(dat$y[dat$d == 0])
 ate_reg   <- coef(lm(y ~ d + x1 + x2 + x3, data = dat))["d"]
 
-# ATE weights (Horvitz-Thompson)
+# ATE weights, normalized within each group by weighted.mean()
 w_ipw <- ifelse(dat$d == 1, 1 / e_hat, 1 / (1 - e_hat))
 ate_ipw <- weighted.mean(dat$y[dat$d == 1], w_ipw[dat$d == 1]) -
     weighted.mean(dat$y[dat$d == 0], w_ipw[dat$d == 0])
@@ -485,7 +498,7 @@ data.frame(
 )
 ```
 
-The naive comparison overstates the effect because treatment is concentrated where baseline outcomes are high, while regression adjustment, IPW, and overlap weighting all recover the truth. In this design overlap is healthy, so IPW and overlap weights perform similarly; as overlap deteriorates, the IPW estimate becomes erratic while the overlap-weighted estimate remains stable, at the cost of answering the question for the overlap population only. In applied work the `WeightIt` package estimates all of these weighting schemes with balance diagnostics, and weighting is usually paired with an outcome model in a doubly robust estimator, a combination developed in [Matching vs. Regression] below and in the machine-learning treatment of Chapter \@ref(sec-ml-causal).
+The naive comparison overstates the effect because treatment is concentrated where baseline outcomes are high, while regression adjustment, IPW, and overlap weighting all land within two standard errors of the true value of 1. The code divides by the sum of the weights in each group, which is the normalized (Hajek) version of the formula above and is usually more stable. On this sample the unnormalized Horvitz-Thompson formula gives 0.854. In this design overlap is healthy, so IPW and overlap weights perform similarly; as overlap deteriorates, the IPW estimate becomes erratic while the overlap-weighted estimate remains stable, at the cost of answering the question for the overlap population only. In applied work the `WeightIt` package estimates all of these weighting schemes with balance diagnostics, and weighting is usually paired with an outcome model in a doubly robust estimator, a combination developed in [Matching vs. Regression] below and in the machine-learning treatment of Chapter \@ref(sec-ml-causal).
 
 ------------------------------------------------------------------------
 
@@ -496,7 +509,7 @@ Matching and regression are two core strategies used in observational studies to
 Neither method can resolve the issue of unobserved confounding, but each can be a powerful tool when used with care and supported by appropriate diagnostics.
 
 -   Matching emphasizes covariate balance by pruning the dataset to retain only comparable units. It is nonparametric, focusing on ATT.
--   Regression (typically [OLS][Ordinary Least Squares]) emphasizes functional form and allows for model-based adjustment, enabling the estimation of ATE and continuous or interactive effects of treatment.
+-   Regression (typically [OLS][Ordinary Least Squares]) emphasizes functional form and allows for model-based adjustment, including continuous or interactive effects of treatment. With one treatment coefficient and heterogeneous effects, it estimates a variance-weighted average effect, derived below, rather than the ATE.
 
 Both matching and regression assign implicit or explicit weights to observations during estimation:
 
@@ -593,22 +606,24 @@ $$
 
 The distinction between matching and regression comes down to how covariate-specific treatment effects $\delta_x$ are weighted:
 
-+-------------+--------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
-| Type        | Weighting Function                                                                   | Interpretation                                                                               | Makes Sense Because...                                                                                              |
-+=============+======================================================================================+==============================================================================================+=====================================================================================================================+
-| Matching    | $P(D_i = 1 \mid X_i = x)$                                                            | Weights more heavily where more treated units exist (ATT-focused)                            | We're interested in the effect on the treated, so more weight is placed where treated units are observed            |
-+-------------+--------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
-| Regression  | $\begin{aligned}P(D_i = 1 \mid X_i = x)\\(1 - P(D_i = 1 \mid X_i = x))\end{aligned}$ | Weights more where treatment assignment has high variance (i.e., near 50/50 treated/control) | These cells provide lowest-variance estimates of $\delta_x$, assuming the treatment effect is homogenous across $X$ |
-+-------------+--------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
++---------------------------------------------+--------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
+| Type                                        | Weighting Function                                                                                                       | Interpretation                                                                               | Makes Sense Because...                                                                                              |
++=============================================+==========================================================================================================================+==============================================================================================+=====================================================================================================================+
+| Matching                                    | $P(D_i = 1 \mid X_i = x)$                                                                                                | Weights more heavily where more treated units exist (ATT-focused)                            | We're interested in the effect on the treated, so more weight is placed where treated units are observed            |
++---------------------------------------------+--------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
+| Regression                                  | $\begin{aligned}P(D_i = 1 \mid X_i = x)\\(1 - P(D_i = 1 \mid X_i = x))\end{aligned}$                                     | Weights more where treatment assignment has high variance (i.e., near 50/50 treated/control) | These cells provide lowest-variance estimates of $\delta_x$, assuming the treatment effect is homogenous across $X$ |
++---------------------------------------------+--------------------------------------------------------------------------------------------------------------------------+----------------------------------------------------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
 
 ### Summary Table: Matching vs. Regression
+
+The two approaches differ in functional form, estimand, balance, and diagnostics, but share the same exposure to unobserved confounding.
 
 +----------------------------+----------------------------------------------------------+-----------------------------------------------------+
 | Feature                    | Matching                                                 | Regression (OLS)                                    |
 +============================+==========================================================+=====================================================+
 | **Functional Form**        | Less parametric; no assumption of linearity              | Parametric; usually assumes linearity               |
 +----------------------------+----------------------------------------------------------+-----------------------------------------------------+
-| **Primary Estimand**       | ATT (effect on the treated)                              | ATE or effects of continuous/interacted treatments  |
+| **Primary Estimand**       | ATT (effect on the treated)                              | Variance-weighted effect (ATE if homogeneous)       |
 +----------------------------+----------------------------------------------------------+-----------------------------------------------------+
 | **Balance**                | Enforces balance via matched samples                     | Does not guarantee balance                          |
 +----------------------------+----------------------------------------------------------+-----------------------------------------------------+
@@ -616,7 +631,7 @@ The distinction between matching and regression comes down to how covariate-spec
 +----------------------------+----------------------------------------------------------+-----------------------------------------------------+
 | **Unobserved Confounding** | Cannot be resolved; assumes ignorability                 | Same limitation                                     |
 +----------------------------+----------------------------------------------------------+-----------------------------------------------------+
-| **Standard Errors**        | Larger; require bootstrapping                            | Smaller; closed-form under assumptions              |
+| **Standard Errors**        | Often larger, analytic (Abadie-Imbens) or clustered      | Smaller; closed-form under assumptions              |
 +----------------------------+----------------------------------------------------------+-----------------------------------------------------+
 | **Best Used When**         | High control-to-treated ratio; misspecification concerns | Model is correctly specified; sufficient overlap    |
 +----------------------------+----------------------------------------------------------+-----------------------------------------------------+
@@ -624,6 +639,8 @@ The distinction between matching and regression comes down to how covariate-spec
 ------------------------------------------------------------------------
 
 ### Qualitative Comparisons
+
+Each approach also has practical advantages that the other lacks.
 
 +---------------------------------------------------------------------+----------------------------------------------------------------------+
 | Matching                                                            | Regression                                                           |
@@ -649,7 +666,7 @@ Many R packages provide functionality for implementing the various matching meth
     Implements a wide range of matching methods (nearest neighbor, optimal, full, subclassification, exact, etc.). It focuses on "preprocessing" data before a final outcome analysis.
 
 -   Matching:\
-    Provides multivariate and propensity score matching, including options for *exact* and *nearest neighbor* matching. The package also offers functions to evaluate balance and to conduct sensitivity analyses.
+    Provides multivariate and propensity score matching, including options for *exact* and *nearest neighbor* matching. The package also offers functions to evaluate balance, and its output can be passed to `rbounds` for sensitivity analysis.
 
 -   cem ([Coarsened Exact Matching](#sec-cem)):\
     Uses a coarsening approach to create strata within which exact matching can be performed. This can reduce imbalance by discarding units that do not overlap in coarsened covariate space.
@@ -683,7 +700,7 @@ In practice, the choice of software and methods hinges on the study design, the 
 
 In observational studies, treatment assignment is typically not randomized. This poses a challenge when estimating causal effects, as treated and control groups may differ systematically. A central assumption that allows us to estimate causal effects from such data is selection on observables, also known as unconfoundedness or conditional independence.
 
-Suppose we observe a binary treatment indicator $T_i \in {0, 1}$ and an outcome $Y_i$. Each unit $i$ has two potential outcomes:
+Suppose we observe a binary treatment indicator $T_i \in \{0, 1\}$ and an outcome $Y_i$. Each unit $i$ has two potential outcomes:
 
 -   $Y_i(1)$: outcome if treated
 -   $Y_i(0)$: outcome if untreated
@@ -731,7 +748,7 @@ Before conducting matching, several strategic decisions must be made:
 
 -   Estimand: do you want ATT (effect on treated), ATE (effect in population), or ATC (effect on controls)? Matching typically targets the ATT.
 
--   Covariate Selection: only include pre-treatment variables that are potential confounders, i.e., that affect both the treatment assignment and the outcome [@austin2011optimal; @vanderweele2019principles].
+-   Covariate Selection: include pre-treatment variables that cause the treatment, the outcome, or both, but leave out known instruments [@vanderweele2019principles].
 
 -   Distance Measure: choose how to quantify similarity between units (e.g., propensity score, Mahalanobis distance).
 
@@ -788,23 +805,23 @@ Matching is based on estimated propensity scores. Each treated unit is matched t
 
 Assess Balance After Matching
 
-The post-matching balance diagnostics for the nearest-neighbour 1:1 propensity-score match come in two parts: Figure \@ref(fig:mm-nearest-jitter) shows the propensity-score distribution and Figure \@ref(fig:mm-nearest-qq) the covariate QQ plots.
+The post-matching balance diagnostics for the nearest-neighbor 1:1 propensity-score match come in two parts: Figure \@ref(fig:mm-nearest-jitter) shows the propensity-score distribution and Figure \@ref(fig:mm-nearest-qq) the covariate QQ plots.
 
 ```{r mm-nearest-balance-summary}
 summary(m.out1, un = FALSE)  # only show post-matching stats
 ```
 
-```{r mm-nearest-jitter, fig.cap="Propensity scores of treated and control units after 1:1 nearest-neighbour matching. Unmatched units at the extremes are the region of the covariate space where no comparison exists, and the matched estimate says nothing about them."}
+```{r mm-nearest-jitter, fig.cap="Propensity scores of treated and control units after 1:1 nearest-neighbor matching. All 185 treated units are matched, and the unmatched controls all have scores below about 0.1. Many matched controls also have low scores while most treated units score above 0.5, a sign that many matches are poor.", fig.alt="Four horizontal strips of points along the propensity score. There are no unmatched treated units. Matched treated units cluster between about 0.55 and 0.8. Matched control units are spread from about 0 to 0.8, with a dense group near 0.1. Unmatched control units all lie below about 0.1."}
 # Visual diagnostic: jitter plot of propensity scores
 plot(m.out1, type = "jitter", interactive = FALSE)
 ```
 
-```{r mm-nearest-qq, fig.cap="Quantile-quantile plots of age and 1974 earnings for matched treated against matched control units. Points on the diagonal mean the two groups share a marginal distribution on that covariate, which is what the match was for."}
+```{r mm-nearest-qq, fig.cap="Quantile-quantile plots of age and 1974 earnings for matched treated against matched control units. Points on the diagonal mean the two groups share a marginal distribution on that covariate, which is what the match was for.", fig.alt="Four quantile-quantile plots, with rows for age and 1974 earnings and columns for all units and matched units. For age, the points fall below the diagonal at older ages in both columns. For 1974 earnings, the points lie well below the diagonal before matching and close to it after matching, except for a few very high earners."}
 # QQ plot for individual covariates
 plot(m.out1, type = "qq", which.xs = c("age", "re74"))
 ```
 
-**Interpretation**: Good matches will show overlapping distributions of covariates across groups, and standardized differences should be below 0.1 in absolute value.
+**Interpretation**: Good matches show overlapping distributions of covariates across groups, and standardized differences below 0.1 in absolute value. This match fails that test. After matching, the standardized difference is still 0.97 for the propensity score, 1.03 for the Black indicator, and $-0.66$ for the Hispanic indicator, because the sample has too few comparable controls for 1:1 matching without replacement. The full match below does much better, and it is the one carried forward to Step 4.
 
 2.  Full Matching
 
@@ -822,6 +839,8 @@ m.out2 <- matchit(
 summary(m.out2, un = FALSE)
 
 ```
+
+The propensity score and the race indicators are now balanced. The largest remaining standardized difference is 0.11, for `nodegree`. The cost is precision: the 429 weighted controls carry the information of about 51 equally weighted ones.
 
 3.  Exact Matching
 
@@ -873,8 +892,8 @@ Once matching is complete, we use the matched data to estimate treatment effects
 library(lmtest)
 library(sandwich)
 
-# Extract matched data
-matched_data <- match.data(m.out1)
+# Extract matched data from the full match, the better balanced one
+matched_data <- match.data(m.out2)
 
 # Estimate ATT with robust standard errors
 model <- lm(re78 ~ treat + age + educ + race + re74 + re75,
@@ -919,11 +938,11 @@ Notable methods:
 
 -   `distmatch()`: Distance-based matching with custom constraints
 
--   `bmatch()`: Bipartite matching using linear programming
+-   `bmatch()`: Optimal bipartite matching with balance constraints, solved by integer programming
 
 -   `cardmatch()`: Cardinality matching for maximum matched sample size with balance constraints
 
--   `profmatch()`: Profile matching for stratified treatment allocation
+-   `profmatch()`: Profile matching, which selects from each treatment group the largest sample balanced toward a covariate profile chosen by the analyst
 
 -   `nmatch()`: Non-bipartite matching (e.g., in interference settings)
 
@@ -931,21 +950,21 @@ Notable methods:
 
 ### MatchingFrontier
 
-As mentioned in `MatchIt`, you have to make trade-off (also known as bias-variance trade-off) between balance and sample size. An automated procedure to optimize this trade-off is implemented in `MatchingFrontier` [@king2017balance], which solves this joint optimization problem.
+Matching involves a trade-off between balance and sample size, a form of the bias-variance trade-off. An automated procedure to optimize this trade-off is implemented in `MatchingFrontier` [@king2017balance], which solves this joint optimization problem.
 
-Following `MatchingFrontier` [guide](https://projects.iq.harvard.edu/files/frontier/files/using_matchingfrontier.pdf)
+The code below follows the `MatchingFrontier` [guide](https://projects.iq.harvard.edu/files/frontier/files/using_matchingfrontier.pdf) and uses the version of the data that ships with that package. It is not run here.
 
 ```{r, message=FALSE, eval=FALSE}
 # library(devtools)
 # install_github('ChristopherLucas/MatchingFrontier')
 library(MatchingFrontier)
-data("lalonde", package = "MatchIt")
+data("lalonde", package = "MatchingFrontier")
 # choose var to match on
 match.on <-
     colnames(lalonde)[!(colnames(lalonde) %in% c('re78', 'treat'))]
 match.on
 
-# Mahanlanobis frontier (default)
+# Mahalanobis frontier (default)
 mahal.frontier <-
     makeFrontier(
         dataset = lalonde,
@@ -1040,7 +1059,7 @@ $$
 
 where:
 
--   $T_i \in {0, 1}$ is the binary treatment indicator for unit $i$,
+-   $T_i \in \{0, 1\}$ is the binary treatment indicator for unit $i$,
 -   $X_i$ is a vector of observed pre-treatment covariates for unit $i$.
 
 The key insight from @rosenbaum1983central is that conditioning on the propensity score is sufficient to remove bias due to confounding from observed covariates, under certain assumptions.
@@ -1137,7 +1156,7 @@ Caliper matching helps reduce poor matches, but may result in *random pruning*, 
 
 -   Do not include irrelevant covariates: including variables that are unrelated to the outcome can increase the variability of the estimated propensity score and reduce matching quality.
 -   Avoid instrumental variables [@bhattacharya2007instrumental]: including IVs in the propensity score model can inflate bias by introducing variation in treatment assignment unrelated to potential outcomes.
--   Focus on covariates that are confounders, i.e., those that affect both treatment and outcome.
+-   Focus on covariates that are confounders, i.e., those that affect both treatment and outcome, and on covariates that predict the outcome.
 
 What remains after pruning is more consequential than the initial covariate set. Matching can discard a large portion of the sample, which distorts representativeness and increases variance.
 
@@ -1153,7 +1172,7 @@ After matching, the primary diagnostic tool is covariate balance. Key diagnostic
 
 Statistical model fit criteria (e.g., AIC, BIC, c-statistics) are **not valid** for evaluating propensity score models, since the goal is *not prediction*, but achieving balance.
 
-There is **no need to worry about collinearity** in the covariates when estimating propensity scores --- unlike in outcome regression models, where multicollinearity can inflate standard errors.
+There is **no need to worry about collinearity** in the covariates when estimating propensity scores, unlike in outcome regression models, where multicollinearity can inflate standard errors.
 
 ------------------------------------------------------------------------
 
@@ -1232,9 +1251,9 @@ Problem:
 
 -   Match treated units with **future-treated** units: those who haven't yet received treatment but will in the future.
 
--   Future-treated units share unobservable traits with current-treated units.
+-   Future-treated units are likely to share the unobservable traits that lead people to adopt at all.
 
-Thus, LA-PSM controls for **time-invariant unobserved confounders**.
+Thus, LA-PSM can reduce bias from **time-invariant unobserved confounders**, under the condition on timing stated below.
 
 ------------------------------------------------------------------------
 
@@ -1270,13 +1289,13 @@ Thus, both treatment and control groups are "eventual adopters," just at differe
 
 ------------------------------------------------------------------------
 
-**Proposition:**\
-If $U_i$ is **time-invariant** and **affects both treatment assignment and outcomes**, then LA-PSM produces unbiased causal estimates under weaker assumptions than standard PSM.
+**Claim:**\
+Suppose that $U_i$ is **time-invariant** and that, among eventual adopters with the same $X_i$, the timing of adoption is unrelated to $U_i$ and to the untreated outcome path. Then LA-PSM removes the bias from $U_i$, while standard PSM does not. If $U_i$ also drives how early people adopt, bias remains.
 
 1.  In regular PSM, matching on $X_i$ cannot adjust for $U_i$.
-2.  In LA-PSM, by restricting controls to **future adopters**, we select units that share latent traits $U_i$ driving adoption.
-3.  Thus, $U_i$ is balanced across treatment and control, eliminating bias from $U_i$.
-4.  Remaining bias is due only to differences in $X_i$, which are adjusted for via matching.
+2.  In LA-PSM, by restricting controls to **future adopters**, we select units that share the latent traits $U_i$ that lead to adoption at some point.
+3.  If timing among adopters is unrelated to $U_i$ given $X_i$, then $U_i$ is balanced across treatment and control, which removes the bias from $U_i$.
+4.  Remaining bias is then due only to differences in $X_i$, which are adjusted for via matching.
 
 ------------------------------------------------------------------------
 
@@ -1291,7 +1310,7 @@ If $U_i$ is **time-invariant** and **affects both treatment assignment and outco
 -   Estimate propensity scores based only on observed covariates $X$.
 -   Match treated and (future-treated) control units based on their propensity scores.
 
-This ensures treated and control individuals have similar observed $X$ and similar unobserved $U$, assuming $U$ is time-invariant.
+This gives treated and control individuals similar observed $X$. It also gives them similar unobserved $U$ if $U$ is time-invariant and unrelated to when people adopt.
 
 How to implement Static LA-PSM:
 
@@ -1335,7 +1354,7 @@ How to implement Dynamic LA-PSM:
 
 Important: 
 
--   Keep track of time --- matching is done separately each period.
+-   Keep track of time, since matching is done separately each period.
 
 -   Aggregate the treatment effect estimates carefully (either by averaging or pooling matched data).
 
@@ -1368,7 +1387,7 @@ Where [propensity score matching](#sec-propensity-scores) compresses covariates 
 Mahalanobis Distance Matching is a method for matching units in observational studies based on the **multivariate similarity** of covariates. Unlike propensity score matching, which reduces the covariate space to a single scalar, Mahalanobis distance operates in the full multivariate space. As a result, Mahalanobis matching can be interpreted as approximating a **fully blocked design**, where each treated unit is paired with a control unit that has nearly identical covariate values.
 
 -   In the ideal case: $X_t = X_c$, implying a perfect match.
--   In practice, Mahalanobis distance allows for "near-exact" matches in high-dimensional space.
+-   In practice, exact matches are rare, and Mahalanobis distance looks for near-exact matches when the number of covariates is small.
 
 Because it preserves the multivariate structure of the covariates, Mahalanobis matching more faithfully emulates randomization within **covariate strata**, making it more robust to specification error than propensity score matching.
 
@@ -1454,8 +1473,8 @@ These hybrid methods aim to preserve the robustness of Mahalanobis matching whil
 
 #### Practical Considerations
 
--   Estimate $S$ from the pooled sample (treated + control) to ensure consistency.
--   Standardize all covariates before applying Mahalanobis distance to ensure comparability and numerical stability.
+-   Estimate $S$ from the pooled sample (treated + control). Some authors use the control group covariance matrix when the target is the ATT [@stuart2010matching].
+-   Standardizing the covariates first does not change the Mahalanobis distance, but it can help numerical stability when scales differ greatly.
 -   Use diagnostic plots (e.g., QQ plots or multivariate distance histograms) to assess match quality.
 
 ------------------------------------------------------------------------
@@ -1498,29 +1517,29 @@ Under this assumption and sufficient overlap in the coarsened strata, CEM yields
 
 1.  **Monotonic Imbalance Bounding**
 
-CEM is a Monotonic Imbalance Bounding method, meaning that the user can pre-specify the maximum level of imbalance allowed on each covariate. The imbalance measure is guaranteed to be weakly decreasing as coarsening becomes finer. This provides:
+CEM is a Monotonic Imbalance Bounding method, meaning that the user can pre-specify the maximum level of imbalance allowed on each covariate. The maximum possible imbalance on each covariate is guaranteed to be weakly decreasing as its coarsening becomes finer, and changing the bins of one covariate does not affect the bound on another. The realized imbalance in a given sample can still go up or down, because the set of matched units changes. This provides:
 
 -   Transparency: The imbalance tradeoff is determined *ex ante* by the user.
 -   Control: Users can make a direct decision about how much imbalance is tolerable.
 
-Formally, let $\mathcal{L}(C(X))$ denote a measure of imbalance under coarsened covariates. Then, for any refinements of $C(X)$:
+Formally, let $\mathcal{L}(C(X))$ denote the maximum imbalance allowed by the coarsening $C(X)$. Then, for any refinements of $C(X)$:
 
 $$
 \text{if } C_1(X) \preceq C_2(X), \text{ then } \mathcal{L}(C_1(X)) \leq \mathcal{L}(C_2(X))
 $$
 
-That is, finer coarsenings (more bins) cannot increase imbalance.
+That is, finer coarsenings (more bins) cannot increase the bound on imbalance.
 
 2.  **Congruence Principle**
 
-CEM respects the congruence principle, which asserts that analysis should not be more precise than the data allow. By coarsening, CEM protects against overfitting and artificial precision, especially when measurement error is present.
+CEM respects the congruence principle, which asks that the analysis take place in the same space in which the data were measured. CEM bins each covariate in its original units, while propensity score and Mahalanobis matching first project the covariates into a different space [@iacus2012causal]. By coarsening, CEM also protects against overfitting and artificial precision, especially when measurement error is present.
 
 3.  **Robustness**
 
 -   Robust to measurement error: Discretization makes matching less sensitive to noise in covariates.
 -   Works with missing data: The `cem` R package supports partial handling of missingness.
 -   Multiple imputation: CEM can be applied within imputation routines to preserve matching structure across imputed datasets.
--   Supports multi-valued treatments: Matching can be extended to treatments beyond binary $T \in {0, 1}$.
+-   Supports multi-valued treatments: Matching can be extended to treatments beyond binary $T \in \{0, 1\}$.
 
 ------------------------------------------------------------------------
 
@@ -1674,7 +1693,7 @@ In empirical settings, this often results in superior balance on observed covari
 
 Let:
 
--   $T_i \in {0, 1}$ be the binary treatment indicator for unit $i$.
+-   $T_i \in \{0, 1\}$ be the binary treatment indicator for unit $i$.
 
 -   $\mathbf{X}_i \in \mathbb{R}^p$ be the covariate vector for unit $i$, where $p$ is the number of observed covariates.
 
@@ -1724,7 +1743,7 @@ Matching can be performed:
 
 ```{r, eval=FALSE}
 library(Matching)
-data(lalonde, package = "MatchIt")
+data(lalonde, package = "Matching")
 attach(lalonde)
 
 # Define the covariates to match on
@@ -1774,16 +1793,6 @@ mb <- MatchBalance(
 )
 ```
 
-#### Extensions and Considerations
-
--   The method can be extended to multinomial treatments (via generalized entropy balancing).
-
--   For longitudinal or panel data, entropy balancing can be adapted to match across time points.
-
--   One should avoid balancing on post-treatment variables, which would bias estimates.
-
-Entropy balancing fits naturally into modern workflows for causal inference, and is especially valuable when researchers want to prioritize design over modeling.
-
 ------------------------------------------------------------------------
 
 ### Entropy Balancing
@@ -1814,11 +1823,11 @@ Entropy balancing:
 -   Model independence: Reduces reliance on correct specification of the outcome model.
 -   Stability: The optimization procedure is smooth and produces stable, interpretable weights.
 
-Entropy balancing is especially useful in high-dimensional settings or when working with small treated groups, where matching can perform poorly or fail entirely.
+Entropy balancing is especially useful when the treated group is small. It needs a feasible solution, which means that the treated means must lie inside the convex hull of the control covariates. With many covariates or many moments the constraints may have no solution or may force extreme weights, and approximate balancing methods are then preferable.
 
 ------------------------------------------------------------------------
 
-Suppose we have $n_1$ treated units and $n_0$ control units, with covariates $\mathbf{X}_i \in \mathbb{R}^p$ for each unit $i$. Let $T_i \in {0,1}$ be the treatment indicator.
+Suppose we have $n_1$ treated units and $n_0$ control units, with covariates $\mathbf{X}_i \in \mathbb{R}^p$ for each unit $i$. Let $T_i \in \{0,1\}$ be the treatment indicator.
 
 Let the treatment group's sample moment vector be:
 
@@ -1848,7 +1857,7 @@ subject to:
 -   $\sum w_i \mathbf{X}_i = \bar{\mathbf{X}}_T$
 -   (Optionally) higher-order moments, e.g., variances, skewness, etc.
 
-This is a **convex optimization problem**, ensuring a unique global solution.
+This is a **convex optimization problem**, with a unique solution whenever the constraints are feasible.
 
 ------------------------------------------------------------------------
 
@@ -1880,11 +1889,21 @@ Y <- c(Y_control, Y_treat)
 # Construct weights: treated get weight 1, control get weights from ebalance
 weights <- c(eb_out$w, rep(1, n_treat))
 
-# Estimate ATE using weighted linear regression
+# Estimate the ATT using weighted linear regression
 df <- data.frame(Y = Y, treat = treatment, weights = weights)
 fit <- lm(Y ~ treat, data = df, weights = weights)
 summary(fit)
 ```
+
+#### Extensions and Considerations
+
+-   The method can be extended to multinomial treatments (via generalized entropy balancing).
+
+-   For longitudinal or panel data, entropy balancing can be adapted to match across time points.
+
+-   One should avoid balancing on post-treatment variables, which would bias estimates.
+
+Entropy balancing fits naturally into modern workflows for causal inference, and is especially valuable when researchers want to prioritize design over modeling.
 
 ------------------------------------------------------------------------
 
@@ -1932,6 +1951,8 @@ This is exemplified by *representation learning for causal inference* approaches
 
 #### Summary of Approaches
 
+The dimension reduction methods discussed above differ in type, in whether they are supervised, and in what they preserve.
+
 +-------------------------------+-----------------+-------------+-------------------------------------------------+--------------------------+
 | Method                        | Type            | Supervised? | Key Feature                                     | Reference                |
 +===============================+=================+=============+=================================================+==========================+
@@ -1945,7 +1966,7 @@ This is exemplified by *representation learning for causal inference* approaches
 +-------------------------------+-----------------+-------------+-------------------------------------------------+--------------------------+
 | Random projection             | Linear (random) | No          | Fast and preserves pairwise distances           |                          |
 +-------------------------------+-----------------+-------------+-------------------------------------------------+--------------------------+
-| Autoencoders                  | Nonlinear       | Yes         | Learns nonlinear representations                | [@ramachandra2018deep]   |
+| Autoencoders                  | Nonlinear       | No          | Learns nonlinear representations                | [@ramachandra2018deep]   |
 +-------------------------------+-----------------+-------------+-------------------------------------------------+--------------------------+
 | Joint representation learning | Nonlinear       | Yes         | Learns balanced low-dimensional representations | [@yao2018representation] |
 +-------------------------------+-----------------+-------------+-------------------------------------------------+--------------------------+
@@ -1974,7 +1995,7 @@ $$
 r_{ij} = \theta_j + \phi_{ij} + \lambda\,\big(\theta_j - E[\theta_j \mid s]\big) + \varepsilon_{ij},
 $$
 
-where $\theta_j$ is the film's quality, $\phi_{ij}$ is the user-film match, $s$ is the public signal, and $\lambda > 0$ is the weight on the gap between realised and expected quality. Moving the signal from $s$ to a nomination $s^+$ changes the average rating among those who choose to watch by
+where $\theta_j$ is the film's quality, $\phi_{ij}$ is the user-film match, $s$ is the public signal, and $\lambda > 0$ is the weight on the gap between realized and expected quality. Moving the signal from $s$ to a nomination $s^+$ changes the average rating among those who choose to watch by
 
 $$
 \underbrace{-\lambda\big(E[\theta_j\mid s^+] - E[\theta_j\mid s]\big)}_{\text{disappointment}}
@@ -1982,13 +2003,13 @@ $$
 \underbrace{E[\phi_{ij}\mid \text{watch}, s^+] - E[\phi_{ij}\mid \text{watch}, s]}_{\text{selection on taste}}.
 $$
 
-The second term disappears if we compare users with the same $\phi_{ij}$. A recommender delivers an estimate of that match. In the biased matrix factorisation of @koren2009matrix,
+The second term disappears if we compare users with the same $\phi_{ij}$. A recommender delivers an estimate of that match. In the biased matrix factorization of @koren2009matrix,
 
 $$
 \hat r_{ij} = \mu + b_i + b_j + \mathbf q_j^\top \mathbf p_i ,
 $$
 
-each user carries a bias $b_i$ and a vector $\mathbf p_i$, each film a bias $b_j$ and a vector $\mathbf q_j$, and the model is fit by penalised least squares on observed ratings. Two users with the same $(b_i, \mathbf p_i)$ receive the same predicted rating for every film in the catalogue, so they are, as far as their history can reveal, the same kind of viewer.
+each user carries a bias $b_i$ and a vector $\mathbf p_i$, each film a bias $b_j$ and a vector $\mathbf q_j$, and the model is fit by penalized least squares on observed ratings. Two users with the same $(b_i, \mathbf p_i)$ receive the same predicted rating for every film in the catalog, so they are, as far as their history can reveal, the same kind of viewer.
 
 #### The Two-Step Design
 
@@ -1999,19 +2020,19 @@ The design has two steps.
 
 The estimand is the average effect on the treated, that is, on post-nomination raters. Treatment is defined by the timing of a rating, not by the user, so the same person can be a control for one film and treated for another; this requires that rating one nominated film early does not change the user's response to another.
 
-Identification rests on conditional ignorability with learned covariates: given the film, the user vector, and the traits, whether a person rates before or after the nomination is unrelated to the potential rating. The vectors make this assumption far more plausible than any list of demographics could, because they are built from exactly the behaviour that taste drives. They cannot make it true for components of the match that the history does not reveal, such as a personal connection to a film's subject, and the simulation below makes that limit concrete.
+Identification rests on conditional ignorability with learned covariates: given the film, the user vector, and the traits, whether a person rates before or after the nomination is unrelated to the potential rating. The vectors make this assumption far more plausible than any list of demographics could, because they are built from exactly the behavior that taste drives. They cannot make it true for components of the match that the history does not reveal, such as a personal connection to a film's subject, and the simulation below makes that limit concrete.
 
 Three technical points matter in practice.
 
--   **Rotation.** A matrix factorisation is identified only up to an invertible transformation: replacing $\mathbf p_i$ by $\mathbf R\mathbf p_i$ and $\mathbf q_j$ by $\mathbf R^{-\top}\mathbf q_j$ leaves every prediction unchanged. Coordinates from two training runs are therefore not comparable, and the same user's vector from two years, or two random seeds, can sit far apart. Matching is valid only within a run. Exact matching on the film guarantees this here, because each film belongs to one nomination year and one training run. A logit propensity score and a Mahalanobis distance are invariant to any linear transformation of the vectors within a run; a raw Euclidean distance is invariant to orthogonal rotations only.
+-   **Rotation.** A matrix factorization is identified only up to an invertible transformation: replacing $\mathbf p_i$ by $\mathbf R\mathbf p_i$ and $\mathbf q_j$ by $\mathbf R^{-\top}\mathbf q_j$ leaves every prediction unchanged. Coordinates from two training runs are therefore not comparable, and the same user's vector from two years, or two random seeds, can sit far apart. Matching is valid only within a run. Exact matching on the film guarantees this here, because each film belongs to one nomination year and one training run. A logit propensity score and a Mahalanobis distance are invariant to any linear transformation of the vectors within a run; a raw Euclidean distance is invariant to orthogonal rotations only.
 -   **Which score.** The direction in taste space that predicts liking a film is $\mathbf q_j$, and it differs across films. A single propensity model pooled across films forces the same direction on all of them. Matching within film on a film-specific score, or on the predicted rating $\hat r_{ij}$ itself, targets the relevant projection.
 -   **What a predicted-rating placebo shows.** Rerunning the matching with $\hat r_{ij}$ as the outcome is a natural check, and the paper reports a null. But $\hat r_{ij}$ is a deterministic function of $b_i$, $b_j$, and $\mathbf p_i$, the very quantities being matched, so a null is close to guaranteed whenever the matching balances its inputs. It is a balance diagnostic on a well-chosen summary of the covariates, not a test of the identifying assumption. A test that can fail is to apply the same procedure to films that received no nomination.
 
 #### Simulation: What the Embeddings Can and Cannot Absorb
 
-The simulation builds a small platform. There are 3,000 users with three latent taste dimensions and 300 catalogue films. Each user first rates 150 catalogue films, chosen with probability increasing in their match to the film; these ratings are the only data the recommender sees. Then 40 new films arrive and half are nominated. Before the nomination, a film's viewers are its fans: the chance of watching rises steeply with the match. After the nomination, a nominated film reaches a broad audience, so the chance of watching is nearly flat in the match. Ratings of nominated films after the nomination carry a disappointment effect of $-0.15$. In a second world, a user-film shock $\eta_{ij}$ that leaves no trace in the history raises both the chance of watching early and the rating, which is selection on a part of the match the embeddings cannot contain.
+The simulation builds a small platform. There are 3,000 users with three latent taste dimensions and 300 catalog films. Each user first rates 150 catalog films, chosen with probability increasing in their match to the film; these ratings are the only data the recommender sees. Then 40 new films arrive and half are nominated. Before the nomination, a film's viewers are its fans: the chance of watching rises steeply with the match. After the nomination, a nominated film reaches a broad audience, so the chance of watching is nearly flat in the match. Ratings of nominated films after the nomination carry a disappointment effect of $-0.15$. In a second world, a user-film shock $\eta_{ij}$ that leaves no trace in the history raises both the chance of watching early and the rating, which is selection on a part of the match the embeddings cannot contain.
 
-The estimators are the naive post minus pre difference for nominated films, a difference in differences against non-nominated films with film fixed effects, and four versions of 1:1 nearest neighbour matching within film: a propensity score pooled across films, Mahalanobis distance on the learned vectors, a film-specific propensity score, and an oracle that matches on the true match $\phi_{ij}$. The last row is the predicted-rating placebo.
+The estimators are the naive post minus pre difference for nominated films, a difference in differences against non-nominated films with film fixed effects, and four versions of 1:1 nearest neighbor matching within film: a propensity score pooled across films, Mahalanobis distance on the learned vectors, a film-specific propensity score, and an oracle that matches on the true match $\phi_{ij}$. The last row is the predicted-rating placebo.
 
 ```{r embed-match-sim, cache=TRUE, message=FALSE, warning=FALSE}
 library(recosystem)
@@ -2126,13 +2147,13 @@ knitr::kable(
   caption = "Ten simulated platforms per world. Entries are the mean estimate across replications with the standard deviation in parentheses. The true effect on post-nomination raters is -0.15 in both worlds; the placebo target is 0.")
 ```
 
-Four lessons come out of the table. First, both the naive comparison and the difference in differences are far more negative than $-0.15$: they add the drop in taste match among late viewers to the disappointment effect, and the comparison films cannot remove it because their audience did not change. Second, the learned vectors do contain the confounder. A propensity score fit within each film on the vectors recovers the true effect almost as well as the oracle that sees the true match. Third, how the vectors are used matters as much as having them. A single propensity model pooled across films points every film in the same direction of taste space and leaves most of the selection in place; Mahalanobis distance treats all directions as equally important and wastes its matching on the ones irrelevant to the film. Fourth, when selection also runs through a match component the history cannot reveal, every matching estimator is biased by the same amount as the oracle, yet the predicted-rating placebo is exactly as clean as before. A null on that placebo is reassurance about balance, not about ignorability.
+Four lessons come out of the table. First, both the naive comparison and the difference in differences are far more negative than $-0.15$: they add the drop in taste match among late viewers to the disappointment effect, and the comparison films cannot remove it because their audience did not change. Second, the learned vectors do contain the confounder. A propensity score fit within each film on the vectors recovers the true effect almost as well as the oracle that sees the true match. Third, how the vectors are used matters as much as having them. A single propensity model pooled across films points every film in the same direction of taste space and leaves most of the selection in place; Mahalanobis distance treats all directions as equally important and wastes its matching on the ones irrelevant to the film. Fourth, when selection also runs through a match component the history cannot reveal, even the oracle is badly biased, the film-specific score is biased by about the same amount, and the other two are worse, yet the predicted-rating placebo is as clean as before. A null on that placebo is reassurance about balance, not about ignorability.
 
 #### Replication: Oscar Nominations on MovieLens {#sec-embedding-matching-replication}
 
-@rossi2026quality use the MovieLens 25M release [@harper2015movielens], 25 million ratings of 62,423 films by 162,541 users between January 1995 and November 2019, and the nominations of the 1995 to 2019 ceremonies in the five headline categories (picture, director, lead actor, lead actress, and the two screenplay awards) plus animated feature. Both inputs are public, so the analysis can be rebuilt from scratch. The nominations come from the open `oscar_data` file maintained by David Lu, which carries IMDb identifiers that MovieLens also records. The MovieLens licence forbids redistributing the ratings, so the code below reads them from a local folder and the book stores only the aggregate estimates it produces.
+@rossi2026quality use the MovieLens 25M release [@harper2015movielens], 25 million ratings of 62,423 films by 162,541 users between January 1995 and November 2019, and the nominations of the 1995 to 2019 ceremonies in the five headline categories (picture, director, lead actor, lead actress, and the two screenplay awards) plus animated feature. Both inputs are public, so the analysis can be rebuilt from scratch. The nominations come from the open `oscar_data` file maintained by David Lu, which carries IMDb identifiers that MovieLens also records. The MovieLens license forbids redistributing the ratings, so the code below reads them from a local folder and the book stores only the aggregate estimates it produces.
 
-The sample follows Section 2 of the paper. Every film receives one reference nomination date: its own if nominated, otherwise the first announcement after its first MovieLens rating, and non-nominated films first rated more than two years after release are dropped. The analysis window is 40 days either side of the announcement, cut at the ceremony. The recommender is refit for each year on all ratings dated more than 40 days before that year's announcement, with 50 factors. The paper uses the SVD routine of the Python library `surprise`, which learns the biases and factors jointly by stochastic gradient descent; we use the equivalent two-stage version, shrunken user and film biases followed by LIBMF, through the `recosystem` package, on the residuals. Matching follows the paper's description: a logit propensity score on the 50 user factors, one-to-one nearest neighbour, exact on the film and, cumulatively from M2 to M5, on quintiles of the user's average past rating, number of past ratings, stringency over the last ten ratings, and share of past ratings given to films of the same release year. The paper does not state whether matches are drawn with or without replacement, so we report MatchIt's default, without, with the paper's 100-draw bootstrap, and in the extensions the with-replacement estimator, which has a valid analytic standard error. The full build takes about two hours on a 16-core desktop, almost all of it in the bootstrap, so the chapter loads the saved estimates.
+The sample follows Section 2 of the paper. Every film receives one reference nomination date: its own if nominated, otherwise the first announcement after its first MovieLens rating, and non-nominated films first rated more than two years after release are dropped. The analysis window is 40 days either side of the announcement, cut at the ceremony. The recommender is refit for each year on all ratings dated more than 40 days before that year's announcement, with 50 factors. The paper uses the SVD routine of the Python library `surprise`, which learns the biases and factors jointly by stochastic gradient descent; we use the equivalent two-stage version, shrunken user and film biases followed by LIBMF, through the `recosystem` package, on the residuals. Matching follows the paper's description: a logit propensity score on the 50 user factors, one-to-one nearest neighbor, exact on the film and, cumulatively from M2 to M5, on quintiles of the user's average past rating, number of past ratings, stringency over the last ten ratings, and share of past ratings given to films of the same release year. The paper does not state whether matches are drawn with or without replacement, so we report MatchIt's default, without, with the paper's 100-draw bootstrap, and in the extensions the with-replacement estimator, which has a valid analytic standard error. The full build takes about two hours on a 16-core desktop, almost all of it in the bootstrap, so the chapter loads the saved estimates.
 
 ```{r embed-match-build-a, eval=FALSE}
 # Stage A: windows and difference in differences. `cache` holds ml-25m/ from
@@ -2357,13 +2378,13 @@ knitr::kable(
   caption = paste0("Effect of rating after the nomination on the rating of the same nominated film. M1 to M5 are one-to-one nearest neighbour matches without replacement on a propensity score of the 50 user factors, exact on the film and on cumulatively added quintiles of user traits; bootstrap standard errors (", em$B, " draws) as in the paper. The predicted-rating columns repeat the analysis with the recommender's prediction as the outcome."))
 ```
 
-The headline replicates. Users who rate a nominated film after the announcement give it between `r f3(-max(mm[spec != "OLS"]$est))` and `r f3(-min(mm[spec != "OLS"]$est))` fewer stars than matched users who rated it before, against 0.040 to 0.047 in the paper, or about `r sprintf("%.0f", 100 * -mm[spec == "M2"]$est / gap0)` percent of the pre-nomination premium. Our M5 cells are smaller and noisier than the paper's, and the M5 estimate is correspondingly less precise.
+The headline replicates. Users who rate a nominated film after the announcement give it between `r f3(-max(mm[spec != "OLS"]$est))` and `r f3(-min(mm[spec != "OLS"]$est))` fewer stars than matched users who rated it before, against 0.040 to 0.047 in the paper, or about `r sprintf("%.0f", 100 * -mm[spec == "M2"]$est / gap0)` percent of the pre-nomination premium. Our M5 sample is somewhat smaller than the paper's, but the standard errors are similar (0.014 against 0.015), and in both builds M5 is the least precise specification.
 
 The predicted-rating columns do not replicate, and the reason is instructive. With matches drawn without replacement, the post-nomination raters have predicted ratings about `r f3(-mm[spec == "M1"]$est_rhat)` stars lower than their matches in M1 to M4. The recommender, which has never seen these ratings, already expects them to like the film less: some selection on taste survives the matching. Greedy one-to-one matching without replacement within a single film's small pool of earlier raters uses up the closest controls first, and the later treated units take whatever is left. The extensions show what happens when that constraint is removed.
 
 #### Extensions: Valid Standard Errors, a Better Score, and Placebo Films
 
-Three changes address the problems above. First, @abadie2008failure show that the bootstrap is not valid for nearest neighbour matching with a fixed number of matches, because resampling does not reproduce how often each control is reused, while the with-replacement estimator of @abadie2006large comes with an analytic variance that is. Second, matching with replacement lets every treated rating use its best control. Third, the simulation pointed to the film-specific prediction $\hat r_{ij}$ as the right one-dimensional score, because it is the projection of the user's tastes onto the film's own attribute vector. A software trap is worth flagging: `Matching::Match()` returns the Abadie-Imbens standard error only with `ties = TRUE` in its standard version. With `ties = FALSE` or `version = "fast"` the element `se` is silently `NULL`, and the only standard error left, `se.standard`, treats the matches as fixed. On our data that understates the M1 standard error by about a third.
+Three changes address the problems above. First, @abadie2008failure show that the bootstrap is not valid for nearest neighbor matching with a fixed number of matches, because resampling does not reproduce how often each control is reused, while the with-replacement estimator of @abadie2006large comes with an analytic variance that is. Second, matching with replacement lets every treated rating use its best control. Third, the simulation pointed to the film-specific prediction $\hat r_{ij}$ as the right one-dimensional score, because it is the projection of the user's tastes onto the film's own attribute vector. A software trap is worth flagging: `Matching::Match()` returns the Abadie-Imbens standard error only with `ties = TRUE` in its standard version. With `ties = FALSE` or `version = "fast"` the element `se` is silently `NULL`, and the only standard error left, `se.standard`, treats the matches as fixed. On our data that understates the M1 standard error by about a third.
 
 ```{r embed-match-ext-table, echo=FALSE}
 ai <- em$ai_all
@@ -2383,7 +2404,7 @@ tab <- data.frame(
 knitr::kable(tab, caption = "Alternative M1 estimators (exact on film) for nominated films. The first two rows report Abadie-Imbens standard errors, with the conditional standard error that treats matches as fixed alongside; the Mahalanobis row reports the bootstrap. In the second row the matching score is the placebo outcome, so that placebo is zero by construction.")
 ```
 
-Matching with replacement on the same propensity score restores balance on the prediction, which moves from `r f3(mm[spec == "M1"]$est_rhat)` to `r f3(g("Nominated", "ps", "rhat")$est)`, while the effect on actual ratings is `r f3(g("Nominated", "ps")$est)` with an Abadie-Imbens standard error of `r f3(g("Nominated", "ps")$se_ai)`. Matching within film directly on the recommender's prediction gives `r f3(g("Nominated", "rhat")$est)` (`r f3(g("Nominated", "rhat")$se_ai)`). Mahalanobis distance on all fifty factors is the worst performer, exactly as in the simulation: it leaves a predicted-rating gap of `r f3(mh$est_rhat)` and an inflated effect of `r f3(mh$est)`, because it spends its matching on directions of taste that have nothing to do with the film. We do not report Abadie-Imbens standard errors for M5. With hundreds of sparse exact cells per film, the estimated conditional variances become degenerate and the analytic standard error falls below the conditional one, which cannot be right.
+Matching with replacement on the same propensity score restores balance on the prediction, which moves from `r f3(mm[spec == "M1"]$est_rhat)` to `r f3(g("Nominated", "ps", "rhat")$est)`, while the effect on actual ratings is `r f3(g("Nominated", "ps")$est)` with an Abadie-Imbens standard error of `r f3(g("Nominated", "ps")$se_ai)`. Matching within film directly on the recommender's prediction gives `r f3(g("Nominated", "rhat")$est)` (`r f3(g("Nominated", "rhat")$se_ai)`). Mahalanobis distance on all fifty factors is the worst performer here, although in the simulation it beat the pooled propensity score. It leaves a predicted-rating gap of `r f3(mh$est_rhat)` and an inflated effect of `r f3(mh$est)`, because it spends its matching on directions of taste that have nothing to do with the film. We do not report Abadie-Imbens standard errors for M5. With hundreds of sparse exact cells per film, the estimated conditional variances become degenerate and the analytic standard error falls below the conditional one, which cannot be right.
 
 So far the replication supports the paper. The test that can fail is the one the paper reports in its appendix: run the same procedure on films that were never nominated. If matched later raters of those films also rate lower, something other than the nomination is at work.
 
@@ -2400,7 +2421,7 @@ knitr::kable(rbind(row_p("ps", "Propensity score on factors"), row_p("rhat", "Pr
   caption = "M1 matching with replacement, exact on film, Abadie-Imbens standard errors. The placebo sample is non-nominated films in the same windows, excluding users who rated any nominated film that season. The difference column treats the two samples as independent.")
 ```
 
-```{r embed-match-dynamics, echo=FALSE, fig.width=7, fig.height=3.6, fig.cap="Actual minus predicted rating by five-day bin around the nomination announcement, with film fixed effects and the bin of the announcement normalised to zero. Bars are 95 percent intervals clustered by film. The recommender is trained on ratings up to 40 days before the announcement."}
+```{r embed-match-dynamics, echo=FALSE, fig.width=7, fig.height=3.6, fig.cap="Actual minus predicted rating by five-day bin around the nomination announcement, with film fixed effects and the bin of the announcement normalized to zero. Bars are 95 percent intervals clustered by film. The recommender is trained on ratings up to 40 days before the announcement.", fig.alt="Two panels of point estimates with intervals from 40 days before to 40 days after the announcement, for nominated films and films not nominated. For nominated films the estimates decline from about 0.04 to zero before the announcement, stay near zero for two weeks, and then fall to about minus 0.05 between days 25 and 35. For films not nominated the estimates decline from about 0.04 to zero before the announcement and stay close to zero afterward."}
 library(ggplot2)
 ggplot(em$dyn, aes(bin, est)) +
   geom_hline(yintercept = 0, colour = "grey60") +
@@ -2412,7 +2433,7 @@ ggplot(em$dyn, aes(bin, est)) +
   theme_minimal(base_size = 11)
 ```
 
-The placebo films do not come back clean. With the propensity score, their matched later raters are `r f3(-g("Not nominated", "ps")$est)` stars lower, not significant on its own, but the recommender expected those raters to like the films `r f3(g("Not nominated", "ps", "rhat")$est)` stars more, so the shortfall against expectations is larger still. Matching on the prediction, which balances it by construction, gives `r f3(g("Not nominated", "rhat")$est)` (`r f3(g("Not nominated", "rhat")$se_ai)`), as large as for the nominated films. The figure shows why. For both groups, actual ratings fall relative to the recommender's predictions in the weeks before the announcement, when nothing has yet happened to either. Part of this is the model ageing after its training cutoff, and part is that a film's first raters are its most enthusiastic: these are drifts in time, and a comparison of earlier with later raters of the same film absorbs them whether or not the film was nominated. After the announcement the two paths separate. Non-nominated films stay flat near zero, while nominated films dip by a further four to five hundredths of a star between 20 and 35 days out, the pattern the paper reports, though with wide intervals. The paper's own figure shows a milder pre-announcement decline for nominated films and a flatter path for the others; in our build the pre-announcement drift is nearly as strong for non-nominated films.
+The placebo films do not come back clean. With the propensity score, their matched later raters are `r f3(-g("Not nominated", "ps")$est)` stars lower, not significant on its own, but the recommender expected those raters to like the films `r f3(g("Not nominated", "ps", "rhat")$est)` stars more, so the shortfall against expectations is larger still. Matching on the prediction, which balances it by construction, gives `r f3(g("Not nominated", "rhat")$est)` (`r f3(g("Not nominated", "rhat")$se_ai)`), as large as for the nominated films. The figure shows why. For both groups, actual ratings fall relative to the recommender's predictions in the weeks before the announcement, when nothing has yet happened to either. Part of this is the model aging after its training cutoff, and part is that a film's first raters are its most enthusiastic: these are drifts in time, and a comparison of earlier with later raters of the same film absorbs them whether or not the film was nominated. After the announcement the two paths separate. Non-nominated films stay flat near zero, while nominated films dip by a further four to five hundredths of a star between 20 and 35 days out, the pattern the paper reports, though with wide intervals. The paper's own figure shows a milder pre-announcement decline for nominated films and a flatter path for the others; in our build the pre-announcement drift is nearly as strong for non-nominated films.
 
 Matching on taste removes selection but not time, and the difference in differences removes time but not selection. The design that removes both is to match within each group and then difference the groups, as the chapter's discussion of [matching with DiD](#sec-matching-methods) recommends. Done that way, the nomination-specific effect is `r f3(g("Nominated", "ps")$est - g("Not nominated", "ps")$est)` with the propensity score and `r f3(g("Nominated", "rhat")$est - g("Not nominated", "rhat")$est)` with the prediction, both with standard errors around 0.015. The propensity-score version agrees with the plain difference in differences, `r did_int[4]`, which nets out time but not selection, and with the extra post-announcement dip in the figure. Our replication therefore reproduces the paper's headline numbers but not its placebo. On our build the part of the drop that can be attributed to the nomination is about 0.015 to 0.02 stars, some three percent of the nomination premium rather than seven, and the matched version of that estimate cannot be distinguished from zero; the rest of the drop also happens to films nobody nominated. Differences in construction could matter here, since the paper's code is not public and its film sample, its window for non-nominated films, and its software differ from ours in details we could not check. The lesson for the method does not depend on who is right: a matched before and after comparison on learned embeddings needs a placebo group and a difference across groups, because time is not in the embedding.
 
@@ -2425,7 +2446,7 @@ het <- rbindlist(lapply(c("Nominated, fewer than 400 prior ratings", "Nominated,
 knitr::kable(het, caption = "Heterogeneity by the number of ratings a user had posted before rating the nominated film. M1 matching with replacement, exact on film, Abadie-Imbens standard errors; the propensity score is refit within each group.")
 ```
 
-The heterogeneity the paper stresses, a larger effect among less experienced users, appears in our build with the same sign, `r f3(g("Nominated, fewer than 400 prior ratings", "ps")$est)` against `r f3(g("Nominated, 400 or more prior ratings", "ps")$est)`, but the gap between the groups is well within sampling error.
+The heterogeneity the paper stresses, a larger effect among less experienced users, appears in our build with the same sign, `r f3(g("Nominated, fewer than 400 prior ratings", "ps")$est)` against `r f3(g("Nominated, 400 or more prior ratings", "ps")$est)`, but the gap between the groups is well within sampling error. Both estimates are larger in size than the full-sample estimate of `r f3(g("Nominated", "ps")$est)`. This can happen because the propensity score is refit within each group and controls come from the same group, so the matches are different ones.
 
 ```{r embed-match-diag, echo=FALSE}
 cv <- em$diag$cv
@@ -2440,13 +2461,13 @@ The recommender itself behaves as it should. Fifty factors cut the holdout error
 
 #### Where the Design Travels
 
-The recipe applies wherever three conditions hold: an exposure whose timing splits a product's customers into earlier and later groups, a platform history rich enough to describe each customer's tastes before the exposure, and an outcome measured on the same scale for both groups. Certification badges on marketplaces (a "best seller" tag, a top-host label, a guide's star), recalls and safety warnings, media coverage of a product, and price or packaging changes all fit. In industrial organisation the design separates the composition effect of a quality disclosure (who buys) from its experience effect (how buyers feel), which matters for welfare because the first is reallocation and the second is a change in surplus. In litigation over a disclosure or a ranking change, a defendant may argue that post-event complaints or ratings fell because a different clientele arrived; the embedding match addresses exactly that argument with the platform's own data, and the placebo and difference step addresses the reply that ratings were falling anyway.
+The recipe applies wherever three conditions hold: an exposure whose timing splits a product's customers into earlier and later groups, a platform history rich enough to describe each customer's tastes before the exposure, and an outcome measured on the same scale for both groups. Certification badges on marketplaces (a "best seller" tag, a top-host label, a guide's star), recalls and safety warnings, media coverage of a product, and price or packaging changes all fit. In industrial organization the design separates the composition effect of a quality disclosure (who buys) from its experience effect (how buyers feel), which matters for welfare because the first is reallocation and the second is a change in surplus. In litigation over a disclosure or a ranking change, a defendant may argue that post-event complaints or ratings fell because a different clientele arrived; the embedding match addresses exactly that argument with the platform's own data, and the placebo and difference step addresses the reply that ratings were falling anyway.
 
 The checklist that follows from the replication:
 
 1.  Train the recommender only on data that precede the comparison window, and refit it for each event period.
 2.  Match within the unit whose coordinates are comparable, one training run, and prefer a score aimed at the product in question, such as the predicted rating, over a propensity model pooled across products or a distance on all factors.
-3.  Match with replacement and report Abadie-Imbens standard errors, checking that the software actually computed them; do not bootstrap nearest neighbour matching.
+3.  Match with replacement and report Abadie-Imbens standard errors, checking that the software actually computed them; do not bootstrap nearest neighbor matching.
 4.  Treat a null on the predicted-rating outcome as a balance check, not a falsification test.
 5.  Run the identical procedure on unexposed products and report the difference between exposed and unexposed, because the learned tastes contain nothing about time.
 
@@ -2464,7 +2485,7 @@ rm(list = intersect(ls(), c("simulate_platform", "train_embeddings", "nn_att", "
 
 In many applied settings, researchers face the challenge of estimating causal effects for **more than two treatment levels**. For example, a marketing campaign may have three variants (e.g., control, light exposure, heavy exposure), or a policy evaluation may involve multiple interventions. Standard binary treatment matching methods fall short in these cases, necessitating methodological extensions.
 
-Suppose a dataset includes $T$ distinct treatment groups: $\mathcal{T} = \{0, 1, \ldots, T-1\}$. Here, $T = 0$ typically denotes the control group, and $T \in \{1, \ldots, T-1\}$ are active treatments. The goal is to estimate the [Average Treatment Effect] or **Pairwise Treatment Effects**, such as $\text{ATE}_{j,k} = \mathbb{E}[Y(j) - Y(k)]$ for any $j, k \in \mathcal{T}$.
+Suppose a dataset includes $K$ distinct treatment groups: $\mathcal{T} = \{0, 1, \ldots, K-1\}$. Here, $T = 0$ typically denotes the control group, and $T \in \{1, \ldots, K-1\}$ are active treatments. The goal is to estimate the [Average Treatment Effect] or **Pairwise Treatment Effects**, such as $\text{ATE}_{j,k} = \mathbb{E}[Y(j) - Y(k)]$ for any $j, k \in \mathcal{T}$.
 
 Key challenges in this setting include:
 
@@ -2483,7 +2504,7 @@ Several strategies exist for matching in the presence of multiple treatments, an
 The generalized propensity score is defined as the conditional probability of receiving each treatment level given covariates:
 
 $$
-e_t(X) = \mathbb{P}(T = t \mid X), \quad \text{for } t = 0, 1, ..., T-1
+e_t(X) = \mathbb{P}(T = t \mid X), \quad \text{for } t = 0, 1, \ldots, K-1
 $$
 
 Estimation is typically done using **multinomial logistic regression**. Once GPS scores are estimated, matching can proceed via:
@@ -2492,15 +2513,15 @@ Estimation is typically done using **multinomial logistic regression**. Once GPS
 -   Pairwise matching: Conduct separate pairwise comparisons between all treatment levels.
 -   Full matching: Attempt to construct a global matched sample covering all treatments, using the GPS vector.
 
-[@mccaffrey2013tutorial] provides a comprehensive overview of GPS-based methods, including their implementation in the `twang` package.
+@mccaffrey2013tutorial provide a comprehensive overview of GPS-based methods, including their implementation in the `twang` package.
 
 2.  **Covariate Balancing Propensity Scores (CBPS)** for Multiple Treatments
 
-[@lopez2017estimation] extend CBPS to the multinomial case. Rather than merely estimating GPS, CBPS directly optimizes covariate balance across treatment groups while estimating GPS parameters. This dual-objective estimation leads to more robust causal estimates in finite samples.
+@imai2014covariate propose the covariate balancing propensity score and extend it to multi-valued treatments. Rather than merely estimating GPS, CBPS directly optimizes covariate balance across treatment groups while estimating GPS parameters. This dual-objective estimation leads to more robust causal estimates in finite samples.
 
 3.  **Kernel or Distance-Based Matching on Multinomial Scores**
 
-Instead of reducing GPS to scalar scores, matching can be performed using the full vector of propensity scores, using distance metrics such as Euclidean or Mahalanobis distance in the GPS space. This approach aligns with @zhao2021propensity, who also consider **continuous treatments** using **Generalized Propensity Score Density Estimation**.
+Instead of reducing GPS to scalar scores, matching can be performed using the full vector of propensity scores, using distance metrics such as Euclidean or Mahalanobis distance in the GPS space. Vector matching [@lopez2017estimation] is one such method: it clusters units on some components of the score vector and matches on the others within clusters. This approach aligns with @zhao2021propensity, who also consider **continuous treatments** using **Generalized Propensity Score Density Estimation**.
 
 ------------------------------------------------------------------------
 
@@ -2515,9 +2536,10 @@ To estimate the effect of multiple treatments compared to a shared control group
 ```{r}
 # Load required libraries
 library(MatchIt)
-library(cobalt)  # For balance checking
+library(lmtest)
+library(sandwich)
 
-# Example dataset: Simulated
+# Example dataset: simulated, with no true effect of any treatment
 set.seed(123)
 n <- 400
 df <- data.frame(
@@ -2532,50 +2554,55 @@ df <- data.frame(
 treatment_levels <- c("A", "B", "C")
 control_level <- "control"
 
-# Initialize weight column
-df$match.weights <- 0
+att_results <- data.frame()
 
-# Perform pairwise matching of each treatment group vs control
-for (treat in treatment_levels) {
+# Match each treatment group to the control group, and estimate each effect
+# on the matched data of that pair only
+for (trt in treatment_levels) {
   # Subset to control and current treatment
-  subset_df <- df[df$treat %in% c(treat, control_level), ]
-  
+  subset_df <- df[df$treat %in% c(trt, control_level), ]
+
   # Create a binary treatment variable: 1 for current treatment, 0 for control
-  subset_df$treat_binary <- as.numeric(subset_df$treat == treat)
+  subset_df$treat_binary <- as.numeric(subset_df$treat == trt)
 
   # Run matching
   m.out <- matchit(treat_binary ~ cov1 + cov2 + cov3,
                    data = subset_df, method = "nearest")
+  pair_data <- match.data(m.out)
 
-  # Assign weights back to the original dataset
-  matched_units <- names(m.out$weights[m.out$weights > 0])
-  df[matched_units, "match.weights"] <- m.out$weights[matched_units]
+  # Covariate balance in this pair
+  smd <- summary(m.out)$sum.matched[c("cov1", "cov2", "cov3"),
+                                    "Std. Mean Diff."]
+
+  # Effect for this pair, standard errors clustered by matched pair
+  fit <- lm(outcome ~ treat_binary, data = pair_data, weights = weights)
+  est <- coeftest(fit, vcov. = vcovCL, cluster = ~subclass)
+
+  att_results <- rbind(att_results, data.frame(
+    treatment = trt,
+    n_pairs   = sum(pair_data$treat_binary),
+    max_smd   = max(abs(smd)),
+    ATT       = est["treat_binary", "Estimate"],
+    SE        = est["treat_binary", "Std. Error"]
+  ))
 }
 
-# Check covariate balance
-bal.tab(treat ~ cov1 + cov2 + cov3, data = df,
-        weights = df$match.weights, method = "matching")
-
-# Estimate treatment effects using weighted regression
-model <- glm(outcome ~ relevel(treat, ref = "control"),
-             data = df[df$match.weights > 0, ],
-             weights = match.weights)
-
-summary(model)
+print(att_results, digits = 3)
 ```
 
-This approach estimates the **ATT for each treatment group** relative to the control. That is, for each treated group (e.g., A, B, or C), we ask: *what would the outcome have been if those who received treatment had instead received the control?*
+This approach estimates the **ATT for each treatment group** relative to the control. That is, for each treated group (e.g., A, B, or C), we ask: *what would the outcome have been if those who received treatment had instead received the control?* Each row uses its own matched controls, so the matches must be kept apart. Writing the weights of all three matches into one shared column would put the union of the matched controls into every comparison and undo the matching. The largest standardized difference in each pair (`max_smd`) is between 0.09 and 0.12, and all three estimates are within one standard error of the true value of zero.
 
 2.  Estimating the ATC Using `MatchIt`
 
-In some cases, we may wish to estimate the ATC, i.e., what would have happened to the control group if they had received each of the treatments. To do this, we match control units to each treated group, reversing the focal population. Practically, this means keeping the control group intact and separately matching each treatment group to it.
+In some cases, we may wish to estimate the ATC, i.e., what would have happened to the control group if they had received each of the treatments. To do this, we match control units to each treated group, reversing the focal population. Practically, this means keeping the control group intact and separately matching each treatment group to it. Here the control group has 113 units and is larger than each treated group, so the match is done with replacement. Without replacement some controls would be left unmatched, and the target would no longer be the ATC.
 
 ```{r}
 # Load required libraries
 library(MatchIt)
-library(cobalt)
+library(lmtest)
+library(sandwich)
 
-# Simulate example data
+# Simulate example data, again with no true effect
 set.seed(456)
 n <- 400
 df <- data.frame(
@@ -2590,57 +2617,45 @@ df <- data.frame(
 treatment_levels <- c("A", "B", "C")
 control_level <- "control"
 
-# Initialize weight column
-df$match.weights <- 0
+atc_results <- data.frame()
 
-# Estimate ATC by matching treated units to the control group
-for (treat in treatment_levels) {
+# Match every control unit to a unit from the current treatment group
+for (trt in treatment_levels) {
   # Subset to current treatment and control
-  subset_df <- df[df$treat %in% c(treat, control_level), ]
-  
-  # Binary treatment variable: 0 for treatment group, 1 for control
-  # This reverses the focus, targeting the control as the treated group
-  subset_df$treat_binary <- as.numeric(subset_df$treat == control_level)
+  subset_df <- df[df$treat %in% c(trt, control_level), ]
+  subset_df$treat_binary <- as.numeric(subset_df$treat == trt)
 
-  # Perform matching
+  # estimand = "ATC" makes the control group the focal group
   m.out <- matchit(treat_binary ~ cov1 + cov2 + cov3,
-                   data = subset_df, method = "nearest")
-  
-  # Extract matched unit IDs
-  matched_ids <- names(m.out$weights[m.out$weights > 0])
-  
-  # Assign weights back to original dataset
-  df[matched_ids, "match.weights"] <- m.out$weights[matched_ids]
+                   data = subset_df, method = "nearest",
+                   estimand = "ATC", replace = TRUE)
+
+  # One row per unit and matched pair, so reused units appear more than once
+  pair_data <- get_matches(m.out)
+
+  # Covariate balance in this pair
+  smd <- summary(m.out)$sum.matched[c("cov1", "cov2", "cov3"),
+                                    "Std. Mean Diff."]
+
+  # Standard errors clustered by matched pair and by reused unit
+  fit <- lm(outcome ~ treat_binary, data = pair_data, weights = weights)
+  est <- coeftest(fit, vcov. = vcovCL, cluster = ~subclass + id)
+
+  is_treated <- pair_data$treat_binary == 1
+  atc_results <- rbind(atc_results, data.frame(
+    treatment  = trt,
+    n_controls = sum(!is_treated),
+    n_treated  = length(unique(pair_data$id[is_treated])),
+    max_smd    = max(abs(smd)),
+    ATC        = est["treat_binary", "Estimate"],
+    SE         = est["treat_binary", "Std. Error"]
+  ))
 }
 
-# Check balance (optional)
-bal.tab(treat ~ cov1 + cov2 + cov3, data = df,
-        weights = df$match.weights, method = "matching")
-
-# Estimate ATC via weighted regression
-model <- glm(outcome ~ relevel(treat, ref = "control"),
-             data = df[df$match.weights > 0, ],
-             weights = match.weights)
-
-summary(model)
-
+print(atc_results, digits = 3)
 ```
 
-3.  Regression and Effect Estimation
-
-After constructing the matched dataset, one can use regression on the matched sample to estimate the treatment effects:
-
-```{r}
-# Subset the data first
-matched_data <- df[df$match.weights > 0, ]
-
-# Then fit the weighted regression using the weights from the subset
-model <- glm(outcome ~ relevel(treat, ref = "control"),
-             data = matched_data,
-             weights = matched_data$match.weights)
-
-summary(model)
-```
+All 113 controls are kept in each comparison, and they are matched to between 50 and 61 distinct treated units (`n_treated`). The three estimates are again within one standard error of zero.
 
 Caveats and Limitations
 
@@ -2691,7 +2706,7 @@ library(jtools)
 model <- glm(outcome ~ relevel(treat, ref = "control"),
              data = df,
              weights = w.out$weights)
-summ(model, robust = "HC1")
+summ(model, robust = "HC1", model.info = FALSE, model.fit = FALSE)
 ```
 
 Additional Notes:
@@ -2704,19 +2719,21 @@ Additional Notes:
 
 #### Summary: Matching vs. Weighting in Multi-Treatment Settings
 
-+------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
-| Method     | Approach                           | Estimands Supported | Pros                                   | Cons                                                    |
-+============+====================================+=====================+========================================+=========================================================+
-| `MatchIt`  | Pairwise matching (manual)         | ATT, ATC            | Intuitive; transparent matched pairs   | Manual; repeated steps; limited to pairwise comparisons |
-+------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
-| `WeightIt` | Simultaneous weighting             | ATT, ATC, ATE       | Flexible; single model; scalable       | Requires model diagnostics                              |
-+------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
-| `twang`    | Boosted weighting for GPS          | ATT, ATE            | Automatic tuning; longitudinal support | More complex interface                                  |
-+------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
-| `CBPS`     | Balance-constrained GPS estimation | ATT, ATE            | Direct balance optimization            | May require customization                               |
-+------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
+The four packages differ in approach, in the estimands they support, and in their practical costs.
 
-In general, weighting is more scalable and coherent for estimating causal effects in multi-treatment contexts, while matching can be useful when interpretability and transparency of individual pairings is important.
++----------------------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
+| Method                     | Approach                           | Estimands Supported | Pros                                   | Cons                                                    |
++============================+====================================+=====================+========================================+=========================================================+
+| `MatchIt`                  | Pairwise matching (manual)         | ATT, ATC            | Intuitive; transparent matched pairs   | Manual; repeated steps; limited to pairwise comparisons |
++----------------------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
+| `WeightIt`                 | Simultaneous weighting             | ATT, ATC, ATE       | Flexible; single model; scalable       | Requires model diagnostics                              |
++----------------------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
+| `twang`                    | Boosted weighting for GPS          | ATT, ATE            | Automatic tuning; longitudinal support | More complex interface                                  |
++----------------------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
+| `CBPS`                     | Balance-constrained GPS estimation | ATT, ATE            | Direct balance optimization            | May require customization                               |
++----------------------------+------------------------------------+---------------------+----------------------------------------+---------------------------------------------------------+
+
+In general, weighting is more scalable and coherent for estimating causal effects in multi-treatment contexts, while matching can be useful when interpretability and transparency of individual pairings are important.
 
 ------------------------------------------------------------------------
 
@@ -2736,7 +2753,7 @@ This model imposes the **proportional odds assumption**, where the log-odds are 
 
 #### Matching Strategies
 
-@yang2016propensity provide a framework for matching with ordinal treatments, arguing that matching on the **generalized propensity score** derived from an ordinal model helps preserve the order and improves balance. Key considerations include:
+@yang2016propensity provide a framework for matching with more than two treatment levels. They show that, under weak unconfoundedness, it is enough to match or subclassify on one scalar **generalized propensity score** at a time, one for each treatment level. Their setup does not require an order, but the scores can be estimated with an ordinal model when the levels have one. Key considerations include:
 
 -   Matching on estimated ordinal probabilities or cumulative logits
 -   Using Mahalanobis distance in the latent score space
@@ -2774,7 +2791,7 @@ $$
 
 In words, within strata defined by the covariates, the dose received is independent of the potential outcomes at every dose. The assumption is "weak" only relative to a stronger joint independence; in practice it is no more or less testable than the binary unconfoundedness assumption it generalizes, and it relies on the same substantive defense: that the analyst has measured everything that jointly drives selection into dose and the outcome.
 
-@hirano2004propensity prove the central balancing result: within strata of the GPS $R$, the dose $D$ is independent of the covariates $X$. The implication is the same as in the binary case: conditioning on $R$ in an outcome model is sufficient to remove the confounding bias from the covariates, even though $R$ is a one-dimensional summary of a potentially high-dimensional $X$. The dose-response function is then identified by
+@hirano2004propensity prove the central balancing result: for each fixed dose $d$, within strata of units that share the same value of $r(d, X)$, the event $D = d$ is unrelated to the covariates $X$. The implication is the same as in the binary case: conditioning on the GPS in an outcome model, evaluated at the dose of interest, is sufficient to remove the confounding bias from the covariates, even though $r(d, X)$ is a one-dimensional summary of a potentially high-dimensional $X$. The dose-response function is then identified by
 
 $$
 \mu(d) = \mathbb{E}\left[\,\mathbb{E}[Y \mid D = d, R = r(d, X)]\,\right],
@@ -2790,11 +2807,11 @@ Three estimation strategies dominate applied work, ordered by how much functiona
 
 The first is the **parametric two-step estimator** of @hirano2004propensity. The GPS is modeled with a parametric density (typically a normal or log-normal conditional on covariates, with the parameters estimated by maximum likelihood). The outcome model is then a flexible parametric regression of $Y$ on a polynomial in $(D, R)$, often quadratic in each. The dose-response curve is recovered by averaging the fitted outcome model over the empirical distribution of the covariates, holding $D$ fixed at each value in a grid. This estimator is computationally cheap and has the asymptotic guarantees one expects from a well-specified parametric model; its weakness is that it inherits the standard parametric-model risk of model misspecification, which in the continuous case is harder to diagnose than in the binary case.
 
-The second is the **covariate-balancing GPS** of @lopez2017estimation and related extensions of CBPS to continuous treatments. The conditional-density model is fit not by likelihood but by minimizing an explicit measure of imbalance between the treated and control distributions across the dose range. The resulting weights produce a pseudo-population in which the dose is approximately independent of the covariates, which lets the analyst estimate the dose-response with a simple weighted regression. The advantage is that covariate balance, the object the analyst actually cares about, is the target of optimization rather than a hoped-for consequence of correct density specification.
+The second is the **covariate-balancing GPS** for continuous treatments of @fong2018covariate. The weights are obtained not by likelihood but by choosing parameters or weights that remove the association between the dose and the covariates. The resulting weights produce a pseudo-population in which the dose is approximately independent of the covariates, which lets the analyst estimate the dose-response with a simple weighted regression. The advantage is that covariate balance, the object the analyst actually cares about, is the target of optimization rather than a hoped-for consequence of correct density specification.
 
-The third is the **nonparametric doubly robust estimator** of @kennedy2017nonparametric. The dose-response is estimated by a two-step procedure that combines a nonparametric outcome model with a nonparametric density model for the GPS, with cross-fitting to deliver valid inference under flexible (e.g., machine-learning-based) first-stage estimators. The estimator has the doubly-robust property that consistency holds if either the outcome model or the density model is correctly specified, and the nonparametric flexibility addresses the most common failure mode of the parametric two-step. The cost is larger sample-size requirements and computational expense.
+The third is the **nonparametric doubly robust estimator** of @kennedy2017nonparametric. The dose-response is estimated by a two-step procedure that combines an outcome model with a density model for the GPS into a doubly robust pseudo-outcome, and then regresses that pseudo-outcome on the dose with a kernel smoother. The theory allows flexible (e.g., machine-learning-based) first-stage estimators under restrictions on their complexity. The estimator has the doubly-robust property that consistency holds if either the outcome model or the density model is correctly specified, and the nonparametric flexibility addresses the most common failure mode of the parametric two-step. The cost is larger sample-size requirements and computational expense.
 
-The applied literature provides useful templates. @kluve2012evaluating apply the @hirano2004propensity framework to a continuous-dose training programme in Germany, recovering an inverse-U dose-response in which moderate training duration is most effective. @flores2012estimating use the GPS framework to estimate dose-response curves of the Job Corps programme on labor-market outcomes, with the dose measured as the length of exposure to instruction. Both papers serve as detailed methodological worked examples in addition to their substantive contributions.
+The applied literature provides useful templates. @kluve2012evaluating apply the @hirano2004propensity framework to a continuous-dose training programme in Germany, finding that the probability of employment rises with training up to about 120 days and then levels off, so that longer programmes add no further effect. @flores2012estimating use the GPS framework to estimate dose-response curves of the Job Corps programme on labor-market outcomes, with the dose measured as the length of exposure to instruction. Both papers serve as detailed methodological worked examples in addition to their substantive contributions.
 
 #### Worked Example: Demonstration First, Production Second
 
@@ -2846,35 +2863,39 @@ dat$R <- dnorm(dat$D, mean = mu_hat, sd = sigma_hat)
 summary(dat$R)
 ```
 
-The `summary(dat$R)` output reports the distribution of the estimated GPS across the sample: it should be a positive, smooth distribution with no point masses, since $D$ given $X$ is modelled as continuous. Extremely small GPS values flag units with implausible dose-covariate combinations (the continuous-treatment analogue of extreme propensity scores in the binary case).
+The `summary(dat$R)` output reports the distribution of the estimated GPS across the sample: it should be a positive, smooth distribution with no point masses, since $D$ given $X$ is modeled as continuous. Extremely small GPS values flag units with implausible dose-covariate combinations (the continuous-treatment analogue of extreme propensity scores in the binary case).
 
-To diagnose the balancing property, we stratify on the estimated GPS and check that, within strata, the covariates are no longer strongly associated with the dose:
+To diagnose the balancing property, we follow its definition, which fixes a dose $d$. We split the sample into terciles of the dose and take the median dose $d_k$ of each. For every unit we compute $r(d_k, X_i)$, the GPS at that dose rather than at the dose received, and form five blocks on this score. Within blocks, units inside and outside the tercile should have similar covariates:
 
 ```{r gps-cont-balance}
-dat$R_quint <- ntile(dat$R, 5)
+dose_group <- ntile(dat$D, 3)
 
-balance_check <- dat %>%
-  group_by(R_quint) %>%
-  summarise(
-    cor_D_X1 = cor(D, X1),
-    cor_D_X2 = cor(D, X2),
-    cor_D_X3 = cor(D, X3),
-    n        = n()
-  )
+balance_check <- lapply(1:3, function(k) {
+  d_k   <- median(dat$D[dose_group == k])
+  # GPS of every unit at the dose d_k, cut into five blocks
+  block <- ntile(dnorm(d_k, mean = mu_hat, sd = sigma_hat), 5)
+  in_k  <- dose_group == k
 
-# For comparison, the raw correlations before adjustment:
-raw_cor <- data.frame(
-  R_quint  = "RAW (no adjustment)",
-  cor_D_X1 = cor(dat$D, dat$X1),
-  cor_D_X2 = cor(dat$D, dat$X2),
-  cor_D_X3 = cor(dat$D, dat$X3),
-  n        = nrow(dat)
-)
+  rows <- lapply(c("X1", "X2", "X3"), function(v) {
+    x   <- dat[[v]] / sd(dat[[v]])   # in standard deviation units
+    gap <- sapply(1:5, function(b) {
+      mean(x[in_k & block == b]) - mean(x[!in_k & block == b])
+    })
+    data.frame(
+      dose_tercile = k,
+      median_dose  = d_k,
+      covariate    = v,
+      before       = mean(x[in_k]) - mean(x[!in_k]),
+      after        = weighted.mean(gap, tabulate(block))
+    )
+  })
+  bind_rows(rows)
+})
 
-bind_rows(raw_cor, mutate(balance_check, R_quint = as.character(R_quint)))
+print(bind_rows(balance_check), digits = 2)
 ```
 
-Reading the table: the top row shows the unadjusted correlations between $D$ and each covariate (the confounding we are trying to remove). The next five rows show the within-GPS-stratum correlations. If the balancing property holds, the stratum correlations should be much closer to zero than the raw correlations. The pattern is exactly what we expect from theory: conditioning on a one-dimensional summary of the assignment mechanism is sufficient to balance the covariates that drove the assignment.
+Reading the table: `before` is the standardized difference in means between units inside a dose tercile and all other units (the confounding we are trying to remove), and `after` is the average of the same difference within blocks of $r(d_k, X)$. In the low and high terciles, blocking removes most of the difference. For `X1` it falls from $-0.77$ to $-0.19$ in the low tercile and from 0.76 to 0.08 in the high tercile. The middle tercile has little imbalance to begin with. The remainder reflects coarse blocks and dose groups that cover a range of doses rather than a single one. Among units with the same value of $r(d, X)$, whether a unit receives dose $d$ is unrelated to $X$, and that is why a one-dimensional summary is sufficient to balance the covariates that drove the assignment.
 
 The second step of the procedure is the outcome model. We fit a flexible regression of $Y$ on a polynomial in $(D, R)$:
 
@@ -2885,7 +2906,7 @@ summary(outcome_model)$coefficients
 
 The coefficient table reports the fitted parametric outcome model; individual coefficients are not the substantive object of interest, but the fitted surface is. The dose-response curve is recovered by averaging the fitted outcome over the empirical covariate distribution, holding $D$ fixed at each value in a grid:
 
-```{r gps-cont-dose-response, fig.cap="Estimated dose-response curve from the Hirano-Imbens GPS two-step. Solid line is the fitted average potential outcome at each dose; dashed red is the true quadratic dose-response used in the simulation. The estimator recovers the inverse-U shape and the location of the maximum.", fig.width=6, fig.height=4}
+```{r gps-cont-dose-response, fig.cap="Estimated dose-response curve from the Hirano-Imbens GPS two-step. Solid line is the fitted average potential outcome at each dose; dashed red is the true quadratic dose-response used in the simulation. The estimator recovers the inverse-U shape and the approximate location of the maximum.", fig.width=6, fig.height=4, fig.alt="Line chart of the average potential outcome against doses from about minus 2.4 to 5.3. The solid fitted curve rises from about minus 4.3 to a peak of about 1.5 near a dose of 2.2 and falls to about minus 1.9. The dashed true curve lies close to it, slightly above between doses of about minus 1 and 1.5 and slightly below between about 2 and 4."}
 d_grid <- seq(min(dat$D), max(dat$D), length.out = 100)
 
 # For each grid value of D, predict the outcome at every unit holding D
@@ -2902,7 +2923,8 @@ dose_response <- sapply(d_grid, function(d_val) {
 curve_df <- data.frame(
   D      = d_grid,
   Y_hat  = dose_response,
-  Y_true = 0.3 + 1.2 * d_grid - 0.3 * d_grid^2
+  # E[Y(d)], including the mean effect of X3, whose mean is 0.4
+  Y_true = 0.3 - 0.1 * 0.4 + 1.2 * d_grid - 0.3 * d_grid^2
 )
 
 ggplot(curve_df, aes(x = D)) +
@@ -2934,6 +2956,12 @@ head(m_d)
 # Step 1: Estimate the generalized propensity score.
 # Here a gradient-boosted (XGBoost) density model is used, with a normal
 # density assumption for the conditional distribution of the exposure.
+# The learner named in sl_lib is a small wrapper that we define ourselves.
+m_xgboost <- function(nthread = 1, ntrees = 35, shrinkage = 0.3,
+                      max_depth = 5, ...) {
+  SuperLearner::SL.xgboost(nthread = nthread, ntrees = ntrees,
+                           shrinkage = shrinkage, max_depth = max_depth, ...)
+}
 gps_obj <- estimate_gps(
   .data       = m_d,
   .formula    = w ~ I(cf1^2) + cf2 + I(cf3^2) + cf4 + cf5 + cf6,
@@ -2968,15 +2996,16 @@ erf_obj <- estimate_erf(
   weights_col_name = "counter_weight",
   model_type      = "nonparametric",
   w_vals          = seq(2, 20, 0.5),
+  bw_seq          = seq(0.2, 2, 0.2),
   kernel_appr     = "kernsmooth"
 )
 
 plot(erf_obj)
 ```
 
-The figure returned by `plot(erf_obj)` is the analogue of the dose-response figure produced in the from-scratch demonstration above (and of `contdid::ggcont_did()` in the panel-data setting): a curve $\hat{\mu}(d) = \hat{\mathbb{E}}[Y(d)]$ at each grid value of the dose, with a confidence band reflecting the sampling uncertainty in both the GPS estimation step and the outcome estimation step. The right way to read it is to look for the dose range over which the band excludes any substantively interesting null (zero, or a policy benchmark) and to report the shape of the curve rather than any single point. The `summary(erf_obj)` companion returns a table with the grid values of the dose, the point estimate, and the band limits, suitable for tabular reporting alongside the figure.
+The figure returned by `plot(erf_obj)` is the analogue of the dose-response figure produced in the from-scratch demonstration above (and of `contdid::ggcont_did()` in the panel-data setting): a curve $\hat{\mu}(d) = \hat{\mathbb{E}}[Y(d)]$ at each grid value of the dose. The package does not return a confidence band for the nonparametric curve, so bootstrap the whole pipeline, including the GPS step, to obtain one. The right way to read the result is to look for the dose range over which the bootstrap band excludes any substantively interesting null (zero, or a policy benchmark) and to report the shape of the curve rather than any single point.
 
-Two further outputs are useful in production. First, `gnomeplot()` (or the package's `check_covar_balance()` function) returns a covariate-balance diagnostic that plots the absolute standardized mean differences of each covariate against the dose, before and after rebalancing; the right interpretation is that every covariate's adjusted curve should hover near zero across the entire dose range, with deviations flagging doses at which the GPS model failed to balance. Second, `pseudo_pop$adjusted_corr_results` reports the absolute weighted correlation between each covariate and the dose in the pseudo-population; values below 0.1 are conventional for asserting that balance has been achieved.
+One further output is useful in production. The element `adjusted_corr_results`, stored in `pseudo_pop$params`, reports the absolute weighted correlation between each covariate and the dose in the pseudo-population. Values below 0.1 are conventional for asserting that balance has been achieved. With the settings above the largest value stays near 0.28, so the code is a template. The model for the dose would have to be improved before the curve is interpreted. This is an average over all doses, so balance at a given dose has to be computed separately, with the diagnostic described below.
 
 For weighting (rather than matching) the only change is the `ci_appr` argument:
 
@@ -2991,7 +3020,7 @@ Weighting tends to be more efficient when the dose distribution is well populate
 
 #### Diagnostics
 
-The diagnostic that matters most in continuous-treatment GPS analysis is **covariate balance as a function of the dose**, not balance averaged over the entire pseudo-population. The right object to plot is the absolute standardized mean difference of each covariate between units near a target dose and units away from it, evaluated at several doses spanning the support. A pseudo-population that is balanced on average but unbalanced at the doses where the dose-response curve has its most interesting features (typically the tails) is not balanced where the analyst needs it to be. `CausalGPS` provides built-in balance diagnostics that report this dose-stratified balance directly.
+The diagnostic that matters most in continuous-treatment GPS analysis is **covariate balance as a function of the dose**, not balance averaged over the entire pseudo-population. The right object to plot is the absolute standardized mean difference of each covariate between units near a target dose and units away from it, evaluated at several doses spanning the support. A pseudo-population that is balanced on average but unbalanced at the doses where the dose-response curve has its most interesting features (typically the tails) is not balanced where the analyst needs it to be. `CausalGPS` reports only the overall correlation, so this check has to be coded by hand, as in the demonstration above.
 
 A second diagnostic is the **effective sample size after rebalancing**, both globally and at each dose. A pseudo-population that achieves balance only by upweighting a tiny subset of the data is fragile; the dose-response confidence intervals will be wide and sensitive to small perturbations.
 
@@ -3013,7 +3042,7 @@ This setting raises unique challenges, such as:
 
 #### Marginal Structural Models
 
-The most popular framework for analyzing repeated treatments is the **Marginal Structural Model (MSMs)**, which estimates causal effects by weighting each observation using **Inverse Probability of Treatment Weights (IPTW)**.
+The most popular framework for analyzing repeated treatments is the **Marginal Structural Model (MSM)**, which estimates causal effects by weighting each observation using **Inverse Probability of Treatment Weights (IPTW)**.
 
 Let $A_t$ be the treatment at time $t$, and $X_t$ be time-varying covariates. The IPTW for a trajectory is:
 
@@ -3042,7 +3071,7 @@ Practical Notes
 
 While randomized experiments help eliminate bias from unobserved factors, observational data often leave us vulnerable to [selection on unobservables](#sec-selection-on-unobservables), a scenario where omitted variables jointly affect both treatment assignment and outcomes. Unlike [selection on observables](#sec-selection-on-observables), these unobserved confounders cannot be directly controlled by regression or matching techniques.
 
-One popular strategy to mitigate bias from observable variables is [matching methods](#sec-matching-methods). These methods are widely used to estimate causal effects under the assumption of **selection on observables** and offer two primary advantages:
+One popular strategy to mitigate bias from observable variables is [matching methods](#sec-matching-methods). These methods are widely used to estimate causal effects under the assumption of **selection on observables** and offer one main advantage at the price of one strong assumption:
 
 -   They reduce reliance on functional form assumptions (unlike parametric regression).
 -   They rely on the assumption that all covariates influencing treatment assignment are observed.
@@ -3077,21 +3106,17 @@ In applied business research, such as customer retention, credit scoring, or pri
 Rosenbaum Bounds assess the **robustness of treatment effect estimates to hidden bias** by introducing a sensitivity parameter $\Gamma$ (gamma), which captures the potential effect of an unobserved variable on treatment assignment.
 
 -   $\Gamma = 1$: Indicates perfect randomization, where units in a matched pair are equally likely to receive treatment.
--   $\Gamma = 2$: Suggests that one unit in a matched pair could be up to **twice as likely** to receive treatment due to an unmeasured confounder.
+-   $\Gamma = 2$: Suggests that the **odds** of treatment for one unit in a matched pair could be up to twice those of the other because of an unmeasured confounder.
 
 Since $\Gamma$ is unknown, sensitivity analysis proceeds by varying $\Gamma$ and examining how the statistical significance and magnitude of the treatment effect respond. This allows us to evaluate how strong an unobserved confounder would need to be to invalidate our findings.
 
-Because the unobserved variable must affect both selection into treatment and outcomes, Rosenbaum Bounds are often described as a **worst-case analysis** [@diprete2004assessing].
+Because the bounds assume that the unobserved variable predicts almost perfectly which unit in a pair has the larger outcome, Rosenbaum Bounds are often described as a **worst-case analysis** [@diprete2004assessing].
 
 ------------------------------------------------------------------------
 
-Imagine we match two individuals based on age and education. One receives treatment, the other does not. If there's an unmeasured trait (say, motivation) that makes one of them **twice** as likely to receive treatment, this is equivalent to $\Gamma = 2$.
+Imagine we match two individuals based on age and education. One receives treatment, the other does not. If there's an unmeasured trait (say, motivation) that makes the odds of treatment for one of them **twice** those of the other, this is equivalent to $\Gamma = 2$.
 
-We then ask: *At what level of* $\Gamma$ does our result lose significance? If that level is very high (e.g., $\Gamma = 3$ or more), we can be more confident in our findings.
-
-------------------------------------------------------------------------
-
-In layman's terms, consider two matched individuals who differ only in an unobserved trait (e.g., motivation). If one of them is twice as likely to receive treatment because of this unobservable, this corresponds to $\Gamma = 2$. We then ask: *Would the treatment effect remain significant under this level of hidden bias?*
+We then ask: *At what level of* $\Gamma$ does our result lose significance? If that level is very high (e.g., $\Gamma > 2$), we can be more confident in our findings.
 
 If the estimated effect becomes insignificant only at high values of $\Gamma$ (e.g., $\Gamma > 2$), the effect is considered robust. Conversely, if statistical significance vanishes at $\Gamma \approx 1.1$, the effect is highly sensitive to hidden bias.
 
@@ -3102,7 +3127,7 @@ If the estimated effect becomes insignificant only at high values of $\Gamma$ (e
 -   Rosenbaum Bounds assess sensitivity without requiring knowledge of the **direction** of the unobserved bias.
 -   They apply to **matched data**, typically using **Wilcoxon signed-rank tests** or other non-parametric statistics.
 -   In the presence of **random treatment assignment**, such non-parametric tests are valid directly.
--   In **observational data**, they are valid under the assumption of **selection on observables**. If that assumption is questionable, Rosenbaum Bounds offer a way to **test its believability** [@rosenbaum2002attributing].
+-   In **observational data**, they are valid under the assumption of **selection on observables**. If that assumption is questionable, Rosenbaum Bounds show how large a violation would have to be to change the conclusion [@rosenbaum2002attributing]. They do not test the assumption.
 
 A typical Rosenbaum Bounds analysis presents:
 
@@ -3110,7 +3135,7 @@ A typical Rosenbaum Bounds analysis presents:
 -   The Hodges-Lehmann point estimate (a robust median-based treatment effect estimator).
 -   The critical $\Gamma$ value at which the treatment effect becomes insignificant.
 
-These analyses do not provide exact bounds on treatment effect estimates. For that, other approaches such as [Relative Correlation Restrictions](#sec-selection-on-unobservables) are required.
+The Hodges-Lehmann version bounds the point estimate at each $\Gamma$ for matched data. [Relative Correlation Restrictions](#sec-relative-correlation-restrictions) give bounds in a linear regression setting.
 
 ------------------------------------------------------------------------
 
@@ -3147,7 +3172,7 @@ where $u_i$ is an unobserved covariate, and $x_i$ is an observed covariate. The 
 1.  Choose a plausible range of $\Gamma$ (typically from 1 to 2.5).
 2.  Assess how the p-value or the magnitude of the treatment effect [@hodges2011estimates] (for more details, see @hollander2013nonparametric) changes with varying $\Gamma$ values.
 3.  Employ specific randomization tests based on the type of outcome to establish bounds on inferences.
-    -   Report the minimum value of $\Gamma$ at which the treatment effect is nullified (i.e., becomes insignificant). And the literature's rules of thumb is that if $\Gamma > 2$, then we have strong evidence for our treatment effect is robust to large biases [@proserpio2017online].
+    -   Report the minimum value of $\Gamma$ at which the treatment effect is nullified (i.e., becomes insignificant). A critical $\Gamma$ above 2 is often read as a sign of robustness, but no cutoff suits every setting. Ask whether a confounder that strong is plausible, given how strongly the observed covariates predict treatment.
 
 If treatment is clustered (e.g., by region or school), standard Rosenbaum bounds must be adjusted. See [@hansen2014clustered] for methods that extend sensitivity analysis to clustered settings, analogous to using clustered standard errors in regression.
 
@@ -3166,15 +3191,7 @@ Table: (\#tab:rosenbaum-gamma-marketing) Critical Rosenbaum $\Gamma$ values from
 +---------------------------+-------------------+-----------------------------------------------------------+
 | [@sun2013ad]              | 1.5               | Revenue-sharing program and content popularity            |
 +---------------------------+-------------------+-----------------------------------------------------------+
-| [@manchanda2015social]    | 1.6               | Impact of social referrals on purchase behavior           |
-+---------------------------+-------------------+-----------------------------------------------------------+
 | [@sudhir2015peter]        | 1.9 to 2.2        | IT adoption effects on productivity                       |
-+---------------------------+-------------------+-----------------------------------------------------------+
-| [@proserpio2017online]    | 2.0               | Management responses and online reputation                |
-+---------------------------+-------------------+-----------------------------------------------------------+
-| [@zhang2022makes]         | 1.55              | Verified photos and Airbnb demand                         |
-+---------------------------+-------------------+-----------------------------------------------------------+
-| [@chae2023paywall]        | 27.0              | Paywall suspensions and future subscriptions (not a typo) |
 +---------------------------+-------------------+-----------------------------------------------------------+
 
 Packages
@@ -3195,6 +3212,9 @@ matched <- matchit(treat ~ age + educ, data = MatchIt::lalonde, method = "neares
 summary(matched)
 matched_data <- match.data(matched)
 
+# psens() and hlsens() pair x[i] with y[i], so put the rows in pair order
+matched_data <- matched_data[order(matched_data$subclass), ]
+
 # Split into groups
 treatment_group <- subset(matched_data, treat == 1)
 control_group   <- subset(matched_data, treat == 0)
@@ -3209,13 +3229,19 @@ psens_res <- psens(treatment_group$re78,
                    GammaInc = 0.1)
 psens_res
 
-# Hodges-Lehmann estimate sensitivity
-hlsens_res <- hlsens(treatment_group$re78,
-                     control_group$re78,
+# Hodges-Lehmann estimate sensitivity. hlsens() always subtracts the group
+# with the smaller mean, so put the group with the larger mean first. Here
+# that is the control group: the estimate is control minus treated.
+mean(control_group$re78) - mean(treatment_group$re78)
+hlsens_res <- hlsens(control_group$re78,
+                     treatment_group$re78,
                      Gamma = 2,
                      GammaInc = 0.1)
+hlsens_res$bounds <- round(hlsens_res$bounds, 1)
 hlsens_res
 ```
+
+In this match, on age and education only, treated earnings are lower than control earnings. The one-sided $p$-value for a positive effect is 0.975 at $\Gamma = 1$, so there is no positive finding whose sensitivity could be assessed. The Hodges-Lehmann estimate of 1521 is control minus treated, which means a treatment effect of about $-1521$. The bounds on this estimate include zero from $\Gamma = 1.4$ on, so a moderate hidden bias would be enough to explain the negative difference. The covariates left out of the match, such as race and earlier earnings, are obvious candidates for such a bias.
 
 For matching with more than one control per treated unit:
 
@@ -3231,6 +3257,10 @@ matched <-
             ratio = n_ratio)
 matched_data <- match.data(matched)
 
+# mcontrol() works by position, so sort the rows by matched set
+matched_data <- matched_data[order(matched_data$subclass,
+                                   -matched_data$treat), ]
+
 mcontrol_res <- rbounds::mcontrol(
     y          = matched_data$re78,
     grp.id     = matched_data$subclass,
@@ -3243,9 +3273,11 @@ mcontrol_res
 
 ```
 
+The conclusion is the same with two controls per treated unit: the one-sided $p$-value for a positive effect is 0.967 at $\Gamma = 1$.
+
 Alternative Sensitivity Analysis Tools
 
-`sensitivitymv` is faster than `sensitivitymw`. But `sensitivitymw` can match where matched sets can have differing numbers of controls [@rosenbaum2015two].
+`sensitivitymv` handles matched sets with differing numbers of controls. `sensitivitymw` requires the same number of controls in every set, but it adds weighted statistics, point estimates, and confidence intervals [@rosenbaum2015two]. With the settings below the two give the same answer.
 
 ```{r}
 library(sensitivitymv)
@@ -3316,25 +3348,9 @@ This makes RCR particularly useful for *stress testing* causal estimates: "How b
 
 ------------------------------------------------------------------------
 
-This method has been applied to various marketing and digital strategy settings to assess the robustness of estimated effects. A few notable examples:
-
-+------------------------+---------------------------------------------------------------------------+-------------------------------------+
-| Study                  | Context                                                                   | Minimum $\lambda$ to nullify effect |
-+========================+===========================================================================+=====================================+
-| [@manchanda2015social] | **Social dollar effect**: impact of peer influence on purchasing behavior | 3.23                                |
-+------------------------+---------------------------------------------------------------------------+-------------------------------------+
-| [@chae2023paywall]     | **Paywall suspension**: effect on future subscription behavior            | 6.69                                |
-+------------------------+---------------------------------------------------------------------------+-------------------------------------+
-| [@sun2013ad]           | **Ad revenue-sharing**: impact on content popularity                      |                                     |
-+------------------------+---------------------------------------------------------------------------+-------------------------------------+
-
-These high $\lambda$ values imply that unobserved selection would need to be 3 to 7 times stronger than observable selection to eliminate the estimated treatment effect. In practical terms, this offers strong evidence that the effects are robust to omitted variable bias.
-
-------------------------------------------------------------------------
-
 We can estimate Relative Correlation Restrictions using the `rcrbounds` package in R, developed by @krauth2016bounding. This package estimates the bounds of the treatment effect across a range of $\lambda$ values and provides inference on whether the effect would remain statistically significant. Figure \@ref(fig:mm-rcrbounds-chickweight) plots the estimated treatment-effect bounds across $\lambda$ for the ChickWeight illustration.
 
-```{r mm-rcrbounds-chickweight, fig.cap="Relative-correlation-restriction bounds for the treatment effect of Time on weight in the ChickWeight data, plotted across the sensitivity parameter lambda using the rcrbounds package."}
+```{r mm-rcrbounds-chickweight, fig.cap="Relative-correlation-restriction bounds for the treatment effect of Time on weight in the ChickWeight data, plotted across the sensitivity parameter lambda using the rcrbounds package.", fig.alt="Line chart of lambda against the effect of Time from minus 50 to 50. Lambda is nearly flat at about 37 for negative effects and equals about 35, the dashed line, where the effect is zero. It then falls steeply, crosses zero at an effect of about 9, and continues down to about minus 77 at an effect of 50."}
 # Install if necessary:
 # remotes::install_github("bvkrauth/rcr/r/rcrbounds")
 # Declare the Python backend so reticulate resolves it per session.
@@ -3362,7 +3378,7 @@ rcrbounds::effect_test(rcr_res, h0 = 0)
 plot(rcr_res)
 ```
 
-The plot shows how the estimated treatment effect varies as we allow for stronger selection on unobservables (i.e., increasing $\lambda$). If the effect remains consistently different from zero even at high $\lambda$, it provides graphical evidence of robustness.
+The plot shows, for each candidate effect of Time on the horizontal axis, the value of $\lambda$ that is consistent with it. For $\lambda$ between 0 and 1 the effect lies between 8.62 and 8.75, with a conservative 95 percent interval of 7.97 to 9.26. The curve reaches a zero effect only at $\lambda$ of about 35 (the dashed line, `rc0` in the output), so selection on unobservables would have to be about 35 times as strong as selection on observables to remove the effect, although that value is estimated very imprecisely.
 
 ------------------------------------------------------------------------
 
@@ -3370,7 +3386,7 @@ The plot shows how the estimated treatment effect varies as we allow for stronge
 
 Robust regression analysis requires methods that account for potential **omitted variable bias**. A contribution to this literature is the coefficient-stability framework developed by @oster2019unobservable, which builds on the proportional selection model of @altonji2005selection. @oster2019unobservable derives conditions under which we can bound the bias due to unobservables using movements in the coefficient of interest and changes in model fit, as measured by $R^2$.
 
-More recently, @masten2022effect have revealed that Oster's commonly used "delta" metric is insufficient to guarantee robustness of the **sign** of the treatment effect. They propose distinguishing between two types of breakdown points: one where the effect becomes zero (explain-away), and another where it changes sign.
+More recently, @masten2022effect show that Oster's commonly used "delta" metric is insufficient to guarantee robustness of the **sign** of the treatment effect. They propose distinguishing between two types of breakdown points: one where the effect becomes zero (explain-away), and another where it changes sign.
 
 Suppose the data‑generating process for outcome $Y$ is
 
@@ -3388,9 +3404,11 @@ but the econometrician can only regress $Y$ on $X$ and the **observed** covariat
 
 $$
 \widehat\beta_{\text{med}}-\beta
-= \frac{\operatorname{Cov}(X,W_2^{\!\top}\gamma_2)}{\operatorname{Var}(X)} .
+= \frac{\operatorname{Cov}(X^{\perp W_1},W_2^{\!\top}\gamma_2)}{\operatorname{Var}(X^{\perp W_1})} ,
 \tag{2}
 $$
+
+where $X^{\perp W_1}$ is the residual from the linear projection of $X$ on $W_1$.
 
 Because $W_2$ is hidden, nothing inside the sample alone fixes (2). The literature therefore introduces a *sensitivity parameter* that gauges how strongly $X$ is correlated with the missing variables.
 
@@ -3415,13 +3433,13 @@ where
 $$
 \boxed{
 \beta_{\text{long}}
-=\beta_{\text{med}}
-+(\beta_{\text{med}}-\beta_{\text{short}})
+\approx\beta_{\text{med}}
++\delta\,(\beta_{\text{med}}-\beta_{\text{short}})
      \frac{R^2_{\text{long}}-R^2_{\text{med}}}
           {R^2_{\text{med}}-R^2_{\text{short}}}
 }
 \tag{4}
-$$ where "short" means no controls, "med" means with $W_1$, and "long" is the unfeasible full model. Equation (4) is the **coefficient‑stability adjustment**. The two sensitivity objects are
+$$ where "short" means no controls, "med" means with $W_1$, and "long" is the unfeasible full model. Equation (4) is the **coefficient‑stability adjustment**. The expression is exact when $\delta = 1$ and an approximation otherwise. The two sensitivity objects are
 
 -   **Bias‑adjusted coefficient**
 
@@ -3436,7 +3454,7 @@ $$ where "short" means no controls, "med" means with $W_1$, and "long" is the un
     $$
     \delta^{\text{EA}}
     =
-    \inf\{\delta:\beta^*(\delta,R^2_{\max})=0\}.
+    \inf\{|\delta|:\beta^*(\delta,R^2_{\max})=0\}.
     \tag{6}
     $$
 
@@ -3448,16 +3466,16 @@ When $\delta^{\text{EA}}>1$, unobservables must be *more* predictive of $X$ than
 
 $$
 \delta^{\text{SC}}
-=\inf\{\delta:\operatorname{sign}\beta^*(\delta,R^2_{\max})
+=\inf\{|\delta|:\operatorname{sign}\beta^*(\delta,R^2_{\max})
                 \neq \operatorname{sign}\beta_{\text{med}}\}
 \tag{7}
 $$
 
-is *always* ≤ 1 if $R^2_{\max}>R^2_{\text{med}}$ and $\beta_{\text{short}}\neq\beta_{\text{med}}$. Hence the traditional "$\delta = 1$ rule" can never guarantee that the *direction* of the effect is robust; it merely speaks to *magnitude*. Putting both $\delta^{EA}$ and $\delta^{SC}$ on the table is therefore critical.
+is *always* ≤ 1 if $R^2_{\max}>R^2_{\text{med}}$ and $\beta_{\text{short}}\neq\beta_{\text{med}}$. Hence the traditional "$\delta = 1$ rule" can never guarantee that the *direction* of the effect is robust. It speaks only to whether the effect could be exactly zero. Putting both $\delta^{EA}$ and $\delta^{SC}$ on the table is therefore critical.
 
 ------------------------------------------------------------------------
 
-@oster2019unobservable recommends $R^2_{\max}=1.3R^2_{\text{med}}$ based on external evidence from randomized experiments, but researchers should vary this choice, especially if $R^2_{\text{med}}$ is modest. @cinelli2020making re‑express the problem in partial‑$R^2$ space and propose the **robustness value**, implemented in the `sensemakr` package. @imbens2003sensitivity supply complementary contour‑plot tools.
+@oster2019unobservable recommends $R^2_{\max}=1.3R^2_{\text{med}}$ based on external evidence from randomized experiments, but researchers should vary this choice, especially if $R^2_{\text{med}}$ is modest. @cinelli2020making re‑express the problem in partial‑$R^2$ space and propose the **robustness value**, implemented in the `sensemakr` package. @imbens2003sensitivity supplies complementary contour‑plot tools.
 
 ------------------------------------------------------------------------
 
@@ -3474,7 +3492,7 @@ lalonde <- lalonde %>% mutate(log_re78 = log(re78 + 1))
 if (!("black" %in% names(lalonde))) {
   lalonde <- lalonde %>% mutate(
     black  = as.integer(race == "black"),
-    hispan = as.integer(race == "hispanic")
+    hispan = as.integer(race == "hispan")
   )
 }
 
@@ -3505,13 +3523,11 @@ vars <- c(
 )
 model_df <- lalonde %>% dplyr::select(all_of(vars)) %>% na.omit()
 
-R2_med <- summary(
-    lm(
-        log_re78 ~ treat + age + educ + black + hispan +
-            married + nodegr + re74 + re75,
-        data = model_df
-    )
-)$r.squared
+fit_short <- lm(log_re78 ~ treat, data = model_df)
+fit_med   <- lm(log_re78 ~ treat + age + educ + black + hispan +
+                    married + nodegr + re74 + re75,
+                data = model_df)
+R2_med <- summary(fit_med)$r.squared
 R2_max <- 1.3 * R2_med # Oster default upper bound
 
 ## β* (δ = 1) & δ* (β = 0) 
@@ -3539,12 +3555,17 @@ beta_val  <- beta_tbl  %>% filter(Name == "beta*")  %>% pull(Value)
 delta_val <- delta_tbl %>% filter(Name == "delta*") %>% pull(Value)
 
 list(
+  beta_short         = unname(coef(fit_short)["treat"]),
+  beta_med           = unname(coef(fit_med)["treat"]),
   bias_adjusted_beta = beta_val,
   explain_away_delta = delta_val
 )
 ```
 
-```{r, message=FALSE, warning=FALSE}
+The coefficient grows from $-0.14$ without controls to 0.89 with them, so the observed controls move the estimate up, and with $\delta = 1$ the bias-adjusted coefficient rises further, to about 1.36. The software reports the signed value of $\delta$, here about $-1.87$. The unobservables would have to be about 1.9 times as important as the observables, and work in the opposite direction, to bring the coefficient to exactly zero.
+
+```{r mm-oster-viz, dependson="cs_robomit", message=FALSE, warning=FALSE, fig.cap=c("Explain-away value of delta against the assumed maximum R-squared.", "Bootstrap distribution of the explain-away value of delta, with 90, 95 and 99 percent confidence bands.", "Bias-adjusted treatment coefficient against the assumed maximum R-squared, with delta equal to 1."), fig.alt=c("Line chart of delta against the maximum R squared from about 0.09 to 1. Delta rises steeply from about minus 3.8 to about minus 0.3 at 0.25, then flattens and stays just below zero.", "Histogram with an overlaid normal curve and shaded confidence bands. Most of the 100 bootstrap draws form a narrow spike near zero, but a few scattered draws reach from about minus 120 to 317. The normal curve is therefore much wider than the spike, and the outermost band runs from about minus 95 to 98.", "Line chart of the bias-adjusted coefficient against the maximum R squared. The coefficient rises almost in a straight line, from about 1 when the maximum is about 0.09 to about 36 when it is 1.")}
+set.seed(123)
 # 1.  δ* as Rmax varies (explain‑away curve)
 o_delta_rsq_viz(
   y   = "log_re78", x = "treat",
@@ -3581,9 +3602,9 @@ o_beta_rsq_viz(
 
 ```
 
-1.  **Explain‑away curve**: plots $\delta^*$ against a range of $R^2_{\max}$.
-2.  **Bootstrap histogram**: sampling distribution of $\delta^*$, with 90/95/99 % bands.
-3.  $\beta^*$ vs. $R^2_{\max}$: how the bias‑adjusted coefficient moves as you tighten or loosen the assumed upper bound on $R^2$.
+1.  **Explain‑away curve** (Figure \@ref(fig:mm-oster-viz-1)): plots $\delta^*$ against a range of $R^2_{\max}$.
+2.  **Bootstrap histogram** (Figure \@ref(fig:mm-oster-viz-2)): sampling distribution of $\delta^*$, with 90/95/99 % bands.
+3.  $\beta^*$ vs. $R^2_{\max}$ (Figure \@ref(fig:mm-oster-viz-3)): how the bias‑adjusted coefficient moves as you tighten or loosen the assumed upper bound on $R^2$.
 
 #### Breakdown Points and Endogenous Controls with `regsensitivity` {#sec-regsensitivity-breakdown}
 

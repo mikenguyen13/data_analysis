@@ -30,7 +30,7 @@ where $S_i$ is schooling, $A_i$ is ability unobserved by employers and researche
 
 The social return follows directly:
 
-\begin{equation}
+$$
 \delta^{\psi|S}_t = \lambda_t \beta.
 $$
 
@@ -42,12 +42,13 @@ $$
 
 and the posterior after $t$ signals is a weighted average
 
-$$
-\mathbb{E}[A_i \mid \mathcal{E}_{it}] = \theta_t \, \phi S_i + (1 - \theta_t) \, \bar{\xi}_i^{\,t},
-\qquad
+\begin{equation}
+\begin{gathered}
+\mathbb{E}[A_i \mid \mathcal{E}_{it}] = \theta_t \, \phi S_i + (1 - \theta_t) \, \bar{\xi}_i^{\,t}, \\
 \theta_t = \frac{1 - \kappa}{1 + (t - 1)\kappa},
 \qquad
 \kappa = \frac{\sigma_0^2}{\sigma_0^2 + \sigma_\varepsilon^2},
+\end{gathered}
 (\#eq:ht-posterior)
 \end{equation}
 
@@ -55,13 +56,13 @@ where $\sigma_0^2 = \operatorname{Var}(A \mid S)$ and $\bar{\xi}_i^{\,t}$ is the
 
 Log wages are
 
-\begin{equation}
+$$
 \ln W_{it} = \lambda_t \left( \beta + \theta_t \phi \right) S_i + \lambda_t (1 - \theta_t) \left( A_i + \bar{\varepsilon}_i^{\,t} \right) + \tilde{H}(t),
 $$
 
 so the private return is
 
-$$
+\begin{equation}
 \delta^{W|S}_t
 = \underbrace{\lambda_t \beta}_{\text{social return}}
 + \underbrace{\theta_t \, \lambda_t \, \phi}_{\text{signaling value}}.
@@ -166,13 +167,16 @@ sd_A   <- 0.40  # standard deviation of ability
 pi_D   <- 0.60  # first stage: extra years of schooling caused by the instrument
 gamma  <- 1.125 # years of schooling per standard deviation of ability
 sd_v   <- 2.00  # other schooling noise
-sd_eps <- sd_A * sqrt((1 - kappa) / kappa) # noise that delivers the chosen kappa
 T_max  <- 20
 lambda <- 1 + 0.15 * sin(seq(0, pi, length.out = T_max + 1)) # experience varying skill returns
 theta  <- function(t, k) (1 - k) / (1 + (t - 1) * k)
 
 # Slope employers use to read ability from schooling at entry (population projection)
 phi_emp <- (gamma * sd_A) / (pi_D^2 * 0.25 + gamma^2 + sd_v^2)
+
+# Signal noise that delivers the chosen kappa, which is defined by Var(A | S)
+sd_A_S <- sd_A * sqrt(1 - gamma^2 / (pi_D^2 * 0.25 + gamma^2 + sd_v^2))
+sd_eps <- sd_A_S * sqrt((1 - kappa) / kappa)
 
 simulate_sample <- function(n, beta, transparent) {
   D <- rbinom(n, 1, 0.5)
@@ -202,7 +206,7 @@ The schooling equation makes ability predict schooling, so the population projec
 
 Next, estimate a separate 2SLS regression at each experience level. The `split` argument of `fixest::feols` runs one regression per value of $t$.
 
-```{r ht-estimate}
+```{r ht-estimate, dependson="ht-simulate"}
 iv_by_t <- function(dt) {
   fits <- feols(logw ~ 1 | S ~ D, data = dt, split = ~t, vcov = "hetero")
   rbindlist(lapply(seq_along(fits), function(j) {
@@ -221,7 +225,7 @@ fitstat(feols(S ~ D, data = transparent_dt[t == 0]), "f")
 
 Step 1 recovers the experience profile of skill returns from the transparent arm. Step 2 removes it from the hidden arm and fits the learning curve.
 
-```{r ht-nlls}
+```{r ht-nlls, dependson="ht-estimate"}
 est_t[, lambda_hat := est / est[t == 0]]
 est_h <- merge(est_h, est_t[, .(t, lambda_hat)], by = "t")
 est_h[, adj := est / lambda_hat]
@@ -238,13 +242,13 @@ coef(fit_learning)
 
 Compare the estimates with the truth: $b_0 = \beta_h + \phi$, $b_\infty = \beta_h = 0.055$, and $\kappa = 0.5$. Here $\phi$ is the slope employers use at entry, which the code computes as `phi_emp` from the simulated schooling equation.
 
-```{r ht-truth-check}
+```{r ht-truth-check, dependson="ht-simulate"}
 c(true_b0 = beta_h + phi_emp, true_binf = beta_h, true_kappa = kappa)
 ```
 
-Finally, plot both arms against the model implied private and social returns. The shaded gap is the signaling value.
+Finally, plot both arms against the model implied private and social returns. The shaded gap in Figure \@ref(fig:ht-plot) is the signaling value.
 
-```{r ht-plot, fig.width = 7, fig.height = 4.5}
+```{r ht-plot, dependson="ht-nlls", fig.width = 7, fig.height = 4.5, fig.cap="Hidden and transparent instrument estimates of the return to schooling across experience, with the private and social returns implied by the model.", fig.alt="Chart of the return to schooling over 0 to 20 years of experience. The solid private return falls from about 0.14 to 0.08 within five years and then slowly to about 0.06. The dashed social return stays between about 0.054 and 0.062, so the shaded gap between the two shrinks from about 0.085 to 0.005. Hidden-instrument estimates follow the solid line. Transparent-instrument estimates start near 0.085 and stay between about 0.084 and 0.10."}
 cf <- coef(fit_learning)
 curve_dt <- data.table(t = 0:T_max)
 curve_dt[, `:=`(
@@ -263,14 +267,14 @@ ggplot() +
   labs(x = "Years of experience", y = "Return to one more year of schooling",
        shape = NULL,
        title = "Hidden and transparent IV estimates across experience",
-       subtitle = "Lines refer to the hidden sample. Solid: private return. Dashed: social return. Shaded: signaling value.") +
+       subtitle = "Lines refer to the hidden sample. Solid: private return. Dashed: social return.\nShaded: signaling value.") +
   theme_minimal(base_size = 11) +
   theme(legend.position = "bottom")
 ```
 
 A present value summary converts the experience profile into a single signaling share.
 
-```{r ht-pdv}
+```{r ht-pdv, dependson="ht-plot"}
 r <- 0.023
 disc <- (1 + r)^-(0:T_max)
 pdv_private <- sum(disc * curve_dt$private)

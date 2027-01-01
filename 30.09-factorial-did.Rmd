@@ -2,7 +2,7 @@
 
 Notation in this section follows the conventions of Table \@ref(tab:quasi-exp-notation) in the foundations chapter.
 
-Everything so far in this chapter has assumed that some units get treated and others do not. The [canonical 2x2 design](#sec-simple-difference-in-differences) needs a clean control group: a set of units that lives through the same calendar time but never receives the intervention. [Staggered adoption](#sec-modern-estimators-for-staggered-adoption) relaxes *when* units are treated but still relies on not-yet-treated or never-treated units as comparisons. Remove the untreated group entirely and the design appears to collapse.
+Almost everything so far in this chapter has assumed that some units get treated and others do not. The [canonical 2x2 design](#sec-simple-difference-in-differences) needs a clean control group: a set of units that lives through the same calendar time but never receives the intervention. [Staggered adoption](#sec-modern-estimators-for-staggered-adoption) relaxes *when* units are treated but still relies on not-yet-treated or never-treated units as comparisons. Remove the untreated group entirely and the design appears to collapse.
 
 Yet a large body of empirical work runs the difference-in-differences estimator in exactly that situation. A famine, a war, a financial crisis, a pandemic, a regulatory overhaul, or a platform policy change hits every unit in the sample. What varies across units is not exposure but a baseline characteristic measured before the event: how much social capital a county had, how anti-German a state was, how a bond was rated, how digitally mature a retailer was. Researchers regress the outcome on the interaction of that baseline factor with a post-event indicator inside a [two-way fixed effects](#sec-two-way-fixed-effects) model, report the interaction coefficient, and call the result a difference-in-differences estimate.
 
@@ -10,7 +10,7 @@ Numerically it is one. As a research design it is something else, and @xu2026fac
 
 ### The Design: An Event That Hits Everyone {#sec-fdid-design}
 
-@xu2026factorial catalogue six published studies that share this structure. The pattern is consistent enough that recognizing it is half the battle.
+@xu2026factorial discuss six studies that share this structure. Table \@ref(tab:fdid-examples) sets out what plays the role of the baseline factor, the event, and the outcome in each. The pattern is consistent enough that recognizing it is half the battle.
 
 | Study | Baseline factor $G$ | Event $Z$ | Outcome |
 |:------|:--------------------|:----------|:--------|
@@ -23,7 +23,7 @@ Numerically it is one. As a research design it is something else, and @xu2026fac
 
 Table: (\#tab:fdid-examples) Published studies with the factorial difference-in-differences structure. In each case the event reaches every unit, and cross-sectional variation comes from a pre-event characteristic rather than from treatment assignment.
 
-Read the fourth column of any of these papers and you will find causal language. Read the identification section and you will usually find only parallel trends. The gap between the two is what FDID formalizes.
+Read how papers like these describe their findings and you will usually find causal language. Read the identification section and you will usually find only parallel trends. The gap between the two is what FDID formalizes.
 
 The last row is the interesting exception. When Chinese regulators banned bonds rated below AAA from being pledged as collateral, AA and AA+ bonds lost eligibility while AA- bonds had never been eligible in the first place. The event technically touched everyone, but a subset of units was demonstrably unaffected by it. That extra piece of institutional knowledge is exactly what converts an FDID problem back into a canonical DID problem, as Section \@ref(sec-fdid-identification) makes precise.
 
@@ -89,7 +89,10 @@ $$
 The first is the effect of the event holding the baseline factor at $g$. The second is the effect of the baseline factor holding exposure at $z$. The third, the causal moderation, is the difference-in-differences of potential outcomes. Expanding it,
 
 $$
-\tau_{i,\text{cm}} = Y_{i,\text{post}}(1,1) - Y_{i,\text{post}}(1,0) - Y_{i,\text{post}}(0,1) + Y_{i,\text{post}}(0,0) = \tau_{i, G \mid Z = 1} - \tau_{i, G \mid Z = 0},
+\begin{aligned}
+\tau_{i,\text{cm}} &= Y_{i,\text{post}}(1,1) - Y_{i,\text{post}}(1,0) - Y_{i,\text{post}}(0,1) + Y_{i,\text{post}}(0,0) \\
+&= \tau_{i, G \mid Z = 1} - \tau_{i, G \mid Z = 0},
+\end{aligned}
 $$
 
 so $\tau_{i,\text{cm}}$ is symmetric in the two factors. "Social capital blunted the famine's effect on mortality" and "the famine amplified social capital's effect on mortality" are the same statement. This symmetry is the reason the design deserves the label factorial: $G$ and $Z$ enter the causal structure as two crossed factors, exactly as in a $2^2$ factorial experiment [@dasgupta2015causal; @zhaoding2021regression], with the crucial difference that one factor is never randomized and the other never varies.
@@ -139,7 +142,10 @@ $$
 Note that this holds $G$ fixed at its realized value. It restricts one object only, and it is exactly the assumption a pre-trend plot probes. The first identification result follows:
 
 $$
-\text{Universal exposure} + \text{no anticipation} + \text{canonical parallel trends} \;\Longrightarrow\; \tau_{\text{did}} = \tau_{\text{em}}.
+\begin{aligned}
+&\text{Universal exposure} + \text{no anticipation} + \text{canonical parallel trends} \\
+&\qquad \Longrightarrow\; \tau_{\text{did}} = \tau_{\text{em}}.
+\end{aligned}
 $$
 
 This is the central result, and it is a warning. Doing everything the DID literature tells you to do, passing every pre-trend test, gets you effect modification. It does not get you a causal effect of $G$, and it does not get you a causal effect of $Z$ either. In canonical DID the same two assumptions deliver the ATT because the control group's exposure effect is zero by construction. Strip away the clean control group and that free lunch disappears.
@@ -156,7 +162,7 @@ Then those units are exposed but unaffected, which is operationally the same as 
 
 #### Recovering causal moderation
 
-To move from $\tau_{\text{em}}$ to $\tau_{\text{cm}}$ you need a strictly stronger condition, **factorial parallel trends**:
+To move from $\tau_{\text{em}}$ to $\tau_{\text{cm}}$ you need a further condition, **factorial parallel trends**, which neither implies nor is implied by the canonical version:
 
 $$
 \mathbb{E}[\Delta Y_i(g, z) \mid G_i = 1] = \mathbb{E}[\Delta Y_i(g, z) \mid G_i = 0] \quad \text{for all } g, z \in \{0, 1\}.
@@ -184,16 +190,16 @@ $$
 
 That is, absent the famine, social capital would not have moved mortality on average. Under this condition $\tau_{\text{cm}} = \tau_{G \mid Z = 1}$, so the DID estimate becomes the average causal effect of $G$ during the event. This is a real restriction, and in the famine application it contradicts what the original authors argue, since clan networks plausibly affect mortality in ordinary times too.
 
-The roadmap is worth memorizing.
+Table \@ref(tab:fdid-roadmap) collects the results of @xu2026factorial in the form of a checklist. Each row is an estimand, and each column is an assumption. The first row needs the least, and every other row adds to it.
 
-| Estimand | Question in the famine example | Assumptions required |
-|:---|:---|:---|
-| $\tau_{\text{em}}$, effect modification | How did the famine's average effect on mortality differ between high and low social capital counties? | No anticipation, canonical parallel trends |
-| $\tau_{\text{att}}$, effect of exposure on $G = 1$ | What was the famine's average effect on mortality in high social capital counties? | Row 1, plus exclusion restriction on $Z$ for the $G = 0$ group |
-| $\tau_{\text{cm}}$, causal moderation | To what extent did high social capital mitigate the famine's effect on mortality? | Row 1, plus factorial parallel trends |
-| $\tau_{G \mid Z = 1}$, effect of $G$ given exposure | What was the average causal effect of social capital on mortality during the famine? | Row 3, plus exclusion restriction on $G$ absent the event |
+| Estimand | What it compares | NA and PT | Event has no effect when $G = 0$ | Factorial PT | $G$ has no effect without the event |
+|:-----------|:-------------------------|:------:|:----------:|:--------:|:----------:|
+| $\tau_{\text{em}}$ | Effect of the event across the two groups | Yes | | | |
+| $\tau_{\text{att}}$ | Event against no event, within $G = 1$ | Yes | Yes | | |
+| $\tau_{\text{cm}}$ | Effect of the event if $G$ were switched on or off | Yes | | Yes | |
+| $\tau_{G \mid Z = 1}$ | $G$ on against $G$ off, given the event | Yes | | Yes | Yes |
 
-Table: (\#tab:fdid-roadmap) Estimands, interpretations, and identifying assumptions under factorial difference-in-differences, following @xu2026factorial.
+Table: (\#tab:fdid-roadmap) Assumptions needed for each estimand under factorial difference-in-differences. NA stands for no anticipation and PT for parallel trends.
 
 The practical discipline this table imposes is simple. Decide which row you are in before you run the regression, and write the corresponding assumption into the paper. The estimator is the same in all four rows; only the warrant differs [@lundberg2021estimand].
 
@@ -238,8 +244,10 @@ Most applied papers do not run either OLS above. They run a two-way fixed effect
 
 $$
 \begin{aligned}
-\text{TWFE}_{*}: \quad & Y_{it} = b_G G_i \cdot 1\{t = \text{post}\} + b_X^\top X_i \cdot 1\{t = \text{post}\} + b_{GX}^\top G_i X_i \cdot 1\{t = \text{post}\} + \alpha_i + \xi_t + \epsilon_{it}, \\
-\text{TWFE}_{+}: \quad & Y_{it} = b_G G_i \cdot 1\{t = \text{post}\} + b_X^\top X_i \cdot 1\{t = \text{post}\} + \alpha_i + \xi_t + \epsilon_{it}.
+\text{TWFE}_{*}: \quad & Y_{it} = b_G G_i \cdot 1\{t = \text{post}\} + b_X^\top X_i \cdot 1\{t = \text{post}\} \\
+& \qquad + b_{GX}^\top G_i X_i \cdot 1\{t = \text{post}\} + \alpha_i + \xi_t + \epsilon_{it}, \\
+\text{TWFE}_{+}: \quad & Y_{it} = b_G G_i \cdot 1\{t = \text{post}\} + b_X^\top X_i \cdot 1\{t = \text{post}\} \\
+& \qquad + \alpha_i + \xi_t + \epsilon_{it}.
 \end{aligned}
 $$
 
@@ -247,7 +255,7 @@ With two periods these are algebraically identical to $\text{OLS}_{*}$ and $\tex
 
 ### Extensions {#sec-fdid-extensions}
 
-Consider first repeated cross sections. When a new sample of units is drawn each period, $\Delta Y_i$ is never observed at the unit level, but the target $\tau_{\text{did}}(x) = \mathbb{E}[\Delta Y_i \mid G_i = g, X_i = x]$ can still be assembled from $\mathbb{E}[Y_{it} \mid G_i = g, X_i = x]$ period by period. Panel and repeated cross sections are then two sampling schemes for one population estimand. Stratification and TWFE regression remain available; regressions run directly on $\Delta Y_i$ do not.
+Consider first repeated cross sections. When a new sample of units is drawn each period, $\Delta Y_i$ is never observed at the unit level, but the components $\mathbb{E}[\Delta Y_i \mid G_i = g, X_i = x]$ of the target $\tau_{\text{did}}(x)$ can still be assembled from $\mathbb{E}[Y_{it} \mid G_i = g, X_i = x]$ period by period. Panel and repeated cross sections are then two sampling schemes for one population estimand. Stratification and TWFE regression remain available; regressions run directly on $\Delta Y_i$ do not.
 
 Nested sampling is the second complication. Many applications define $G$ at a regional level while measuring outcomes on individuals inside those regions, as in @fouka2019immigrants. Three schemes are common: panel regions with panel individuals, panel regions with repeated cross-sectional individuals, and repeated cross sections at both levels. Across all three, stratification and TWFE regression remain valid at both the individual and the aggregated regional level, with standard errors clustered at the region. The open practical difficulty is that individual covariates may lack common support across periods, which has no clean solution yet.
 
@@ -308,7 +316,7 @@ dim(s_bin)
 
 Before any estimator runs, look at the two group means in Figure \@ref(fig:fdid-raw-means).
 
-```{r fdid-raw-means, fig.cap="County mortality by social capital group, 1954 to 1966. Shading marks the famine years and the dashed line marks the 1957 reference year. Both groups spike, which is what universal exposure looks like: there is no flat control series anywhere in this figure. What the DID estimator picks up is the difference in the size of the two spikes.", fig.width=6.5, fig.height=4}
+```{r fdid-raw-means, fig.cap="County mortality by social capital group, 1954 to 1966. Shading marks the famine years and the dashed line marks the 1957 reference year. Both groups spike, which is what universal exposure looks like: there is no flat control series anywhere in this figure. What the DID estimator picks up is the difference in the size of the two spikes.", fig.width=6.5, fig.height=4, fig.alt="Two lines of deaths per 1,000 people for counties with high and low social capital. Both lines stay near 12 from 1954 to 1957, climb steeply to a peak in 1960, and return to about 11 by 1962. The peak is about 32 for counties with low social capital and about 27 for counties with high social capital."}
 famine %>%
   group_by(year, group = if_else(G_bin == 1, "High social capital",
                                  "Low social capital")) %>%
@@ -362,11 +370,11 @@ knitr::kable(
 )
 ```
 
-The point estimates in Table \@ref(tab:fdid-table1) reproduce the published table to two decimals. @xu2026factorial report $-2.32$, $-2.92$, and $-2.79$ for the famine years in Panel A, and $-5.85$, $-5.14$, and $-10.11$ in Panel B; the corresponding entries above are $-2.32$, $-2.93$, and $-2.80$, and $-5.85$, $-5.15$, and $-10.16$. The confidence intervals differ slightly because the table above uses the robust sandwich while the paper bootstraps, a gap closed in the next subsection. Substantively, high social capital counties saw roughly three fewer deaths per thousand people per year during the famine, close to twelve fewer deaths per thousand over the four-year episode.
+The famine-year point estimates in Table \@ref(tab:fdid-table1) reproduce the published table closely, with differences of at most 0.05. @xu2026factorial report $-2.32$, $-2.92$, and $-2.79$ for the famine years in Panel A, and $-5.85$, $-5.14$, and $-10.11$ in Panel B; the corresponding entries above are $-2.32$, $-2.93$, and $-2.80$, and $-5.85$, $-5.15$, and $-10.16$. The confidence intervals differ slightly because the table above uses the robust sandwich while the paper bootstraps, a gap closed in the next subsection. Substantively, high social capital counties saw roughly three fewer deaths per thousand people per year during the famine, close to twelve fewer deaths per thousand over the four-year episode.
 
 Three features of this table carry the substantive lesson.
 
-The pre-famine window is a placebo. All three estimates sit near $+0.3$ with intervals straddling zero, which is evidence for canonical parallel trends and therefore evidence that the famine-year number is $\tau_{\text{em}}$. It is not evidence for factorial parallel trends, because no observable pre-trend can speak to the counterfactual-$g$ potential outcomes that assumption restricts.
+The pre-famine window is a placebo. In Panel A all three estimates sit near $+0.3$ with intervals straddling zero, which is evidence for canonical parallel trends and therefore evidence that the famine-year number is $\tau_{\text{em}}$. It is not evidence for factorial parallel trends, because no observable pre-trend can speak to the counterfactual-$g$ potential outcomes that assumption restricts. Panel B is less clean. The unadjusted placebo estimate is $1.02$ with an interval of $[0.05, 2.00]$, which excludes zero, while the intervals of the two covariate-adjusted estimates include it.
 
 The post-famine window is small but nonzero, suggesting the famine's mortality consequences did not fully dissipate by 1966.
 
@@ -435,7 +443,7 @@ The pairs agree to the last reported digit. A TWFE regression of the outcome wit
 
 Estimating the contrast year by year against the 1957 reference produces the FDID analogue of an [event study](#sec-event-studies).
 
-```{r fdid-dynamic, fig.cap="Year-by-year FDID estimates against the 1957 reference, from the interacted specification with centered covariates. The contrast is small before the famine, troughs in 1959 and 1960, and leaves a smaller negative gap after the famine ends. The near-flat pre-period supports canonical parallel trends, so these are estimates of effect modification unless factorial parallel trends is additionally assumed.", fig.width=6.5, fig.height=4}
+```{r fdid-dynamic, fig.cap="Year-by-year FDID estimates against the 1957 reference, from the interacted specification with centered covariates. The contrast is small before the famine, troughs in 1959 and 1960, and leaves a smaller negative gap after the famine ends. The near-flat pre-period supports canonical parallel trends, so these are estimates of effect modification unless factorial parallel trends is additionally assumed.", fig.width=6.5, fig.height=4, fig.alt="Coefficient plot by year with confidence intervals. The estimate is about 1.0 in 1954, close to zero in 1955 and 1956, and falls to about minus 3.6 in 1959 and minus 5.8 in 1960. It returns to near zero in 1962 and then stays between about minus 0.4 and minus 0.8 through 1966. The intervals are widest in 1959 and 1960."}
 fit_dyn <- fdid(s_bin, tr_period = 1958:1961, ref_period = 1957,
                 method = "ols2", entire_period = c(1954:1956, 1958:1966))
 
@@ -455,7 +463,7 @@ ggplot(dyn, aes(year, Estimate)) +
   scale_x_continuous(breaks = seq(1954, 1966, 2))
 ```
 
-The shape in Figure \@ref(fig:fdid-dynamic) is what the original paper reports: a deep trough in 1959 and 1960 when the famine was most severe, and a partial but incomplete recovery afterwards. The pre-period deserves a closer look than it usually gets. The 1955 and 1956 estimates are indistinguishable from zero, but 1954 sits at about $+1.0$ with an interval that excludes zero. Relative to the famine-year magnitudes of $-3.6$ and $-5.8$ this is small, and it points in the direction that would understate the famine-year contrast rather than manufacture it. Still, it is a real deviation, and the honest reading is that canonical parallel trends is well supported over the immediate pre-period and shakier over the longer one. This is precisely the kind of judgment call that the [placebo tests](#sec-placebo-test-did) and [partial identification tools](#sec-partial-identification-did) discussed later in this chapter are designed to discipline.
+The shape in Figure \@ref(fig:fdid-dynamic) is what the original paper reports: a deep trough in 1959 and 1960 when the famine was most severe, and a partial but incomplete recovery afterwards. The pre-period deserves a closer look than it usually gets. The 1955 and 1956 estimates are indistinguishable from zero, but 1954 sits at about $+1.0$ with an interval that excludes zero. Relative to the famine-year magnitudes of $-3.6$ and $-5.8$ this is small, but it points in the same direction as the famine-year contrast. The gap between high and low social capital counties fell by about 1.0 between 1954 and 1957, and a continuation of that fall would exaggerate the estimated moderation. It is a real deviation, and the honest reading is that canonical parallel trends is well supported over the immediate pre-period and shakier over the longer one. This is precisely the kind of judgment call that the [placebo tests](#sec-placebo-test-did) and [partial identification tools](#sec-partial-identification-did) discussed later in this chapter are designed to discipline.
 
 #### Bootstrap inference
 
@@ -526,7 +534,7 @@ sens$bounds %>%
   )
 ```
 
-The robustness value says an unobserved confounder would have to explain roughly twelve percent of the residual variance of both social capital and the mortality change to drive the estimate to zero, and about six percent to render it statistically indistinguishable from zero. The benchmark rows put that in perspective: a confounder three times as strong as county education, the most predictive observed covariate, still leaves a clearly negative estimate with an interval excluding zero.
+The robustness value says an unobserved confounder would have to explain roughly twelve percent of the residual variance of both social capital and the mortality change to drive the estimate to zero, and about six percent to render it statistically indistinguishable from zero. The benchmark rows put that in perspective: a confounder three times as strong as county education, the benchmarked covariate most strongly related to social capital, still leaves a clearly negative estimate with an interval excluding zero.
 
 That is reassuring, and it is also exactly as far as the data can take you. Sensitivity analysis bounds the damage from a confounder of a given strength; it cannot rule out one that is stronger. The causal-moderation reading of this estimate rests on a judgment, informed but ultimately untestable, that no such confounder exists.
 
@@ -534,7 +542,7 @@ That is reassuring, and it is also exactly as far as the data can take you. Sens
 
 The gap between $\tau_{\text{em}}$ and $\tau_{\text{cm}}$ can sound like scholastic hair-splitting. It is not. Under a plausible data-generating process the two can differ in sign, so that an analyst reading a DID estimate as causal moderation reaches the opposite of the truth. The following simulation, which goes beyond the paper's own exposition, makes that concrete.
 
-Construct a world in which canonical parallel trends holds exactly but factorial parallel trends fails. Let $U_i$ be an unobserved county attribute (call it institutional capacity). Social capital is assigned as a function of $U_i$. Absent the event, outcome trends are unrelated to $U_i$, so canonical parallel trends holds and any pre-trend test passes. But the *sensitivity to the event*, $\theta_i$, is increasing in $U_i$: places with more institutional capacity happen to be places where the shock bites harder. The true causal moderation $\delta$ is set to $-1$, so intervening to raise social capital genuinely softens the blow.
+Construct a world in which canonical parallel trends holds exactly but factorial parallel trends fails. The outcome is a harmful one, such as mortality, and on average the event raises it. Let $U_i$ be an unobserved county attribute (call it institutional capacity). Social capital is assigned as a function of $U_i$. Absent the event, outcome trends are unrelated to $U_i$, so canonical parallel trends holds and any pre-trend test passes. But the *sensitivity to the event*, $\theta_i$, is increasing in $U_i$: places with more institutional capacity happen to be places where the shock bites harder. The true causal moderation $\delta$ is set to $-1$, so intervening to raise social capital genuinely softens the blow.
 
 ```{r fdid-simulation}
 sim_once <- function(n = 4000, lambda = 2, delta = -1) {
@@ -542,7 +550,7 @@ sim_once <- function(n = 4000, lambda = 2, delta = -1) {
   G     <- rbinom(n, 1, plogis(1.5 * U))
   mu    <- rnorm(n, 10, 2)          # unit level
   trend <- rnorm(n, 0.5, 1)         # trend absent the event, independent of G
-  theta <- -3 + lambda * U          # effect of exposure when G = 0
+  theta <- 3 + lambda * U           # effect of exposure when G = 0
 
   Y_pre  <- mu + 1.0 * G
   Y_post <- mu + 1.0 * G + trend + (theta + delta * G) * 1
@@ -563,7 +571,7 @@ grid <- lapply(c(0, 0.5, 1, 1.5, 2), function(l) {
 round(grid, 3)
 ```
 
-```{r fdid-simulation-plot, fig.cap="Simulation in which canonical parallel trends holds by construction while factorial parallel trends fails increasingly with lambda. The DID estimate tracks effect modification exactly and diverges from the true causal moderation, crossing zero and changing sign. Adjusting for the confounder that drives the violation restores the causal quantity.", fig.width=6.5, fig.height=4}
+```{r fdid-simulation-plot, fig.cap="Simulation in which canonical parallel trends holds by construction while factorial parallel trends fails increasingly with lambda. The DID estimate tracks effect modification exactly and diverges from the true causal moderation, crossing zero and changing sign. Adjusting for the confounder that drives the violation restores the causal quantity.", fig.width=6.5, fig.height=4, fig.alt="Line chart of three quantities against lambda from 0 to 2. The difference-in-differences estimate rises in a straight line from minus 1 to about 1.1 and crosses zero just before lambda equals 1. The true causal moderation is flat at minus 1, and the estimate that adjusts for the confounder lies on top of it."}
 grid %>%
   select(lambda, `DID estimate` = did, `True causal moderation` = cm,
          `Adjusted for U` = adj) %>%

@@ -21,13 +21,13 @@ The Bayesian version writes the same mean structure but completes it into a gene
 $$
 \begin{aligned}
 Y_{it} \mid \alpha_i, \gamma_t, \tau &\;\sim\; \mathcal{N}\!\bigl(\alpha_i + \gamma_t + \tau\, W_{it},\; \sigma^2\bigr), \\
-\alpha_i &\;\sim\; \mathcal{N}\!\bigl(\mu_\alpha,\; \sigma_\alpha^2\bigr), \\
-\gamma_t &\;\sim\; \mathcal{N}\!\bigl(\mu_\gamma,\; \sigma_\gamma^2\bigr), \\
+\alpha_i &\;\sim\; \mathcal{N}\!\bigl(\mu_\alpha + \psi\, \text{Treated}_i,\; \sigma_\alpha^2\bigr), \\
+\gamma_t &\;\sim\; \mathcal{N}\!\bigl(0,\; s_\gamma^2\bigr), \\
 \tau &\;\sim\; \mathcal{N}\!\bigl(0,\; \sigma_\tau^2\bigr),
 \end{aligned}
 $$
 
-with weakly informative hyperpriors on the variance components such as half-normal or half-Student-t distributions on $\sigma$, $\sigma_\alpha$, $\sigma_\gamma$ [@gelman2006prior]. Two features distinguish this from the frequentist regression. First, the unit and period effects are now drawn from common distributions rather than being free parameters; this is the random-effects or partial-pooling structure that the Bayesian framework handles naturally. Second, the treatment effect $\tau$ carries its own prior, which the analyst chooses to reflect substantive knowledge about plausible effect magnitudes.
+where $\text{Treated}_i$ indicates membership in the treated group and $s_\gamma$ is a fixed large value, so that the period effects are left essentially free. Weakly informative hyperpriors such as half-normal or half-Student-t distributions go on the variance components $\sigma$ and $\sigma_\alpha$ [@gelman2006prior]. Two features distinguish this from the frequentist regression. First, the unit effects are now drawn from a common distribution rather than being free parameters, which is the random-effects or partial-pooling structure that the Bayesian framework handles naturally. This is a substantive change, not only a computational one. Giving every unit the same prior mean would assume that unit levels are unrelated to treatment, which DiD does not assume, and would pull $\tau$ toward the cross-sectional comparison whenever treated units start from a different level. The term $\psi\, \text{Treated}_i$ gives the treated group its own mean level and so keeps the DiD comparison. With several adoption cohorts, a set of cohort indicators plays the same role. Second, the treatment effect $\tau$ carries its own prior, which the analyst chooses to reflect substantive knowledge about plausible effect magnitudes.
 
 Inference targets the posterior distribution
 
@@ -48,7 +48,7 @@ For continuous outcomes measured on a standardized scale, a normal prior centere
 
 ### Partial pooling for heterogeneous and staggered effects
 
-The setting where the Bayesian framework earns its keep is the modern staggered-adoption design, where units adopt treatment at different times and the effect may differ by adoption cohort and by time since adoption. The frequentist literature has documented that the naive two-way fixed-effects regression delivers a treatment-effect estimate that is a weighted average of cohort-by-period effects with weights that can be negative, producing estimates that need not lie in the convex hull of the underlying effects [@goodman2021difference; @sun2021estimating; @callaway2021difference]. The recommended frequentist remedy is to estimate each cohort-by-period effect separately and then aggregate with sensible nonnegative weights.
+The setting where the Bayesian framework earns its keep is the modern staggered-adoption design, where units adopt treatment at different times and the effect may differ by adoption cohort and by time since adoption. The frequentist literature has documented that the naive two-way fixed-effects regression delivers a treatment-effect estimate that is a weighted average of cohort-by-period effects with weights that can be negative, producing estimates that need not lie in the convex hull of the underlying effects [@de2020two; @goodman2021difference; @sun2021estimating]. The recommended frequentist remedy is to estimate each cohort-by-period effect separately and then aggregate with sensible nonnegative weights.
 
 The Bayesian analogue estimates the disaggregated effects but adds a hierarchical layer that pools them. Let $\tau_{g,e}$ denote the effect for cohort $g$ (the group that adopts in period $g$) at event time $e$ (periods since adoption). A hierarchical model writes
 
@@ -84,12 +84,16 @@ The `brms` package provides a formula interface to Stan that expresses these mod
 ```{r, eval = FALSE}
 library(brms)
 
-# panel: outcome y, unit id, period t, cohort g, event time e (NA pre-treatment),
+# panel: outcome y, unit id, period t, cohort g (0 if never treated),
+# event time e (NA before treatment and for never-treated units),
 # treatment indicator w (1 when actively treated)
+panel$treated <- as.integer(panel$g > 0)
+panel$ev <- factor(ifelse(is.na(panel$e), "none", panel$e))
 
-# Two-way fixed effects with a single treatment effect and weakly informative priors
+# Single treatment effect. The treated indicator lets treated units start from
+# a different level, and factor(t) leaves the period effects unpooled
 fit_simple <- brm(
-    y ~ w + (1 | id) + (1 | t),
+    y ~ w + treated + factor(t) + (1 | id),
     data   = panel,
     prior  = c(
         prior(normal(0, 1),       class = "b",  coef = "w"),
@@ -99,12 +103,15 @@ fit_simple <- brm(
     chains = 4, cores = 4, iter = 2000, seed = 1
 )
 
-# Hierarchical staggered design: cohort-by-event-time effects pooled toward an
-# event-time profile via a varying-slope term over event time within cohort
+# Hierarchical staggered design. All rows are kept, because the untreated ones
+# identify the counterfactual. The slope on w varies by event time (ev) and by
+# cohort-by-event-time cell (g:ev), and is zero for untreated rows
 fit_staggered <- brm(
-    y ~ 1 + (1 | id) + (1 | t) + (1 + factor(e) | g),
-    data   = subset(panel, !is.na(e)),
+    y ~ w + factor(g) + factor(t) + (1 | id) +
+        (0 + w | ev) + (0 + w | g:ev),
+    data   = panel,
     prior  = c(
+        prior(normal(0, 1),       class = "b",  coef = "w"),
         prior(student_t(3, 0, 2), class = "sd"),
         prior(student_t(3, 0, 2), class = "sigma")
     ),
@@ -113,11 +120,11 @@ fit_staggered <- brm(
 
 # Posterior summaries and a credible interval for the treatment effect
 summary(fit_simple)
-posterior_interval(fit_simple, pars = "b_w", prob = 0.95)
+posterior_interval(fit_simple, variable = "b_w", prob = 0.95)
 
 # Posterior probability that the effect exceeds a decision threshold
 draws <- as_draws_df(fit_simple)
 mean(draws$b_w > 0.10)
 ```
 
-The first model recovers a single treatment effect with partial pooling on the unit and period intercepts. The second lets each cohort carry its own event-time profile while shrinking those profiles toward a common shape, which is the disaggregate-then-pool strategy that the staggered-DiD literature recommends, implemented in one coherent probability model.
+The first model recovers a single treatment effect with partial pooling on the unit intercepts. The second lets each cohort carry its own event-time profile while shrinking those profiles toward a common shape. The coefficient on `w` is $\mu_\theta$, adding the `ev` term gives $\theta_e$, and adding the `g:ev` term gives $\tau_{g,e}$, so $\kappa$ and $\omega$ are the standard deviations of the two varying slopes. This keeps the disaggregate-first logic that the staggered-DiD literature recommends and adds pooling, in one coherent probability model.

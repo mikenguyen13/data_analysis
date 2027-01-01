@@ -4,7 +4,7 @@ Distance is the most heavily used instrument in applied economics, and it is the
 referee is most likely to have seen before. The reason is practical. Administrative data
 almost always record where a person lives and where the relevant facility sits, so the
 instrument can be constructed after the fact at no cost, it varies continuously, and it has
-an economic interpretation that any reader accepts immediately: travelling further is more
+an economic interpretation that any reader accepts immediately: traveling further is more
 expensive, so people who live further away take up less of whatever the facility supplies.
 Section \@ref(sec-workhorse-instruments) lists proximity as one of the workhorse families;
 this section develops it, because the arguments that decide whether a distance instrument
@@ -50,7 +50,7 @@ It is an argument about residential sorting and facility siting.
 
 | Setting | Distance measure | Instruments for | Representative study |
 |------------------|------------------|------------------|------------------|
-| Returns to schooling | Grew up near a four-year college | Years of education | @card2001estimating |
+| Returns to schooling | Grew up near a four-year college | Years of education | @card1995using |
 | Intergenerational human capital | College openings in the county at age 17 | Mother's education | @currie2003mother |
 | Comparative effectiveness in medicine | Differential distance to a hospital with catheterization capability | Intensive cardiac treatment | @mcclellan1994does |
 | Neonatal care | Excess travel time to a high-level neonatal intensive care unit | Delivery at a high-level unit | @baiocchi2010building |
@@ -69,9 +69,8 @@ reminder that a distance instrument is only as good as the measurement behind it
 #### Replication: College Proximity and the Return to Schooling
 
 The canonical application instruments years of schooling with an indicator for having grown up
-near a four-year college. The design and the data come from Card's work on the returns to
-schooling, developed at length in @card2001estimating, using the National Longitudinal Survey
-of Young Men. The data ship with the `ivreg` package, so the entire exercise is reproducible.
+near a four-year college. The design and the data come from @card1995using, who uses the
+National Longitudinal Survey of Young Men. The data ship with the `ivreg` package, so the entire exercise is reproducible.
 
 ```{r distiv-data, message=FALSE, warning=FALSE}
 library(ivreg)
@@ -116,7 +115,7 @@ HC <- function(m) vcovHC(m, type = "HC1")
 modelsummary(
   list("OLS" = ols, "First stage" = first, "Reduced form" = rform,
        "IV" = iv, "IV + background" = ivfam),
-  vcov = HC,
+  vcov = "HC1",
   stars = TRUE,
   gof_omit = "IC|Log|Adj|RMSE|F$",
   coef_map = c(education = "Years of education",
@@ -257,7 +256,7 @@ colleges, a two log point direct effect is not an extravagant hypothesis. The de
 informative, but it is fragile in a way that the first-stage $F$ statistic does not reveal.
 
 Finally, proximity to a two-year college provides a second instrument, which makes the model
-overidentified and licenses a Hansen $J$ test.
+overidentified and licenses an overidentification test.
 
 ```{r distiv-overid, message=FALSE, warning=FALSE}
 ivboth <- ivreg(f(paste("lwage ~ education +", base, "| near4 + near2 +", base)),
@@ -265,7 +264,8 @@ ivboth <- ivreg(f(paste("lwage ~ education +", base, "| near4 + near2 +", base))
 summary(ivboth, diagnostics = TRUE)$diagnostics
 ```
 
-The $J$ statistic does not reject at conventional levels. As the discussion of overidentification
+The Sargan statistic, the version of the $J$ test that assumes homoskedastic errors, does not
+reject at conventional levels ($p = 0.10$). As the discussion of overidentification
 tests earlier in this chapter stresses, and as Section \@ref(sec-instruments-disagree) develops,
 that is consistent with both instruments being valid and also consistent with both being invalid
 in the same direction, which is exactly the scenario a sorting story predicts, since two-year and

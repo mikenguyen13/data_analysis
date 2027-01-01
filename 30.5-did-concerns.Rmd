@@ -8,7 +8,7 @@ A useful way to organize the rest of this chapter is to recognize that "what cou
 
 ### Multiple Treatments
 
-In some settings, researchers encounter **two (or more) treatments** rather than a single treatment-and-control comparison. This is more than a notational nuisance: with multiple treatments operating on overlapping populations, the standard DiD machinery can collapse identification onto contrasts the analyst did not intend, and the apparent treatment effect can shift depending on which group is implicitly used as a control. @fricke2017identification provides a careful treatment of the identification challenges that arise in this setting, and the principles below distil the practical implications.
+In some settings, researchers encounter **two (or more) treatments** rather than a single treatment-and-control comparison. This is more than a notational nuisance: with multiple treatments operating on overlapping populations, the standard DiD machinery can collapse identification onto contrasts the analyst did not intend, and the apparent treatment effect can shift depending on which group is implicitly used as a control. @fricke2017identification provides a careful treatment of the identification challenges that arise in this setting, and the principles below distill the practical implications.
 <!-- @de2023two provides a **video tutorial** ([YouTube](https://www.youtube.com/watch?v=UHeJoc27qEM&ab_channel=TaylorWright)) and **code** ([Google Drive](https://drive.google.com/file/d/156Fu73avBvvV_H64wePm7eW04V0jEG3K/view)) for implementing multiple-treatment DiD models. -->
 
 **Key Principles When Dealing with Multiple Treatments**
@@ -19,9 +19,9 @@ In some settings, researchers encounter **two (or more) treatments** rather than
 
 2.  **Never use one treated group as a control for the other.**
 
-    -   Running separate regressions for each treatment group can lead to biased estimates because each treatment group may differ systematically from the control group in ways that a separate model cannot fully capture.
+    -   If one treated group serves as the control for another, the comparison subtracts the second group's own treatment effect, so the estimate mixes the two effects.
 
-3.  **Compare the significance of treatment effects** ($\delta_1$ vs. $\delta_2$).
+3.  **Test whether the treatment effects differ** ($\delta_1$ vs. $\delta_2$).
 
     -   Instead of assuming equal effects, we should formally test whether the effects of the two treatments are statistically different using an F-test or Wald test:
 
@@ -97,12 +97,12 @@ In some cases, treatments differ not just in type, but also in intensity (e.g., 
 Rather than coding separate dummies for each treatment group, we define a multi-valued treatment variable:
 
 $$
-Y_{it} = \alpha + \sum_{j=1}^{J} \beta_j (Treatment_j \times Post_t) + \lambda Post_t + \epsilon_{it}
+Y_{it} = \alpha + \sum_{j=1}^{J} \gamma_j Treatment_{ij} + \lambda Post_t + \sum_{j=1}^{J} \beta_j (Treatment_{ij} \times Post_t) + \epsilon_{it}
 $$
 
 where:
 
--   $Treatment_j$ is a categorical variable indicating whether an individual belongs to the control group, low-intensity treatment, or high-intensity treatment.
+-   $Treatment_{ij}$ equals one if individual $i$ belongs to intensity level $j$ (for example, low or high), with the control group as the omitted category.
 -   This approach allows for cleaner implementation and avoids excessive interaction terms.
 
 This approach has the advantage of:
@@ -127,7 +127,7 @@ A possible solution is to use an intention-to-treat (ITT) approach, where treatm
 
 -   With multiple treatments, we must check pre-trends separately for each treated group against the control group.
 
--   If pre-treatment trends are not parallel, we may need to adopt alternative methods such as [synthetic control](#sec-synthetic-control) models or event study analyses.
+-   If pre-treatment trends are not parallel, we may need to adopt alternative methods such as [synthetic control](#sec-synthetic-control) or the sensitivity analysis in Section \@ref(sec-partial-identification-did).
 
 It is worth noting how multiple-treatment settings interact with the staggered-adoption literature. Once treatments differ in timing as well as in type, the pathologies surveyed in Section \@ref(sec-multiple-periods-and-variation-in-treatment-timing) reappear: each treated arm becomes both a treated unit relative to the never-treated and a potential "forbidden comparison" for some other arm in a [two-way fixed-effects](#sec-two-way-fixed-effects) regression. Reaching for the [group-time average treatment effect](#sec-group-time-average-treatment-effects-callaway2021difference) framework, the [cohort ATT](#sec-cohort-average-treatment-effects-sun2021estimating) estimator, or the [stacked DiD](#sec-stacked-difference-in-differences) design is often more defensible than trying to extend the canonical interaction model to many treatment arms by hand.
 
@@ -171,8 +171,8 @@ $$ where:
 
 ### Interpreting the Results
 
--   If $\theta$ is statistically significant, it suggests that mediation is occurring (i.e., the treatment affects the outcome partly through the mediator).
--   If $\delta'$ is smaller than $\delta$, this indicates that part of the treatment effect is explained by the mediator. The remaining portion of $\delta'$ represents the direct effect.
+-   Mediation requires both that the treatment moves the mediator ($\delta \neq 0$) and that the mediator moves the outcome ($\theta \neq 0$). The indirect effect is the product $\theta \times \delta$, and inference should target that product, for example with a bootstrap.
+-   If $\delta'$ is smaller in magnitude than the total effect of the treatment on the outcome (the coefficient on $Treat_i \times Post_t$ when $M_{it}$ is left out), part of the treatment effect runs through the mediator. The coefficient $\delta'$ is the direct effect.
 
 Thus, we can decompose the total treatment effect as:
 
@@ -291,7 +291,7 @@ DiD is appropriate when:
 
 Avoid using DiD when:
 
--   Treatment assignment is not random or quasi-random
+-   Treatment assignment responds to time-varying shocks or to expected changes in the untreated outcome
 
 -   Unobserved confounders may cause the groups to evolve differently over time
 
@@ -307,8 +307,8 @@ Testing Parallel Trends: [Prior Parallel Trends Test](#prior-parallel-trends-tes
 
 3.  **Exogenous Treatment Assignment**
 
--   Treatment should not be assigned based on potential outcomes.
--   Ideally, assignment should be as good as random, conditional on observables.
+-   Treatment assignment may depend on stable differences between units, but it should not depend on how the untreated outcome would have changed.
+-   Random assignment, possibly conditional on observables, is sufficient for this but not necessary.
 
 4.  **Stable Composition of Groups (No Attrition or Spillover)**
 
@@ -324,7 +324,7 @@ Testing Parallel Trends: [Prior Parallel Trends Test](#prior-parallel-trends-tes
 
 -   Assumption: The units (e.g., individuals, firms, regions) in the treatment and control groups are drawn from the same population, or at least from populations that would follow parallel trends in the absence of treatment.
 
--   Implication: Ensures external validity. It allows the DID estimator to generalize to the population of interest and prevents selection bias that would arise if treated and control units were systematically different at baseline.
+-   Implication: Ensures external validity. It allows the DID estimate to generalize to the population of interest. It does not remove systematic differences between treated and control units, which parallel trends handles as long as they are stable over time.
 
 7.  **Overlap (also called Common Support)**
 
@@ -385,19 +385,19 @@ The parallel trends assumption ensures that, absent treatment, the treated and c
 
 A formal test for pre-trends uses the event-study model:
 
-$$ Y_{it} = \alpha + \sum_{k=-K}^{K} \beta_k 1(T = k) + X_{it} \gamma + \lambda_i + \delta_t + \epsilon_{it} $$
+$$ Y_{it} = \sum_{k \neq -1} \beta_k 1(t - G_i = k) + X_{it} \gamma + \lambda_i + \delta_t + \epsilon_{it} $$
 
 where:
 
--   $1(T = k)$ are time dummies for periods before and after treatment.
+-   $1(t - G_i = k)$ indicates that unit $i$ is $k$ periods from its treatment date $G_i$. It is zero for units that are never treated, and $k = -1$ is the omitted reference period.
 
--   $\beta_k$ captures deviations in outcomes before treatment; these should be statistically indistinguishable from zero if parallel trends hold.
+-   For $k < 0$, $\beta_k$ captures deviations in outcomes before treatment. These should be statistically indistinguishable from zero if parallel trends hold.
 
 -   $\lambda_i$ and $\delta_t$ are unit and time fixed effects.
 
 -   $X_{it}$ are optional covariates.
 
-**Violation of parallel trends** occurs if pre-treatment coefficients ($\beta_k$ for $k < 0$) are statistically significant.
+**A violation of parallel trends** is indicated if pre-treatment coefficients ($\beta_k$ for $k < 0$) are statistically significant.
 
 3.  **Statistical Test for Pre-Treatment Trend Differences**
 
@@ -420,7 +420,7 @@ where:
     -   Large sample size driving statistical significance.
     -   Small deviations in one period disrupting an otherwise stable trend.
 
-While time fixed effects can partially address violations of parallel trends (and are commonly used in modern research), they may also absorb part of the treatment effect, especially when treatment effects vary over time [@wolfers2003business].
+While unit-specific or group-specific time trends can partially address violations of parallel trends, they may also absorb part of the treatment effect, especially when treatment effects vary over time [@wolfers2006did].
 
 ------------------------------------------------------------------------
 
@@ -450,42 +450,38 @@ od <- causaldata::organ_donations %>%
     dplyr::mutate(California = State == 'California')
 ```
 
-```{r causalverse-plot-par-trends, fig.cap="Parallel trends for the rate outcome between California and control units.", fig.alt='Line plot showing parallel trends between California (treated) and control units over time quarters, displaying the Rate metric without confidence intervals'}
-# use my package
+```{r causalverse-plot-par-trends, fig.cap="Parallel trends for the rate outcome between California and control units.", fig.alt="Line chart of the average rate over three pre-treatment quarters. The control units stay near 0.44 to 0.45 and California stays near 0.27. Both lines are almost flat, so the gap of about 0.17 hardly changes."}
+# Plot group means over time with causalverse (one plot per metric)
 causalverse::plot_par_trends(
     data = od,
     metrics_and_names = list("Rate" = "Rate"),
     treatment_status_var = "California",
     time_var = list(Quarter_Num = "Time"),
     display_CI = F
-)
+)[[1]]
 ```
 
-```{r fig-parallel-trends-manual, fig.cap='Manual parallel trends plot showing average rates.', fig.alt='Line plot displaying average Rate values across quarters, with separate lines for California (treated) and control groups, using AMA theme styling'}
-# do it manually
-# always good but plot the dependent out
+```{r fig-parallel-trends-manual, fig.cap='Manual parallel trends plot showing average rates.', fig.alt="Line chart of the average rate by quarter for quarters 1 to 3. The line for units outside California stays near 0.44 to 0.45, and the line for California rises slightly from about 0.267 to 0.274. The two lines are nearly parallel."}
+# Plot the average outcome by group and quarter
 od |>
     # group by treatment status and time
     dplyr::group_by(California, Quarter) |>
     dplyr::summarize_all(mean) |>
     dplyr::ungroup() |>
-    # view()
-    
     ggplot2::ggplot(aes(x = Quarter_Num, y = Rate, color = California)) +
     ggplot2::geom_line() +
     causalverse::ama_theme()
 ```
 
-Figures \@ref(fig:causalverse-plot-par-trends) and \@ref(fig:fig-parallel-trends-manual) show the raw outcomes by periods, while Figure \@ref(fig:fig-prior-trend-coef) shows their coefficient estimates' version.
+Figures \@ref(fig:causalverse-plot-par-trends) and \@ref(fig:fig-parallel-trends-manual) show the raw outcomes by periods, while Figure \@ref(fig:fig-prior-trend-coef) shows the corresponding coefficient estimates.
 
-```{r fig-prior-trend-coef, fig.cap='Coefficient plot for the prior-trend analysis.', fig.alt='Coefficient plot displaying point estimates and confidence intervals from the prior trend regression model, without grid lines'}
-# but it's also important to use statistical test
+```{r fig-prior-trend-coef, fig.cap='Coefficient plot for the prior-trend analysis.', fig.alt="Coefficient plot with two estimates, the interactions of California with quarters 1 and 2. The estimates are about minus 0.003 and 0.006. Both confidence intervals extend about 0.045 on either side and include zero."}
+# Test for differences in pre-treatment trends
 prior_trend <- fixest::feols(Rate ~ i(Quarter_Num, California) |
                                  State + Quarter,
                              data = od)
 
 fixest::coefplot(prior_trend, grid = F)
-# fixest::iplot(prior_trend, grid = F)
 ```
 
 If one of the periods is significantly different from 0, our parallel trends assumption is not plausible.
@@ -498,9 +494,9 @@ In cases where the parallel trends assumption is questionable, researchers shoul
 
 -   Sensitivity Analysis: Evaluate how sensitive the results are to potential deviations from parallel trends.
 
-To implement these approaches, the `HonestDiD` package by @rambachan2023more provides robust statistical tools. The demonstration below builds a panel in which the parallel trends assumption fails in a way that an event study cannot flag: the treated group suffers a one-time dip in the reference period $t = 5$ (an anticipation shock), so every event-study coefficient is measured against a contaminated baseline. The true post-treatment effect is 1, yet the conventional confidence interval for the period 6 effect sits well above it.
+To implement these approaches, the `HonestDiD` package by @rambachan2023more provides robust statistical tools. The demonstration below builds a panel in which the parallel trends assumption fails through the choice of reference period: the treated group suffers a one-time dip in the reference period $t = 5$ (an anticipation shock), so every event-study coefficient, before and after treatment, is shifted up by the same amount. The true post-treatment effect is 1, yet the conventional confidence interval for the period 6 effect excludes it.
 
-```{r honestdid-dgp, warning=FALSE, message=FALSE}
+```{r honestdid-dgp, warning=FALSE, message=FALSE, fig.cap="Event study with a contaminated reference period, with 95 percent confidence intervals.", fig.alt="Coefficient plot for periods 1 to 10, with period 5 as the reference at zero. Estimates for periods 1 to 4 lie between about 0.9 and 1.5, and estimates for periods 6 to 10 lie between about 2.2 and 3. The later estimates are about 1 higher than the earlier ones, which is the size of the true effect."}
 library(fixest)
 library(HonestDiD)
 
@@ -525,9 +521,9 @@ es <- feols(y ~ i(t, g, ref = 5) | id + t, cluster = "id", data = panel)
 iplot(es, main = "Event study with a contaminated reference period")
 ```
 
-The event-study coefficients feed directly into `HonestDiD`, which needs only the coefficient vector and its variance-covariance matrix. The conventional confidence set treats the pre-period deviations as zero; the robust confidence sets bound the post-treatment violation by a multiple $\bar{M}$ of the largest pre-treatment violation (the relative magnitudes restriction).
+Figure \@ref(fig:honestdid-dgp) shows the resulting event study. The contamination leaves a trace: three of the four pre-treatment intervals exclude zero. The coefficients feed directly into `HonestDiD`, which needs only the coefficient vector and its variance-covariance matrix. The conventional confidence set treats the pre-period deviations as zero; the robust confidence sets bound the post-treatment violation by a multiple $\bar{M}$ of the largest pre-treatment violation (the relative magnitudes restriction).
 
-```{r honestdid-rm, warning=FALSE, message=FALSE}
+```{r honestdid-rm, warning=FALSE, message=FALSE, fig.cap="Sensitivity of the period 6 effect to violations of parallel trends under the relative magnitudes restriction.", fig.alt="Four vertical confidence intervals. The conventional interval runs from about 1.1 to 3.6. The robust intervals widen as the allowed violation grows, from about 0.9 to 4.2 at 0.5, to about 0.4 to 5.1 at 1, and to about minus 0.4 to 6.1 at 1.5, which is the first to include zero."}
 betahat <- coef(es)
 sigma   <- vcov(es)
 npre  <- 4
@@ -553,11 +549,11 @@ rm_ci
 createSensitivityPlot_relativeMagnitudes(rm_ci, orig_ci)
 ```
 
-At $\bar{M} = 1$, meaning the post-treatment violation may be as large as the largest pre-treatment violation, the robust confidence set contains the true effect of 1 that the conventional interval excludes. The point at which the robust set first includes zero is the *breakdown value*, a single number summarizing how severe a violation would need to be to erase the finding.
+Figure \@ref(fig:honestdid-rm) plots the resulting intervals. At $\bar{M} = 1$, meaning the post-treatment violation may be as large as the largest pre-treatment violation, the robust confidence set contains the true effect of 1 that the conventional interval excludes. The point at which the robust set first includes zero is the *breakdown value*, a single number summarizing how severe a violation would need to be to erase the finding.
 
 When the worry is a smooth secular trend rather than a discrete shock, the smoothness restriction is the natural alternative: it allows the counterfactual trend to deviate from linearity by at most $M$ per period.
 
-```{r honestdid-smooth, warning=FALSE, message=FALSE}
+```{r honestdid-smooth, warning=FALSE, message=FALSE, fig.cap="Sensitivity of the period 6 effect to violations of parallel trends under the smoothness restriction.", fig.alt="Four vertical confidence intervals. The conventional interval runs from about 1.1 to 3.6. The robust intervals start near 1.1 and reach about 3.5 when M is 0, 3.9 when M is 0.1 and 4.3 when M is 0.2. None of them includes zero."}
 sm_ci <- createSensitivityResults(
     betahat = betahat, sigma = sigma,
     numPrePeriods = npre, numPostPeriods = npost,
@@ -569,6 +565,8 @@ sm_ci
 createSensitivityPlot(sm_ci, orig_ci)
 ```
 
+Figure \@ref(fig:honestdid-smooth) plots the smoothness-restricted intervals. None of them contains the true effect of 1. The violation here is a one-time shock, which is far from a smooth trend, so the restriction is wrong for this design at these values of $M$. A robust interval is only as good as the restriction behind it.
+
 Reporting either family of robust confidence sets alongside the conventional event study, together with the breakdown value, has become the standard way to communicate how much the conclusions lean on the parallel trends assumption. Averaging the post-treatment effects instead of isolating one period only requires replacing `l_vec` with a vector of equal weights.
 
 Alternatively, @ban2022generalized propose a method that incorporates pre-treatment covariates as an information set and makes an assumption about the selection bias in the post-treatment period. Specifically, they assume that the selection bias lies within the convex hull of all pre-treatment selection biases. Under this assumption:
@@ -577,14 +575,7 @@ Alternatively, @ban2022generalized propose a method that incorporates pre-treatm
 
 -   With a stronger assumption on selection bias, grounded in policymakers' perspectives, they can estimate a point estimate of ATT.
 
-Another useful tool for assessing parallel trends is the `pretrends` package by @roth2022pretest, which provides formal pre-trend tests:
-
-```{r}
-# Install and load the pretrends package
-# install.packages("pretrends")
-# library(pretrends)
-
-```
+Another useful tool is the `pretrends` package, which accompanies @roth2022pretest. It computes the power of a pre-trend test against a hypothesized violation of parallel trends, and the distortion that arises from conditioning on having passed the test. It is available from GitHub at `jonathandroth/pretrends`.
 
 ------------------------------------------------------------------------
 
@@ -798,9 +789,9 @@ Once the parallel trends assumption is assessed, additional robustness tests ens
 
 2.  **Higher-Order Polynomial Time Trends**
 
--   Standard DiD models assume a linear time trend.
--   If trends are nonlinear, this assumption may be too restrictive.
--   Solution: Introduce quadratic or cubic time trends and verify whether results hold.
+-   Standard DiD models assume that untreated trends are parallel, but they place no restriction on the shape of the common trend.
+-   If groups may follow different trends, group-specific linear trends are a common check, and they may be too restrictive when the difference in trends is nonlinear.
+-   Solution: Introduce group-specific quadratic or cubic time trends and verify whether results hold, keeping in mind that such trends can absorb part of a dynamic treatment effect.
 
 3.  **Testing Alternative Dependent Variables**
 
@@ -824,7 +815,7 @@ where:
 
 -   $Group_j$ represents a subgroup within treatment/control (e.g., high- vs. low-intensity exposure).
 
--   $\delta_4$ captures the DDD effect, which removes residual biases present in the standard DiD model.
+-   $\delta_4$ captures the DDD effect. It removes bias from differential trends only if those trends are the same in the two subgroups.
 
 ------------------------------------------------------------------------
 
@@ -845,11 +836,11 @@ To improve the credibility and transparency of DiD estimates, researchers should
 3.  **Conducting Sensitivity Analyses for Parallel Trends**
 
 -   Apply alternative weighting schemes (e.g., entropy balancing) to reduce dependence on model assumptions.
--   Use `honestDiD` to test robustness under different parallel trends violations.
+-   Use `HonestDiD` to test robustness under different parallel trends violations.
 
 ## Concerns in DID
 
-The catalogue below collects the issues that recur most often in applied work and pairs each with the diagnostic or estimator that addresses it. Several of them (heterogeneous effects, treatment timing, questionable counterfactuals) feed directly into the modern staggered-adoption literature in Section \@ref(sec-modern-estimators-for-staggered-adoption); others (selection on unobservables, Ashenfelter's dip) connect more naturally to [Rosenbaum bounds](#sec-rosenbaum-bounds) and to the broader [conditional ignorability](#sec-conditional-ignorability-assumption) discussion. The point is not that every analysis must address every concern, but that a credible DiD application explicitly considers which of them are plausible in the context at hand and chooses diagnostics accordingly.
+The catalog below collects the issues that recur most often in applied work and pairs each with the diagnostic or estimator that addresses it. Several of them (heterogeneous effects, treatment timing, questionable counterfactuals) feed directly into the modern staggered-adoption literature in Section \@ref(sec-modern-estimators-for-staggered-adoption); others (selection on unobservables, Ashenfelter's dip) connect more naturally to [Rosenbaum bounds](#sec-rosenbaum-bounds) and to the broader [conditional ignorability](#sec-conditional-ignorability-assumption) discussion. The point is not that every analysis must address every concern, but that a credible DiD application explicitly considers which of them are plausible in the context at hand and chooses diagnostics accordingly.
 
 ### Limitations and Common Issues
 
@@ -877,7 +868,7 @@ The catalogue below collects the issues that recur most often in applied work an
 
 6.  **Lagged Treatment Effects**
 
--   If effects are not immediate, using a lagged dependent variable $Y_{it-1}$ may be more appropriate [@blundell1998initial].
+-   If effects are not immediate, include lags of the treatment or estimate an event study. A lagged dependent variable $Y_{it-1}$ models persistence in the outcome instead, and combining it with unit fixed effects requires dynamic panel methods [@blundell1998initial].
 
 7.  **Bias from Unobserved Factors Affecting Trends**
 
@@ -889,12 +880,13 @@ The catalogue below collects the issues that recur most often in applied work an
 
 9.  **Incidental Parameters Problem [@lancaster2000incidental]**
 
--   Always prefer individual and time fixed effects to reduce bias.
+-   In nonlinear models such as probit, estimating many unit fixed effects with few periods makes the estimates of the common parameters inconsistent.
+-   Linear models with strictly exogenous regressors and fixed-effects Poisson do not have this problem. Otherwise use conditional likelihood, bias corrections, or correlated random effects.
 
 10. **Treatment Timing and Negative Weights**
 
--   If treatment timing varies across units, negative weights can arise in standard DiD estimators when treatment effects are heterogeneous [@athey2022design; @borusyak2024revisiting; @goodman2021difference]. The [Goodman-Bacon decomposition](#sec-goodman-bacon-decomposition) is the standard diagnostic for the presence and severity of these forbidden comparisons.
--   **Fix:** Use estimators from @callaway2021difference and @de2020two (`did` package). Specifically, the [group-time ATT estimator](#sec-group-time-average-treatment-effects-callaway2021difference) and the [switching-DiD estimator](#sec-switching-difference-in-differences-estimator-de2020two) avoid the contaminated comparisons that produce negative weights, and the [stacked DiD](#sec-stacked-difference-in-differences) design provides a transparent alternative when the analyst prefers to keep a single regression.
+-   If treatment timing varies across units, two-way fixed effects can put negative weights on some group-time effects, which biases the estimate when treatment effects are heterogeneous [@de2020two; @athey2022design; @borusyak2024revisiting]. The [Goodman-Bacon decomposition](#sec-goodman-bacon-decomposition) is a standard diagnostic for the source of the problem. Its two-by-two weights are all positive, and it shows how much of the estimate comes from comparisons that use already-treated units as controls [@goodman2021difference].
+-   **Fix:** Use estimators from @callaway2021difference (`did` package) and @de2020two (`DIDmultiplegt` and `DIDmultiplegtDYN` packages). Specifically, the [group-time ATT estimator](#sec-group-time-average-treatment-effects-callaway2021difference) and the [switching-DiD estimator](#sec-switching-difference-in-differences-estimator-de2020two) avoid the contaminated comparisons that produce negative weights, and the [stacked DiD](#sec-stacked-difference-in-differences) design provides a transparent alternative when the analyst prefers to keep a single regression.
 -   If expecting lags and leads, see @sun2021estimating, whose [cohort ATT](#sec-cohort-average-treatment-effects-sun2021estimating) approach generalizes naturally to event-study settings.
 
 11. **Treatment Effect Heterogeneity Across Groups**
@@ -938,16 +930,18 @@ normalizing $\beta_{-1} = 0$.
 
 **Assumption 2 (Output-increasing detection).** Conditional on $Y_{it}$, the number of flags $F_{it} \sim \text{Binomial}(Y_{it}, q)$, independently across $t$. *Substantively:* the detector is applied unit-by-unit to output and has no other input. It is not biased, not strategic, and not correlated with anything unobserved; it is simply run more times in a period when more output exists. *What would violate it:* a detector applied to a fixed-size sample per period regardless of output, or an adoption date taken from an administrative record independent of the outcome.
 
-Note that Assumption 2 is deliberately benign. There is no strategic timing, no anticipation, and no selection on unobservables — exactly the conditions under which the analyst would ordinarily consider the timing exogenous.
+Note that Assumption 2 is deliberately benign. There is no strategic timing, no anticipation, and no selection on unobservables, which are exactly the conditions under which the analyst would ordinarily consider the timing exogenous.
 
 #### The Mechanism
 
 **Proposition.** Under Assumptions 1--2 with $Y_{it} \sim \text{Poisson}(\lambda)$, the expectation of $Y_{it}$ conditional on event time takes three values,
 
 $$
-E[Y_{it} \mid t < G_i] = \underbrace{\lambda(1-q)}_{\mu^-}, \qquad
-E[Y_{iG_i}] = \underbrace{\frac{\lambda\left[1 - (1-q)e^{-\lambda q}\right]}{1 - e^{-\lambda q}}}_{\mu^+}, \qquad
-E[Y_{it} \mid t > G_i] = \lambda,
+\begin{aligned}
+E[Y_{it} \mid t < G_i] &= \underbrace{\lambda(1-q)}_{\mu^-} \\
+E[Y_{iG_i}] &= \underbrace{\frac{\lambda\left[1 - (1-q)e^{-\lambda q}\right]}{1 - e^{-\lambda q}}}_{\mu^+} \\
+E[Y_{it} \mid t > G_i] &= \lambda,
+\end{aligned}
 $$
 
 with $\mu^- < \lambda < \mu^+$. Consequently the population event-study coefficients are
@@ -964,8 +958,10 @@ For $t < g$ the restriction is $F_{it} = 0$. Poisson thinning is what makes this
 
 For $t = g$ the restriction is $F_{ig} \ge 1$, which occurs with probability $1 - P(F = 0) = 1 - e^{-\lambda q}$. Decomposing the unconditional mean,
 $$
-\lambda = E[Y] = P(F = 0)\, E[Y \mid F = 0] + P(F \ge 1)\, E[Y \mid F \ge 1]
-= e^{-\lambda q}\lambda(1-q) + (1 - e^{-\lambda q})\, \mu^+,
+\begin{aligned}
+\lambda = E[Y] &= P(F = 0)\, E[Y \mid F = 0] + P(F \ge 1)\, E[Y \mid F \ge 1] \\
+&= e^{-\lambda q}\lambda(1-q) + (1 - e^{-\lambda q})\, \mu^+,
+\end{aligned}
 $$
 and solving for $\mu^+$ gives the expression above.
 
@@ -981,7 +977,7 @@ which is exactly the expected number of flagged units of output per period. $\sq
 
 The event study is not measuring a response to treatment; it is measuring the shadow of the selection rule that defined the treatment date. Pre-treatment periods are, by construction, periods in which the detector *failed* to fire, and a period with unusually low output is a period in which failure was likely. Conditioning on non-detection therefore selects low draws, dragging every pre-period below the unit's own mean. The adoption period is the mirror image: it is the period in which detection *succeeded*, which selects high draws. Post-treatment periods carry no conditioning whatsoever and simply revert to the unconditional mean.
 
-The resulting profile is a step function — depressed, spike, flat-at-normal — and when it is normalized to the last pre-period it reads exactly like the textbook picture of a successful intervention: flat pre-trends, a sharp jump on impact, and a stable positive plateau. Nothing happened. The unit merely returned to its own average after a period of below-average output that the design guaranteed by selecting on it. This is a regression-to-the-mean artifact given a treatment date, and it is closely related to Ashenfelter's dip (item 5 above) with one important difference: here the dip is not a behavioral fact about program participants but a mechanical consequence of how the analyst constructed $G_i$.
+The resulting profile is a step function (depressed, spike, flat-at-normal), and when it is normalized to the last pre-period it reads exactly like the textbook picture of a successful intervention: flat pre-trends, a sharp jump on impact, and a stable positive plateau. Nothing happened. The unit merely returned to its own average after a period of below-average output that the design guaranteed by selecting on it. This is a regression-to-the-mean artifact given a treatment date, and it is closely related to Ashenfelter's dip (item 5 above) with one important difference: here the dip is not a behavioral fact about program participants but a mechanical consequence of how the analyst constructed $G_i$.
 
 #### Simulation
 
@@ -1040,7 +1036,7 @@ round_df(theory)
 
 The simulated means reproduce $\mu^- = 3.8$, $\mu^+ = 4.90$, and $\lambda = 4$ to three digits. The implied artifacts are a spike of $\mu^+ - \mu^- \approx 1.10$ on impact and a permanent plateau of $\lambda q = 0.2$, which on a base of $4$ is a $5\%$ "productivity gain" produced by a DGP containing no treatment effect.
 
-Fitting the event-study regression confirms that the regression recovers exactly these numbers, and that the pre-trend diagnostic passes.
+Fitting the event-study regression confirms that the regression recovers these numbers up to sampling error, and that the pre-trend diagnostic passes.
 
 ```{r fig-outcome-triggered-es, fig.cap = "Event-study coefficients under outcome-triggered treatment timing. The data-generating process contains no treatment effect of any kind. Pre-treatment coefficients are flat and insignificant, yet the on-impact and post-treatment coefficients are large and highly significant.", fig.alt = "Coefficient plot of event-study estimates by event time from a simulation with no true treatment effect. Coefficients for event times minus five through minus two lie on zero with confidence intervals covering zero. The coefficient at event time zero jumps to about 1.1, and coefficients from event time one onward sit on a plateau near 0.2, all with confidence intervals excluding zero.", message = FALSE, warning = FALSE}
 panel[, rel  := fifelse(is.na(g), 1000L, period - g)]
@@ -1114,47 +1110,50 @@ round_df(rbind(
 ))
 ```
 
-The contrast is stark. Under exogenous timing the estimator behaves exactly as it should: bias near zero at both event times, and rejection rates of $0.025$ and $0.055$ against a nominal $5\%$. Under outcome-triggered timing the on-impact coefficient is biased by $1.10$ and rejects in $100\%$ of replications, while the $k = 3$ coefficient is biased by $0.18$ and rejects in $52\%$ — a test with nominal size $5\%$ that falsely declares a significant effect in more than half of samples where no effect exists. The final column is the one that should worry practitioners most: the joint pre-trend test rejects in $2.5\%$ of replications under the broken design, no more often than under the valid one. **The pre-trend test has no power against this violation at all**, because the Proposition shows the pre-period means are equal to each other. A flat pre-trend is evidence about the pre-period; it is silent about how the treatment date was constructed.
+The contrast is stark. Under exogenous timing the estimator behaves exactly as it should: bias near zero at both event times, and rejection rates of $0.025$ and $0.055$ against a nominal $5\%$. Under outcome-triggered timing the on-impact coefficient is biased by $1.10$ and rejects in $100\%$ of replications, while the $k = 3$ coefficient is biased by $0.18$ and rejects in $52\%$. A test with nominal size $5\%$ therefore falsely declares a significant effect in more than half of samples where no effect exists. The final column is the one that should worry practitioners most: the joint pre-trend test rejects in $2.5\%$ of replications under the broken design, no more often than under the valid one. **The pre-trend test has no power against this violation at all**, because the Proposition shows the pre-period means are equal to each other. A flat pre-trend is evidence about the pre-period; it is silent about how the treatment date was constructed.
 
 ##### What Does Not Fix It
 
-Because the symptom — significant dynamic effects in a staggered panel — resembles the heterogeneity problems of Section \@ref(sec-modern-estimators-for-staggered-adoption), the natural reflex is to reach for a heterogeneity-robust estimator. That reflex fails here.
+Because the symptom (significant dynamic effects in a staggered panel) resembles the heterogeneity problems of Section \@ref(sec-modern-estimators-for-staggered-adoption), the natural reflex is to reach for a heterogeneity-robust estimator. That reflex fails here.
 
 ```{r outcome-triggered-sunab, message = FALSE, warning = FALSE}
-sa_trigger <- feols(y ~ sunab(g, period) | id + period,
-                    data = panel[!is.na(g)], cluster = ~ id)
+# Never-detected units are the comparison group. Units detected in period 1
+# have no pre-period, so they are dropped.
+panel[, g_sa := fifelse(is.na(g), 10000L, g)]
+sa_trigger <- feols(y ~ sunab(g_sa, period) | id + period,
+                    data = panel[g_sa > 1], cluster = ~ id)
 
 sa_ct <- coeftable(sa_trigger)
 round(sa_ct[rownames(sa_ct) %in% paste0("period::", -3:4), ], 3)
 ```
 
-The @sun2021estimating estimator returns an on-impact coefficient of $1.29$ and a post-treatment plateau near $0.40$ — larger, not smaller, than plain TWFE. This is the expected result: interaction-weighting repairs contaminated *comparisons* between cohorts, but the contamination here is inside every cohort's own pre-period, so no reweighting across cohorts can remove it. The same logic applies to @callaway2021difference and @borusyak2024revisiting: all of them take $G_i$ as given.
+The @sun2021estimating estimator returns an on-impact coefficient of $1.09$ and post-treatment coefficients between $0.13$ and $0.20$, essentially the same as plain TWFE. This is the expected result: interaction-weighting repairs contaminated *comparisons* between cohorts, but the contamination here is inside every cohort's own pre-period, so no reweighting across cohorts can remove it. The same logic applies to @callaway2021difference and @borusyak2024revisiting: all of them take $G_i$ as given.
 
-The Sun--Abraham pre-period coefficients are, however, informative in a way the TWFE ones are not. They are small but strongly significant and negative ($-0.14$ and $-0.19$ at $k = -3$ and $k = -2$), because this estimator compares each cohort against later-treated and never-treated units whose pre-period depression is differently timed, so the selection artifact no longer differences out. Running both estimators and noticing that the pre-trend verdict flips between them is a useful warning sign, even though neither delivers an unbiased estimate. It also creates a trap: the natural response to a significant negative pre-trend is to add unit-specific linear trends, which fits the artificial pre-period dip and extrapolates it forward, inflating the post-treatment estimates further. The artifact is a level shift plus a step, not a trend, so trend adjustment can only make matters worse. Clustering, likewise, addresses the standard error and not the estimate; here the point estimate itself is the artifact, so tighter or looser standard errors change nothing.
+The pre-period coefficients from this estimator are also flat ($0.06$ and $0.01$ at $k = -3$ and $k = -2$, neither significant at the 5 percent level), as the Proposition implies. Every pre-period mean equals $\lambda(1-q)$ in every cohort, so no choice of comparison cohort can reveal the problem. Agreement between TWFE and a heterogeneity-robust estimator is therefore not evidence that the treatment dates are sound. The composition of the sample still matters. Dropping the never-detected units, or keeping the units detected in period 1, leaves the estimator without a valid comparison group and produces pre-trends that come from the specification and not from the data. Unit-specific linear trends do not help either, because the artifact is a level shift plus a step, not a trend. Clustering, likewise, addresses the standard error and not the estimate; here the point estimate itself is the artifact, so tighter or looser standard errors change nothing.
 
 #### Replication
 
-@renault2026scientific work with a reconstruction of the arXiv submission histories underlying @kusumegi2025scientific. That reconstruction is not distributed with the comment and is not part of this book's datasets, so the published empirical result is not reproduced here. The simulation above is instead a self-contained replication of the paper's central claim — that first-detection timing alone generates the reported dynamics — under a DGP transparent enough to admit a closed-form solution.
+@renault2026scientific work with a reconstruction of the arXiv submission histories underlying @kusumegi2025scientific. That reconstruction is not distributed with the comment and is not part of this book's datasets, so the published empirical result is not reproduced here. The simulation above is instead a self-contained replication of the paper's central claim, that first-detection timing alone generates the reported dynamics, under a DGP transparent enough to admit a closed-form solution.
 
 #### Practical Guidance
 
 The question to ask of any staggered design is not whether the pre-trends are flat but **where the treatment date came from**. If the answer involves running a classifier, keyword search, or threshold rule over a stream that is the outcome or is mechanically tied to it, the design is suspect regardless of what the event-study plot looks like. Three checks are worth running.
 
-*Neutral-trigger placebo.* Re-run the entire pipeline with a detector that fires on something irrelevant — a common word, a random subset of output, a fixed per-unit hazard — while preserving the property that firing probability rises with output. Under a genuine effect the placebo returns nothing; under an outcome-triggered artifact it reproduces the original dynamics. This is the sharpest available diagnostic and it is cheap.
+*Neutral-trigger placebo.* Re-run the entire pipeline with a detector that fires on something irrelevant (a common word, a random subset of output, a fixed per-unit hazard) while preserving the property that firing probability rises with output. Under a genuine effect the placebo returns nothing; under an outcome-triggered artifact it reproduces the original dynamics. This is the sharpest available diagnostic and it is cheap.
 
 *Pre-period placebo.* Re-run the design on a window ending before the treatment could possibly have existed. @renault2026scientific use a pre-ChatGPT window; the analogue in most settings is a window before the technology, policy, or program was available.
 
-*Independent dating.* The real fix is to date adoption from a source that does not pass through the outcome — an administrative record, a procurement or licensing database, a survey, a disclosure filing. When no such source exists, an alternative is to define $G_i$ from a *rate* rather than a count (the first period in which the flagged share exceeds a threshold), which weakens but does not eliminate the dependence on output, or to condition the analysis on units whose output is stable enough that detection probability is roughly constant.
+*Independent dating.* The real fix is to date adoption from a source that does not pass through the outcome, such as an administrative record, a procurement or licensing database, a survey, a disclosure filing. When no such source exists, an alternative is to define $G_i$ from a *rate* rather than a count (the first period in which the flagged share exceeds a threshold), which weakens but does not eliminate the dependence on output, or to condition the analysis on units whose output is stable enough that detection probability is roughly constant.
 
-If none of these is available, the honest response is to report the design as descriptive rather than causal. Note also that the artifact scales with $\lambda q$: it is worst in settings with high output volume and a sensitive detector, and it shrinks as detection approaches certainty ($q \to 1$, where the first period is always flagged) or vanishing rarity.
+If none of these is available, the honest response is to report the design as descriptive rather than causal. Note also that the plateau equals $\lambda q$, so it is worst in settings with high output volume and a sensitive detector. As $q$ falls toward zero the plateau vanishes, but the on-impact spike does not: it tends to one unit of output under Poisson sampling.
 
 #### Pitfalls
 
 - **Treating a flat pre-trend as design validation.** The Proposition shows pre-period coefficients are flat *in expectation* under the artifact. A passing pre-trend test is the expected outcome of a broken design here, not evidence against one.
 - **Dropping the on-impact coefficient.** Because $\beta_0$ is visibly the largest artifact, a tempting response is to drop $k = 0$ as "contaminated" and read the plateau. But the plateau is an artifact too, of size $\lambda q$, and it is the one that gets interpreted as the long-run effect.
-- **Assuming the problem is heterogeneity.** Modern staggered estimators leave the artifact intact, and Sun--Abraham makes it larger in the simulation above.
-- **Assuming a rare detector is safe.** Lowering $q$ shrinks the plateau proportionally but also pushes adoption dates later and concentrates them on ever more extreme output months, so the on-impact spike does not disappear.
-- **Reading the mirror image as a negative effect.** If the detector fires on *low* output (a first missed deadline, a first failed inspection), every sign flips and the same mechanism manufactures a spurious improvement after treatment.
+- **Assuming the problem is heterogeneity.** Modern staggered estimators leave the artifact intact, as the simulation above shows.
+- **Assuming a rare detector is safe.** Lowering $q$ shrinks the plateau proportionally, but adoption is still dated to periods with above-average output, whose mean tends to $\lambda + 1$ as $q \to 0$, so the on-impact spike does not disappear.
+- **Reading the mirror image as a negative effect.** If the detector fires on *low* output (a first missed deadline, a first failed inspection), every sign flips and the same mechanism manufactures a spurious decline after treatment.
 
 ------------------------------------------------------------------------
 
@@ -1300,8 +1299,8 @@ Matching methods are often used in **causal inference** to balance treated and c
 **Key Considerations in Matching**
 
 -   **Standard Errors Need Adjustment**
-    -   Standard errors should account for the fact that matching reduces variance [@heckman1997matching].
-    -   A more robust alternative is Doubly Robust DID [@sant2020doubly], where either matching or regression suffices for unbiased treatment effect identification.
+    -   Standard errors should account for the matching step, including the estimated propensity score [@abadie2016matching] and the reuse of control units [@abadie2006large].
+    -   A more robust alternative is Doubly Robust DID [@sant2020doubly], which is consistent if either the propensity score model or the outcome regression is correct.
 -   **Group Fixed Effects Alone Do Not Eliminate Selection Bias**
     -   Fixed effects absorb time-invariant heterogeneity, but do not correct for selection into treatment.
     -   Matching helps close the "backdoor path" between:
@@ -1315,7 +1314,7 @@ Matching methods are often used in **causal inference** to balance treated and c
     -   Simulations [@chabe2015analysis] show that:
         -   Matching tends to underestimate the true treatment effect but improves with more pre-treatment periods.
         -   When selection bias is symmetric, Symmetric DID (equal pre- and post-treatment periods) performs well.
-        -   When selection bias is asymmetric, DID generally outperforms Matching.
+        -   When selection bias is asymmetric, Symmetric DID still generally outperforms Matching.
 -   **Forward DID as a Control Unit Selection Algorithm**
     -   An efficient way to select control units is Forward DID [@li2024frontiers].
 
@@ -1325,7 +1324,7 @@ Matching methods are often used in **causal inference** to balance treated and c
 
 -   Always report results with and without controls:
     -   If controls are fixed within groups or time periods, they should be absorbed in fixed effects.
-    -   If controls vary across both groups and time, this suggests the parallel trends assumption is questionable.
+    -   If controls vary across both groups and time, parallel trends is being assumed conditional on them. Make sure that they are not themselves affected by the treatment.
 -   $R^2$ is not crucial in causal inference:
     -   Unlike predictive models, causal models do not prioritize explanatory power ($R^2$), but rather unbiased identification of treatment effects.
 
@@ -1333,7 +1332,7 @@ Matching methods are often used in **causal inference** to balance treated and c
 
 ### DID for Count Data: Fixed-Effects Poisson Model
 
-For count data, one can use the fixed-effects Poisson pseudo-maximum likelihood estimator (PPML) [@athey2006identification; @puhani2012treatment]. Applications of this method can be found in management [@burtch2018can] and marketing [@he2021end].
+For count data, one can use the fixed-effects Poisson pseudo-maximum likelihood estimator (PPML) [@wooldridge1999quasi; @silva2006log]. Applications of this method can be found in management [@burtch2018can] and marketing [@he2021end].
 
 This approach offers robust standard errors under over-dispersion [@wooldridge1999quasi] and is particularly useful when dealing with excess zeros in the data.
 
@@ -1365,7 +1364,7 @@ Instead of assuming parallel trends in levels, we can rely on a parallel trends 
 The Poisson QMLE model is:
 
 $$
-Y_{it} = \exp(\beta_0 + \beta_1 D_i \times Post_t + \beta_2 D_i + \beta_3 Post_t + X_{it}) \epsilon_{it}
+Y_{it} = \exp(\beta_0 + \beta_1 D_i \times Post_t + \beta_2 D_i + \beta_3 Post_t + X_{it}'\gamma) \epsilon_{it}
 $$
 
 The treatment effect is estimated as:
@@ -1397,14 +1396,14 @@ base_did_log0 <- base_did |>
 res_pois_es <-
     fepois(y ~ x1 + i(period, treat, 5) | id + period,
            data = base_did_log0,
-           vcov = "hetero")
+           cluster = ~id)
 
 etable(res_pois_es)
 ```
 
 Figure \@ref(fig:fig-poisson-event-study) shows the parallel trends before treatment and the effect after treatment.
 
-```{r fig-poisson-event-study, fig.cap='Event-study estimates from a Poisson regression model.', fig.alt='Event study plot showing treatment effect coefficients over time from a Poisson regression model with period 5 as the reference. Points represent coefficient estimates with confidence intervals, allowing assessment of pre-treatment parallel trends and post-treatment effects.'}
+```{r fig-poisson-event-study, dependson=-1, fig.cap='Event-study estimates from a Poisson regression model.', fig.alt='Event study plot showing treatment effect coefficients over time from a Poisson regression model with period 5 as the reference. Points represent coefficient estimates with confidence intervals, allowing assessment of pre-treatment parallel trends and post-treatment effects.'}
 iplot(res_pois_es)
 ```
 
@@ -1420,7 +1419,7 @@ which means without treatment, the average percentage change in the mean outcome
 
 A potential limitation of proportional treatment effects is that they may not be well-suited for heavy-tailed outcomes. In such cases, we may prefer to explicitly model the extensive margin effect.
 
-Following [@chen2024logs, p. 39], we can calibrate the weight placed on the intensive vs. extensive margin to ensure meaningful interpretation of the treatment effect.
+Following @chen2024logs, we can calibrate the weight placed on the intensive vs. extensive margin to ensure meaningful interpretation of the treatment effect.
 
 If we want to study the treatment effect on a concave transformation of the outcome that is less influenced by those in the distribution's tail, then we can perform this analysis.
 
@@ -1444,7 +1443,7 @@ The choice of $x$ depends on what the researcher is interested in:
 | $x = 0$      | The treatment effect in logs where all zero-valued outcomes are set to equal the minimum non-zero value (i.e., we exclude the extensive-margin change between 0 and $y_{min}$ ) |
 | $x>0$        | Setting the change between 0 and $y_{min}$ to be valued as the equivalent of a $x$ log point change along the intensive margin.                                                 |
 
-```{r}
+```{r did-log0-extensive, fig.cap="Event-study estimates in logs under five values of the extensive margin, with 95 percent confidence intervals.", fig.alt="Coefficient plot for periods 1 to 10, with period 5 as the reference, showing five side-by-side estimates in each period for x equal to 0, 0.1, 0.5, 1 and 3. All pre-treatment intervals include zero. The estimates rise after treatment, from about 0.4 in period 6 to between about 2.4 and 3.2 in period 10. Larger values of x give wider intervals."}
 library(fixest)
 base_did_log0_cali <- base_did_log0 |> 
     # get min 
@@ -1462,7 +1461,7 @@ my_regression <-
             feols(
                 fml = my ~ x1 + i(period, treat, 5) | id + period,
                 data = base_did_log0_cali,
-                vcov = "hetero"
+                cluster = ~id
             )
         
         return(my_reg)
@@ -1473,6 +1472,7 @@ reg_list <- purrr::map(.x = xvec, .f = my_regression)
 
 
 iplot(reg_list, 
+      main = "",
       pt.col =  1:length(xvec),
       pt.pch = 1:length(xvec))
 legend("topleft", 
@@ -1489,9 +1489,9 @@ etable(
 )
 ```
 
-We have the dynamic treatment effects for different hypothesized extensive-margin value of $x \in (0, .1, .5, 1, 3, 5)$
+Figure \@ref(fig:did-log0-extensive) shows the dynamic treatment effects for different hypothesized extensive-margin values, $x \in \{0, 0.1, 0.5, 1, 3\}$.
 
-The first column is when the zero-valued outcome equal to $y_{min, y>0}$ (i.e., there is no difference between the minimum outcome and zero outcome - $x = 0$)
+The first column sets the zero-valued outcome equal to $y_{min, y>0}$ (i.e., $x = 0$, so there is no difference between the minimum positive outcome and zero).
 
 For this particular example, as the extensive margin increases, we see an increase in the effect magnitude. The second column is when we assume an extensive-margin change from 0 to $y_{min, y >0}$ is equivalent to a 10 (i.e., $0.1 \times 100$) log point change along the intensive margin.
 
@@ -1522,7 +1522,7 @@ Overall, selecting the appropriate correction method depends on the sample size 
 
 ### Partial Identification {#sec-partial-identification-did}
 
-Classical DiD delivers a **point-identified** estimate of the [average treatment effect on the treated](#sec-average-treatment-effect-on-the-treated) (ATT) only when the [parallel-trends assumption](#prior-parallel-trends-test) is exact. Yet in practice pre-trends often deviate or post-treatment shocks differ across groups (e.g., the famous @ashenfelter1978estimating). Partial-identification (PI) methods shift the question from *"Is the estimate unbiased?"* to *"How much would the identifying assumption have to fail before I reverse my conclusion?"*
+Classical DiD delivers a **point-identified** estimate of the [average treatment effect on the treated](#sec-average-treatment-effect-on-the-treated) (ATT) only when the [parallel-trends assumption](#prior-parallel-trends-test) is exact. Yet in practice pre-trends often deviate or post-treatment shocks differ across groups (e.g., the well-known dip in earnings before training documented by @ashenfelter1978estimating). Partial-identification (PI) methods shift the question from *"Is the estimate unbiased?"* to *"How much would the identifying assumption have to fail before I reverse my conclusion?"*
 
 In the diagnostic workflow sketched at the start of this chapter, partial identification is the natural last line of defense once the visual checks, event-study tests, and [placebo tests](#sec-placebo-test-did) have all left some residual doubt. It is also the right tool when pre-trend tests are statistically silent but underpowered: rather than treating "we failed to reject" as proof of parallel trends, the analyst reports the magnitude of violation that the data would still permit. Used this way, PI complements the heterogeneity-robust estimators in Section \@ref(sec-modern-estimators-for-staggered-adoption) and the [coefficient stability bounds](#sec-coefficient-stability-bounds) machinery: the former handles bias from contaminated comparisons, while PI handles bias from a violated identifying assumption itself.
 
@@ -1532,7 +1532,7 @@ The starting point is @manski2018right, who simply ask the analyst to commit to 
 
 A different strategy is to lean on auxiliary control groups rather than auxiliary parameters. @ye2024negative use two control groups exposed to *negatively correlated* shocks to non-parametrically bracket the counterfactual trend, sidestepping parallel trends without committing to a specific bound on $\delta$. @leavitt2020beyond goes Bayesian: a hierarchical prior shrinks extreme violations of parallel trends and yields credible intervals that account for trend heterogeneity directly.
 
-The most influential synthesis is @rambachan2023more, which collapses the question into a researcher-chosen smoothness or magnitude restriction and then reports the *breakdown threshold*, the value of the restriction at which the confidence set first touches zero. Two bounding strategies fall out of this framework, both implemented in the `honestdid` package and discussed in detail later in this section: [relative-magnitude bounds](#sec-relative-magnitude-restriction-honestdid), which constrain $|\delta|$ to be no larger than $M$ times the worst pre-period jump, and [smoothness bounds](#sec-smoothness-restriction-honestdid), which allow the slope of $\delta$ to shift by at most $M$ per period.
+The most influential synthesis is @rambachan2023more, which collapses the question into a researcher-chosen smoothness or magnitude restriction and then reports the *breakdown threshold*, the value of the restriction at which the confidence set first touches zero. Two bounding strategies fall out of this framework, both implemented in the `HonestDiD` package and discussed in detail later in this section: [relative-magnitude bounds](#sec-relative-magnitude-restriction-honestdid), which constrain the change in $\delta$ between consecutive post-treatment periods to be no larger than $M$ times the largest pre-period change, and [smoothness bounds](#sec-smoothness-restriction-honestdid), which allow the slope of $\delta$ to shift by at most $M$ per period.
 
 ------------------------------------------------------------------------
 
@@ -1541,7 +1541,7 @@ The most influential synthesis is @rambachan2023more, which collapses the questi
 Let
 
 -   $Y_{it}^{1}$ and $Y_{it}^{0}$ be potential outcomes for unit $i$ in period $t$ under treatment and no treatment;
--   $D_i\in{0,1}$ indicate ever-treated units;
+-   $D_i\in \{0,1\}$ indicate ever-treated units;
 -   $\texttt{Post}_t$ mark periods after the policy shock.
 
 For two periods (pre, post) and two groups (T = treated, U = untreated) the simple DiD estimator is
@@ -1575,9 +1575,9 @@ When [parallel trends](#prior-parallel-trends-test) hold, $\delta=0$; any violat
 
 The core PI idea is simple: *derive credible bounds on* $\delta$, then translate those into bounds on the ATT.
 
-Two families of restrictions, both operationalized by @rambachan2023more and implemented in the `honestdid` package, are now widely used:
+Two families of restrictions, both operationalized by @rambachan2023more and implemented in the `HonestDiD` package (Stata: `honestdid`), are now widely used:
 
-1.  [Relative-magnitude (RM) bounds](#sec-relative-magnitude-restriction-honestdid): the post-treatment gap $|\delta|$ cannot exceed $M$ times the largest *period-to-period* deviation observed in the *pre-treatment* event-study.
+1.  [Relative-magnitude (RM) bounds](#sec-relative-magnitude-restriction-honestdid): the *period-to-period* change in $\delta$ after treatment cannot exceed $M$ times the largest *period-to-period* change in the *pre-treatment* periods.
 2.  [Smoothness (SM) bounds](#sec-smoothness-restriction-honestdid): the *slope* of the treated-minus-control gap can change by at most $M$ units each period after treatment.
 
 Because $M$ is researcher-chosen, inference is reported across a grid of plausible $M$ values, revealing the *breakdown* threshold where the confidence set first touches zero [@frake2025partial, p. 14].
@@ -1592,9 +1592,9 @@ Because $M$ is researcher-chosen, inference is reported across a grid of plausib
     $M_0 = \max_{s<0} |\hat g_s-\hat g_{s-1}|$.
 
 -   Step 2: allow proportional violations post-treatment: \
-    Impose $|\delta_t|\le M\cdot M_0$ for every $t\ge 0$.
+    Impose $|\delta_{t}-\delta_{t-1}|\le M\cdot M_0$ for every $t\ge 0$, with $\delta_{-1}=0$. The violation can therefore accumulate, up to $|\delta_t|\le (t+1)\,M\cdot M_0$.
 
--   **Step 3: construct "honest" confidence sets** for the ATT or for period-specific effects by solving a constrained least-squares problem [@rambachan2023more].
+-   **Step 3: construct "honest" confidence sets** for the ATT or for period-specific effects that remain valid for every violation the restriction allows [@rambachan2023more].
 
 ------------------------------------------------------------------------
 
@@ -1606,8 +1606,8 @@ When violations evolve gradually (e.g., treated units drift upward over time), t
     $s_0 = \hat g_{-1}-\hat g_{-2}$.
 
 -   Step 2: restrict post-treatment slopes: \
-    The counterfactual slope in period $k$ may vary within\
-    $[s_0-M, s_0+M]$.
+    The slope may change by at most $M$ from one period to the next, so the slope in post-treatment period $k = 0, 1, \dots$ lies within\
+    $[s_0-(k+1)M,\; s_0+(k+1)M]$.
 
 -   **Step 3: propagate forward** to obtain an admissible path for $\delta_t$; compute the least-favorable path, then derive confidence sets [@rambachan2023more].
 
@@ -1622,22 +1622,22 @@ See @frake2025partial, p. 15 for a decision tree that guides the choice of metho
 3.  **Select a grid of** $M$. Always display the break-even $M^{*}$ where the CI first covers zero; interpret $M^{*}$ in real-world units.
 4.  **Report the full set, not only the "robust" interval.** Transparency trumps opportunistic suppression.
 5.  **Complement with falsification tests** (placebo policy dates, placebo outcomes) to discipline the plausible range of $M$.
-6.  **Document software and code.** `honestdid` (R/Stata) includes convenient wrappers for both restrictions and automatic figures.
+6.  **Document software and code.** `HonestDiD` (R) and `honestdid` (Stata) include convenient wrappers for both restrictions and automatic figures.
 
 ------------------------------------------------------------------------
 
 #### Worked Example (Stylized)
 
-Suppose pre-policy trends exhibit at most a 0.8-point swing. Setting $M\in{0,0.5,1,1.5}$:
+Suppose the largest period-to-period change in the pre-policy gap is 0.8 points. Under the relative-magnitude restriction, the bias in the first post-treatment period is then at most $0.8M$ in either direction. Ignoring sampling error in the 0.8 itself, the interval widens by that amount on each side. Setting $M\in \{0,0.5,1,1.5\}$:
 
 | $M$ | 95 % CI for ATT | Conclusion           |
 |-----|-----------------|----------------------|
 | 0   | [0.85, 1.25]    | Positive, robust     |
-| 0.5 | [0.60, 1.50]    | Positive             |
-| 1   | [-0.05, 1.85]   | Sign flips plausible |
-| 1.5 | [-0.45, 2.25]   | Cannot rule out zero |
+| 0.5 | [0.45, 1.65]    | Positive             |
+| 1   | [0.05, 2.05]    | Barely positive      |
+| 1.5 | [-0.35, 2.45]   | Cannot rule out zero |
 
-Thus the causal claim survives unless the unobserved counterfactual deviations are $\ge 1 \times$ the worst pre-treatment kink, an interpretation far clearer than a single $p$-value.
+The interval first touches zero at $M = 0.85/0.8 \approx 1.06$. Thus the causal claim survives unless the counterfactual gap moves by slightly more than its largest pre-treatment change, an interpretation far clearer than a single $p$-value.
 
 ------------------------------------------------------------------------
 
@@ -1648,10 +1648,10 @@ Thus the causal claim survives unless the unobserved counterfactual deviations a
 -   **Ignoring sign.** If theory predicts the treated counterfactual would have **fallen**, impose a one-sided bound; doing otherwise wastes power.
 -   **Forgetting heterogeneous timing or staggered adoption.** Apply PI to group-time ATT estimates from modern DiD estimators before aggregation.
 
-Partial-identification transforms DiD from a "take-it-or-leave-it" enterprise into a transparent sensitivity analysis. By explicitly parameterizing and visually communicating, the extent of permissible departures from parallel trends, researchers allow readers to map their own priors onto empirical conclusions. Used thoughtfully, PI techniques enhance credibility without demanding the impossible.
+Partial-identification transforms DiD from a "take-it-or-leave-it" enterprise into a transparent sensitivity analysis. By explicitly parameterizing and visually communicating the extent of permissible departures from parallel trends, researchers allow readers to map their own priors onto empirical conclusions. Used thoughtfully, PI techniques enhance credibility without demanding the impossible.
 
 ------------------------------------------------------------------------
 
 #### Putting the Pieces Together
 
-A defensible modern DiD analysis rarely relies on a single diagnostic; it layers several. A reasonable template, drawing on the tools surveyed in this chapter and on the broader [quasi-experimental](#sec-quasi-experimental) toolkit, looks like this. Begin with raw outcome plots and an event-study (the [visualization](#sec-visualization-did) and [event studies](#sec-event-studies) sections give the mechanics) to inspect both levels and trends. If the data are staggered, run the [Goodman-Bacon decomposition](#sec-goodman-bacon-decomposition) and re-estimate using a heterogeneity-robust estimator from Section \@ref(sec-modern-estimators-for-staggered-adoption) before drawing any substantive conclusion from a TWFE coefficient. Layer in [placebo tests](#sec-placebo-test-did) (group-based, time-based, and randomization-based) and the robustness checks above to discipline modeling choices. Where parallel trends in levels is suspect, consider [matching](#sec-matching-methods), [synthetic control](#sec-synthetic-control), [synthetic DiD](#sec-synthetic-difference-in-differences), or [changes-in-changes](#sec-changes-in-changes) as design-level alternatives. Finally, use partial identification, with both [relative-magnitude](#sec-relative-magnitude-restriction-honestdid) and [smoothness](#sec-smoothness-restriction-honestdid) restrictions, to communicate how much violation of the identifying assumption the conclusion can absorb. The point of the exercise is not to mechanically tick boxes but to give a reader a concrete sense of which failure modes have been ruled out, which remain plausible, and how much they would have to bite before the headline result reverses. A DiD analysis that survives that gauntlet is rarely "proven", but it is unusually difficult to dismiss.
+A defensible modern DiD analysis rarely relies on a single diagnostic; it layers several. A reasonable template, drawing on the tools surveyed in this chapter and on the broader [quasi-experimental](#sec-quasi-experimental) toolkit, looks like this. Begin with raw outcome plots and an event-study (the [visualization](#sec-visualization-did) and [event studies](#sec-event-studies) sections give the mechanics) to inspect both levels and trends. If the data are staggered, run the [Goodman-Bacon decomposition](#sec-goodman-bacon-decomposition) and re-estimate using a heterogeneity-robust estimator from Section \@ref(sec-modern-estimators-for-staggered-adoption) before drawing any substantive conclusion from a TWFE coefficient. Layer in [placebo tests](#sec-placebo-test-did) (group-based and time-based) and the robustness checks above to discipline modeling choices, and use randomization inference for $p$-values where assignment is plausibly exchangeable. Where parallel trends in levels is suspect, consider [matching](#sec-matching-methods), [synthetic control](#sec-synthetic-control), [synthetic DiD](#sec-synthetic-difference-in-differences), or [changes-in-changes](#sec-changes-in-changes) as design-level alternatives. Finally, use partial identification, with both [relative-magnitude](#sec-relative-magnitude-restriction-honestdid) and [smoothness](#sec-smoothness-restriction-honestdid) restrictions, to communicate how much violation of the identifying assumption the conclusion can absorb. The point of the exercise is not to mechanically tick boxes but to give a reader a concrete sense of which failure modes have been ruled out, which remain plausible, and how much they would have to bite before the headline result reverses. A DiD analysis that survives that gauntlet is rarely "proven", but it is unusually difficult to dismiss.

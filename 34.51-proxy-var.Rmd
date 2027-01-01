@@ -35,8 +35,8 @@ Y = \beta_0 + \beta_1 X + \beta_2 Z + \varepsilon,
 $$ but $Z$ is omitted from the estimation. If $Z$ is correlated with $X$, the OLS estimate of $\beta_1$ will be biased.
 
 Now, suppose we have a proxy $Z_p$ for $Z$. Including $Z_p$ in the regression: $$
-Y = \beta_0 + \beta_1 X + \beta_2 Z_p + u
-$$ can help reduce the bias if $Z_p$ meets the following criteria.
+Y = \alpha_0 + \beta_1 X + \alpha_2 Z_p + u
+$$ can help reduce the bias if $Z_p$ meets the following criteria. The intercept and the proxy coefficient are written $\alpha_0$ and $\alpha_2$ because they are not $\beta_0$ and $\beta_2$: substituting the proxy equation below gives $\alpha_0 = \beta_0 + \beta_2 \gamma_0$ and $\alpha_2 = \beta_2 \gamma_1$.
 
 ------------------------------------------------------------------------
 
@@ -53,7 +53,7 @@ Violation of these conditions can lead to biased or inconsistent estimates.
 ::: {.rmdcaution}
 The residual-independence condition is strong, and often violated in practice. Condition 2 above requires that the part of $Z$ *not* captured by the proxy $Z_p$ (i.e., $\nu$) be uncorrelated with both the proxy and every other regressor. There are three common ways this fails.
 
-The first is reverse causation. If the unobserved construct $Z$ is a cause of the proxy $Z_p$ (the usual story: ability causes IQ scores), then $Z = \gamma_0 + \gamma_1 Z_p + \nu$ is a misspecified regression. The structural model runs the other direction, and $\text{Cov}(\nu, Z_p) = 0$ is not guaranteed.
+The first is reverse causation. If the unobserved construct $Z$ is a cause of the proxy $Z_p$ (the usual story: ability causes IQ scores), then $Z = \gamma_0 + \gamma_1 Z_p + \nu$ is only a linear projection, not a structural equation. Its residual $\nu$ is uncorrelated with $Z_p$ by construction, but because $Z_p$ measures $Z$ with noise, the part of $Z$ it misses remains correlated with $X$, so $\text{Cov}(\nu, X) = 0$ fails.
 
 The second is an endogenous proxy. If $Z_p$ is correlated with $X$ for reasons unrelated to $Z$ (e.g., IQ scores themselves respond to education), plugging it in induces a new bias rather than removing an old one.
 
@@ -83,7 +83,7 @@ Suppose the true model is: $$
 $$
 
 Since ability is unobserved, we estimate: $$
-\text{wage} = \beta_0 + \beta_1 \text{education} + \beta_2 \text{IQ} + u,
+\text{wage} = \alpha_0 + \beta_1 \text{education} + \alpha_2 \text{IQ} + u,
 $$ under the assumption: $$
 \text{ability} = \gamma_0 + \gamma_1 \text{IQ} + \nu,
 $$ with $\text{Cov}(\nu, \text{education}) = \text{Cov}(\nu, \text{IQ}) = 0$.
@@ -112,7 +112,7 @@ Disadvantages
 
 -   Insufficient control: proxies only partially reduce omitted variable bias unless they meet strict independence conditions.
 
-#### Empirical Illustration: Simulating Attenuation Bias
+#### Empirical Illustration: A Proxy Reduces Omitted Variable Bias
 
 ```{r}
 set.seed(2025)
@@ -134,7 +134,7 @@ summary(mod2)
 
 Observe how including the proxy reduces the bias in the coefficient on education, even if it doesn't eliminate it entirely.
 
-#### Example: Marketing --- Brand Loyalty
+#### Example: Marketing and Brand Loyalty
 
 Suppose you're modeling the effect of brand loyalty ($X^*$) on repeat purchase ($Y$). Since loyalty is latent, we might use:
 
@@ -162,7 +162,7 @@ Observe that the estimated coefficient on `proxy` is less than the true coeffici
 
 ------------------------------------------------------------------------
 
-#### Example: Finance --- Investor Sentiment
+#### Example: Finance and Investor Sentiment
 
 Investor sentiment affects market movements but cannot be directly measured. Proxies include:
 
@@ -206,7 +206,7 @@ Common settings: pharmacoepidemiology (healthy-user / sick-stopper effects), lab
 
 Proximal causal inference [@miao2018identifying; @tchetgen2024proximal] goes beyond detection: under stronger conditions, a *pair* of proxies, one tied to the treatment-side confounder ("treatment-inducing proxy" $Z$) and one tied to the outcome-side confounder ("outcome-inducing proxy" $W$), can identify and consistently estimate the causal effect of $A$ on $Y$ even when the confounder $U$ is *entirely unmeasured*.
 
-The key structural assumption is that $Z$ and $W$ are independent of each other given $(A, U, X)$ and that each is informative about $U$ in a specific direction (the so-called *bridge function* or *completeness* condition). Estimation proceeds by solving an integral equation for an *outcome confounding bridge function* $h(W, A, X)$ such that $E[Y \mid A, U, X] = E[h(W, A, X) \mid A, U, X]$; the average causal effect is then identified by
+The key structural assumptions are that $Z$ has no direct effect on $Y$ ($Z$ is independent of $Y$ given $(A, U, X)$), that neither $A$ nor $Z$ affects $W$ ($W$ is independent of $(A, Z)$ given $(U, X)$), and that each proxy is informative about $U$ in a specific direction (the so-called *bridge function* or *completeness* condition). Estimation proceeds by solving an integral equation for an *outcome confounding bridge function* $h(W, A, X)$ such that $E[Y \mid A, U, X] = E[h(W, A, X) \mid A, U, X]$; the average causal effect is then identified by
 
 $$
 E[Y(a)] = E[\, h(W, a, X)\, ].
@@ -219,12 +219,11 @@ A schematic implementation looks like:
 #   A: treatment, Y: outcome, W: outcome-inducing proxy,
 #   Z: treatment-inducing proxy, X: measured covariates
 
-# Stage 1: regress W on (A, Z, X) using only the control sample to estimate
-#          the bridge function h(W, A, X).
+# Stage 1: regress W on (A, Z, X) in the full sample to get fitted values of W.
 stage1 <- lm(W ~ A + Z + X)               # or a flexible learner
 
-# Stage 2: project Y onto fitted bridge values; this is the proximal analogue
-#          of an IV second stage.
+# Stage 2: regress Y on A, X, and the fitted W. The coefficients are those of a
+#          linear bridge function h(W, A, X).
 What  <- predict(stage1)
 fit   <- lm(Y ~ A + What + X)             # coef on A is the proximal ATE
 

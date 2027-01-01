@@ -10,13 +10,13 @@ Temporal causal inference, proposed by @turjeman2023data, resolves this by const
 
 The design reorganizes the panel along tenure, the time since a unit first adopted or joined, rather than along calendar time. Let $H_T$ denote the cohort of participants who joined exactly $T$ time units before the event occurred. For this treated cohort, the event lands $T$ units into their tenure, and the analyst observes their behavior for a window that extends some periods past the event, capturing the post-event response.
 
-The control group for $H_T$ is assembled from cohorts $H_1, \ldots, H_{T-1}$ that joined earlier and therefore reached tenure $T$ before the event arrived. For each such earlier cohort, the analyst tracks activity from first adoption up to the point where the event reaches them or the observation window closes, whichever comes first. The crucial property is that these earlier cohorts passed through tenure $T$, the tenure at which the treated cohort meets the event, while the event had not yet occurred for them. Their behavior at that tenure therefore furnishes the counterfactual: it is what the treated cohort would have done at tenure $T$ had the event not happened.
+The control group for $H_T$ is assembled from cohorts $H_{T+1}, H_{T+2}, \ldots$ that joined earlier and therefore reached tenure $T$ before the event arrived. For each such earlier cohort, the analyst tracks activity from first adoption up to the point where the event reaches them or the observation window closes, whichever comes first. A control cohort $H_{T'}$ therefore covers the first $T' - T$ periods after the matched tenure, and only cohorts with $T' \geq T + m$ cover a post-event window of $m$ periods in full. The crucial property is that these earlier cohorts passed through tenure $T$, the tenure at which the treated cohort meets the event, while the event had not yet occurred for them. Their behavior at that tenure therefore furnishes the counterfactual: it is what the treated cohort would have done at tenure $T$ had the event not happened.
 
 A subtlety is that every cohort is eventually exposed to the event, since the shock is population-wide. The control cohorts are not unexposed; they are exposed later in their own tenure. The design uses only the segment of each control cohort's trajectory that precedes its own exposure, so within the comparison window the control observations are genuinely event-free. Most cohorts play both roles across the analysis, serving as controls for later-joining cohorts and as treated units relative to earlier ones; only the very earliest and very latest cohorts in the window are confined to a single role.
 
-The plot below illustrates the construction with several simulated cohorts. The upper panel shows behavior against calendar time, where the cohorts are shifted horizontally because they joined at different dates. The lower panel realigns them against tenure, the time since each cohort's own adoption, which is the axis on which the cohorts become comparable. Aligned on tenure, the cohorts trace similar trajectories, and the treated cohort meets the event at the tenure where the earlier cohorts had not yet been exposed.
+Figure \@ref(fig:tci-tenure-alignment) illustrates the construction with several simulated cohorts. The upper panel shows behavior against calendar time, where the cohorts are shifted horizontally because they joined at different dates. The lower panel realigns them against tenure, the time since each cohort's own adoption, which is the axis on which the cohorts become comparable. Aligned on tenure, the cohorts trace similar trajectories, and the treated cohort meets the event at the tenure where the earlier cohorts had not yet been exposed.
 
-```{r, collapse=TRUE, message=FALSE, warning=FALSE}
+```{r tci-tenure-alignment, collapse=TRUE, message=FALSE, warning=FALSE, fig.cap="Simulated behavior of five cohorts that joined at different dates, plotted against calendar time (top) and against tenure (bottom).", fig.alt="Two stacked line charts, each with five bell-shaped curves, for four control cohorts and one treated cohort. Against calendar time the curves are spread out, with peaks from about time 48 for the first cohort to about 90 for the treated cohort. Against tenure the curves nearly coincide, with peaks between about 47 and 53. Dashed vertical lines mark times 40 and 90 in the top chart and tenures 0 and 50 in the bottom chart."}
 library(ggplot2)
 library(patchwork)
 
@@ -65,25 +65,31 @@ plot_time / plot_tenure
 
 The upper panel displays behavior over calendar time for one treated cohort and several earlier cohorts. The lower panel realigns the same series on tenure, showing that the cohorts share a common shape once tenure is held fixed; the control cohorts have not yet met the event at the tenure where the treated cohort encounters it.
 
-Before any model, it pays to show model-free evidence, the simple average of the outcome for treated and control groups around the event. The chunk below reproduces that descriptive comparison from the sample data @turjeman2023data provide alongside the paper, which covers three activity measures (deleted photos, searches, and sent messages) for treated and control groups around the event; each activity is plotted in its own panel because collapsing all three onto a single pair of linetypes would conflate series with genuinely different baselines and scales. Figure \@ref(fig:tci-percent-active) is that comparison.
+Before any model, it pays to show model-free evidence. The most direct version is the gap between the treated and control groups in the average outcome, week by week around the event. If the control cohorts are a good stand-in, the gap is near zero before the event and opens only afterwards. The chunk below computes that gap from the group averages that @turjeman2023data provide with their replication files. The averages cover the share of active users for three activities, namely deleting photos, searching, and sending messages. Each activity has its own panel because the scales differ. Figure \@ref(fig:tci-activity-gap) shows the result.
 
-```{r tci-percent-active, message=FALSE, warning=FALSE, fig.cap="Average share of active users by week relative to the breach, for the treated and control groups, in each of three activity measures. The vertical line marks the event. A model-free picture like this one is what a difference-in-differences design has to look plausible in before any estimator is run."}
-percent_active_per_group <- rio::import(file.path(
+```{r tci-activity-gap, message=FALSE, warning=FALSE, fig.cap="Gap between the treated and control groups in the share of active users, by week relative to the breach. Points above zero mean that the treated group is more active. Our calculation from the group averages in the replication files of Turjeman and Feinberg (2024).", fig.alt="Three panels of points joined by lines, showing the treated minus control gap in percentage points from three weeks before to three weeks after the event. For deleted photos the gap is near zero before the event, jumps to about 2.8 points one week after it and falls to about 1.4 points below zero by week three. For searches the gap is about 1 point before the event and falls to nearly 4 points below zero. For sent messages it is just under 1 point before the event and falls to between 2 and 3 points below zero."}
+activity_gap <- rio::import(file.path(
     getwd(), "data", "mksc.2019.0208", "percent_active_per_group.csv"
-))
+)) |>
+    dplyr::summarise(
+        gap = 100 * (avg_avg[group_type == "Treatment"] -
+                         avg_avg[group_type == "Control"]),
+        .by = c(activity_name, time_from)
+    )
 
-ggplot(percent_active_per_group,
-       aes(x = time_from, y = avg_avg, linetype = as.factor(group_type))) +
-    geom_line(linewidth = 0.75) +
-    geom_vline(xintercept = 0) +
+ggplot(activity_gap, aes(x = time_from, y = gap)) +
+    geom_hline(yintercept = 0, colour = "grey60") +
+    geom_vline(xintercept = 0, linetype = "dashed") +
+    geom_line() +
+    geom_point(size = 2) +
     facet_wrap(~ activity_name, scales = "free_y") +
-    scale_y_continuous(labels = scales::percent_format(accuracy = 1)) +
-    scale_linetype_manual(values = c("dotted", "solid")) +
-    labs(x = "Weeks from treatment",
-         y = "Average percent of active users",
-         linetype = "Group") +
+    scale_x_continuous(breaks = -3:3) +
+    labs(x = "Weeks from the event",
+         y = "Treated minus control (percentage points)") +
     theme_minimal()
 ```
+
+The gaps before the event are small and do not trend, which is what the design needs. Afterwards the three activities move in different ways. Photo deletion spikes in the first week and then drops below the control level, while searching and messaging fall and stay lower.
 
 ### Potential outcomes and the role of multiple control cohorts
 
@@ -95,13 +101,13 @@ This multiplicity is a strength. Each control cohort lived through the compariso
 
 Temporal causal inference rests on the same assumptions as other selection-on-observables designs, reinterpreted for the tenure-aligned cohort structure.
 
-The stable unit treatment value assumption has two parts. The first is no interference between units. Because treated and control cohorts are defined by tenure and observed during non-overlapping segments of calendar time within the comparison window, a unit's assignment does not act on another unit's outcome through the usual contemporaneous channels: for a pair $\{i, j\}$ in different cohorts, $Y_i(1) \perp Y_j(0)$ within the window. After a population-wide shock, treated units may influence one another, so $Y_i(1)$ and $Y_j(1)$ need not be independent across all treated pairs; the design confines attention to comparisons where this is least problematic. The second part is no hidden versions of treatment, so that the observed outcome is $Y_i = W_i Y_i(1) + (1 - W_i) Y_i(0)$ and only the event of interest moves the outcome. This is hard to guarantee outside a controlled trial, but using many control cohorts that joined at different dates dilutes the influence of any single extraneous event on the imputed $Y_i(0)$, since unrelated disturbances are averaged across cohorts.
+The stable unit treatment value assumption has two parts. The first is no interference between units. The control outcomes used in the comparison all occur before the event, while the treated cohort's post-event outcomes occur after it. For a treated unit $i$ and a control unit $j$, the exposure of $i$ therefore cannot change the outcomes of $j$ that enter the comparison. After a population-wide shock, treated units may influence one another, so the outcome of one treated unit may depend on the exposure of others. @turjeman2023data treat such spillovers among exposed users as part of the effect of the event rather than as a bias, and the estimate should be read in that way. The second part is no hidden versions of treatment, so that the observed outcome is $Y_i = W_i Y_i(1) + (1 - W_i) Y_i(0)$ and only the event of interest moves the outcome. This is hard to guarantee outside a controlled trial, but using many control cohorts that joined at different dates dilutes the influence of any single extraneous event on the imputed $Y_i(0)$, since unrelated disturbances are averaged across cohorts.
 
-Conditional independence, or ignorability, requires that assignment to the treated or control role be independent of the potential outcomes given covariates, $P(W_i \mid X_i, Y_i(0), Y_i(1)) = P(W_i \mid X_i)$. Here assignment is governed by join time, the tenure at which a unit met the event, so the concern is whether the date a unit joined is related to its outcome trajectory in a way the covariates do not capture. The design validates the implied parallel-trends condition empirically. A bidirectional Granger test checks whether the control series helps predict the treated series and vice versa in the pre-event window, with the goal of finding the two statistically indistinguishable before the event. A Kolmogorov-Smirnov test compares the pre-event timelines of the two groups to confirm they are drawn from comparable distributions. Passing both supports the claim that, prior to the event, treated and control cohorts were on the same path.
+Conditional independence, or ignorability, requires that assignment to the treated or control role be independent of the potential outcomes given covariates, $P(W_i \mid X_i, Y_i(0), Y_i(1)) = P(W_i \mid X_i)$. Here assignment is governed by join time, the tenure at which a unit met the event, so the concern is whether the date a unit joined is related to its outcome trajectory in a way the covariates do not capture. The design validates the implied parallel-trends condition empirically. A bidirectional Granger test checks whether each series helps predict the other in the pre-event window, which is evidence that the two move together but not that they are equal. A Kolmogorov-Smirnov test compares the pre-event timelines of the two groups and looks for a difference in shape. Predictive content in the first test and no detected difference in the second are consistent with the claim that, prior to the event, treated and control cohorts were on the same path. Neither proves it, and the second test has little power when the pre-event window is short.
 
 Overlap requires a treatment propensity strictly between zero and one for every unit given covariates, $0 < \Pr(W_i = 1 \mid X_i = x) < 1$. In this design every unit is eventually treated, and at any given tenure each unit had a positive chance of being on either side of the event, so overlap is plausible; it can be examined directly through the estimated propensity $\hat{w}(x)$.
 
-Finally, exogeneity of covariates requires that the covariates not be affected by the event. This is supported when the shock is genuinely unforeseen. If some units anticipated it, the anticipation is likely shared across treated and control cohorts, so the design controls for it and identification of the treatment effect is preserved.
+Finally, exogeneity of covariates requires that the covariates not be affected by the event. This is supported when the shock is genuinely unforeseen. @turjeman2023data argue that any expectation of the breach would likely have been shared by treated and control users. That argument covers a general expectation that was present all along. It does not cover anticipation that builds up shortly before the event. The treated cohort's behavior would then change just before the event, while the control cohorts, observed at the same tenure but earlier in calendar time, would show no such change. Late anticipation is therefore a threat to the design and should be checked in the pre-event comparison.
 
 ### Relation to staggered difference-in-differences
 

@@ -1,5 +1,11 @@
 # Instrumental Variables {#sec-instrumental-variables}
 
+::: {.chapter-abstract}
+**Abstract.** Instrumental variables recover a causal effect when the explanatory variable is correlated with unobserved determinants of the outcome. This chapter develops the method from conditional expectations and projection to current practice. It covers two-stage least squares, the generalized method of moments, limited information and jackknife estimators, control functions, and the local average treatment effect that instruments identify when effects differ. Weak instruments receive extended treatment, with diagnostics and inference that stay valid when the first stage is weak, followed by many-instrument bias and instruments learned by machine learning. A field guide then examines the instrument families used in applied work, among them shift-share, granular, decision-maker, simulated, distance, weather, genetic and network instruments, along with dynamic panel, higher-moment and financial shock designs. Each is judged by where its exogeneity comes from and how it fails. The chapter also treats proxy variables and binary endogenous regressors. Replications and simulations in R show how conclusions depend on the instrument.
+
+**Keywords:** Instrumental variables, Two-stage least squares, Weak instruments, Local average treatment effect, Shift-share instruments, Examiner design
+:::
+
 Instrumental variables (IV) estimation recovers the causal effect of an explanatory variable $X$ on an outcome $Y$ by using an instrument, a variable that shifts $X$ but affects $Y$ only through $X$; it applies when $X$ is endogenous (correlated with the error term through omitted variables, measurement error, or simultaneity) and a credible instrument is available. A common starting point for estimating the effect of $X$ on $Y$ is the [Ordinary Least Squares] regression:
 
 $$ 
@@ -42,15 +48,15 @@ The conventional rules of thumb you will encounter later in this chapter are:
 
 -   A first-stage F-statistic below 10 (the Staiger-Stock threshold) indicates a weak instrument and unreliable 2SLS estimates.
 -   F-statistics between 10 and 20 were historically considered adequate, but @lee2022valid show the conventional critical values are too permissive in this range. Weak-instrument-robust inference (Anderson-Rubin, CLR) is preferable to reading the 2SLS t-statistic directly.
--   F-statistics above 20 are a safer threshold under modern guidance.
+-   For a conventional 5% $t$-test to be valid with one instrument whatever the degree of endogeneity, the first-stage F-statistic must exceed 104.7 [@lee2022valid].
 -   With multiple instruments (overidentified models), use the Montiel Olea-Pflueger effective F-statistic [@montiel2013robust] rather than the standard first-stage F. See the weak-instruments section later in this chapter for implementation details.
 
-One point is worth internalizing now: weak-instrument bias does not vanish with larger sample sizes. It is a property of first-stage strength, not of sampling noise. When the instrument is weak, the remedies are weak-instrument-robust methods (Anderson-Rubin, LIML, CLR) or partial identification bounds, not a larger $N$.
+One point is worth internalizing now: a large sample is no protection by itself. The bias depends on the concentration parameter, which the first-stage F-statistic measures, and with a small enough first-stage coefficient that can be low even with hundreds of thousands of observations [@bound1995problems]. When the instrument is weak, the remedies are weak-instrument-robust inference (Anderson-Rubin, CLR) or partial identification bounds.
 :::
 
-It is worth a brief detour through the history, because the trajectory of the IV idea explains a great deal about how the method is used today. The technique dates back to early econometric work in the 1920s and 1930s, when researchers grappling with simultaneous-equations models needed a way to disentangle systems in which prices and quantities, or any pair of jointly determined variables, were chasing each other. One of the earliest applications was @wright1928tariff's study of supply and demand for pig iron, an exemplar that would resurface a generation later in the Cowles Commission programme on identification. For decades thereafter IV remained a specialist's tool, used mostly in macroeconomics and demand estimation.
+It is worth a brief detour through the history, because the trajectory of the IV idea explains a great deal about how the method is used today. The technique dates back to early econometric work in the 1920s and 1930s, when researchers grappling with simultaneous-equations models needed a way to disentangle systems in which prices and quantities, or any pair of jointly determined variables, were chasing each other. One of the earliest applications was @wright1928tariff's study of supply and demand for butter and flaxseed, and the identification problem it addressed would resurface a generation later in the Cowles Commission programme. For decades thereafter IV remained a specialist's tool, used mostly in macroeconomics and demand estimation.
 
-The method's modern centrality dates from the *credibility revolution* of the 1990s and 2000s, which reframed identification as a research-design problem rather than a modelling one. @angrist1991sources's use of quarter-of-birth as an instrument for years of schooling is the canonical example: a clever, almost incidental source of variation that arguably has no business affecting earnings except through its effect on education. That paper, along with a wave of similar designs, repositioned IV as a workhorse for applied research in economics, political science, and epidemiology, wherever a credible exogenous shock to the variable of interest could be located in nature, in policy, or in institutional accident.
+The method's modern centrality dates from the *credibility revolution* of the 1990s and 2000s, which reframed identification as a research-design problem rather than a modeling one. @angrist1991does's use of quarter-of-birth as an instrument for years of schooling is the canonical example: a clever, almost incidental source of variation that arguably has no business affecting earnings except through its effect on education. That paper, along with a wave of similar designs, repositioned IV as a workhorse for applied research in economics, political science, and epidemiology, wherever a credible exogenous shock to the variable of interest could be located in nature, in policy, or in institutional accident.
 
 ------------------------------------------------------------------------
 
@@ -60,11 +66,11 @@ While IVs can provide a solution to endogeneity, the practical difficulties clus
 
 -   **[Exclusion-restriction violations](#sec-exogeneity-assumption).** If the instrument $Z$ affects $Y$ through any channel other than $X$, the IV estimate is biased. The bias is not signed in general: a backdoor channel that pushes $Y$ in the same direction as the treatment makes IV overstate the effect, while a channel that pushes the other way makes IV understate it. The exclusion restriction is fundamentally untestable, so the discipline here is to argue it explicitly from institutional knowledge and to probe it with falsification tests on placebo outcomes. The aggregate evidence suggests the problem is not rare: replicating 67 IV papers from leading political-science journals, @lal2024much find that 2SLS estimates are systematically larger in magnitude than their OLS counterparts, and that the gap widens as the instrument weakens, a pattern more easily explained by exclusion or unconfoundedness failures than by a genuinely different complier effect. Measurement error is a competing explanation for the same pattern. A valid instrument also removes attenuation from a mismeasured regressor, so IV exceeds OLS whenever proxy quality is low enough, even when omitted variable bias pushes OLS up; across 1,040 comparable OLS and IV pairs in economics and finance, @pancost2026measuring estimate that measurement error shrinks the typical OLS coefficient by a factor of two to four (Section \@ref(sec-measuring-measurement-error)).
 
--   **Repeated use of instruments.** Common instruments such as weather, distance to a regulator, or sweeping policy changes can be invalidated by their widespread application across studies: an instrument that has been shown to predict many outcomes is one that almost certainly violates the exclusion restriction for at least some of them. The canonical illustration is @mellon2025rain, who reviews 289 social-science studies using weather as an instrument and catalogues *194 distinct variables* that prior work has linked to weather, each one a candidate backdoor channel for every other weather-IV study. Sensitivity analysis in that paper shows that the magnitude of many of these violations is enough to overturn the published result. The defensive moves are to argue for the exclusion in your specific setting rather than relying on the literature's collective use of the instrument, to use formal tests for invalid instruments (Hausman-like tests, overidentification tests, the Conley-Hansen-Rossi plausibly exogenous bounds [@conley2012plausibly]), and to run sensitivity analyses across the modest violations of exclusion that the most plausible alternative channels would imply.
+-   **Repeated use of instruments.** Common instruments such as weather, distance to a regulator, or sweeping policy changes can be invalidated by their widespread application across studies: an instrument that has been shown to predict many outcomes is one that almost certainly violates the exclusion restriction for at least some of them. The canonical illustration is @mellon2025rain, who reviews 289 social-science studies using weather as an instrument and catalogs *194 distinct variables* that prior work has linked to weather, each one a candidate backdoor channel for every other weather-IV study. Sensitivity analysis in that paper shows that the magnitude of many of these violations is enough to overturn the published result. The defensive moves are to argue for the exclusion in your specific setting rather than relying on the literature's collective use of the instrument, to use formal tests for invalid instruments (Hausman-like tests, overidentification tests, the Conley-Hansen-Rossi plausibly exogenous bounds [@conley2012plausibly]), and to run sensitivity analyses across the modest violations of exclusion that the most plausible alternative channels would imply.
 
 -   **Heterogeneous treatment effects and the LATE.** The Local Average Treatment Effect estimated by IV applies only to *compliers*: units whose treatment status is shifted by the instrument. The complier subpopulation is rarely the one a policymaker has in mind, and it is *unobservable* to the analyst, so the estimate corresponds to a weighted average of unit-level effects with weights the analyst cannot directly inspect. When the treatment effect is constant across units, the LATE coincides with the ATE and the distinction does not matter; when effects are heterogeneous, the LATE can be substantively different from the ATE, and reporting the LATE without flagging the distinction misleads readers.
 
--   **Weak instruments.** Insufficient correlation between the instrument and the endogenous regressor produces unstable 2SLS estimates with confidence intervals that undercover the truth in finite samples. The standard test is the [first-stage F-statistic](#sec-first-stage-f-statistic), with thresholds discussed at length in the [weak-instruments section](#sec-weak-instruments-problem) later in this chapter; the standard remedies are weak-instrument-robust methods (Anderson-Rubin, CLR, LIML) or partial-identification approaches when robust inference is too imprecise to be useful.
+-   **Weak instruments.** Insufficient correlation between the instrument and the endogenous regressor produces unstable 2SLS estimates with confidence intervals that undercover the truth in finite samples. The standard test is the [first-stage F-statistic](#sec-first-stage-f-statistic), with thresholds discussed at length in the [weak-instruments section](#sec-weak-instruments-problem) later in this chapter; the standard remedies are weak-instrument-robust inference (Anderson-Rubin, CLR) or partial-identification approaches when robust inference is too imprecise to be useful.
 
 -   **Invalid instruments more broadly.** Even when the first stage is strong and the instrument has not been used elsewhere, it can fail the exogeneity assumption for institution-specific reasons that the analyst missed. The best safeguard is a careful institutional argument paired with placebo and balance tests: an instrument that predicts pre-treatment outcomes or covariates that should be unaffected by it is an instrument that has not survived scrutiny.
 
@@ -74,7 +80,7 @@ While IVs can provide a solution to endogeneity, the practical difficulties clus
 
 ## Econometric Foundations: Conditional Expectations, Projection, and Endogeneity {#sec-iv-foundations}
 
-Before turning to the mechanics of instrumental variable estimation, it is worth establishing the conceptual scaffolding on which the entire method rests. Instrumental variables exist to solve a single problem: the parameter an economist wants to learn about is not, in general, the parameter that ordinary least squares recovers. Making that statement precise requires three ingredients, namely a clear definition of what it means for a parameter to be identified, a careful distinction between the conditional expectation function and the linear projection that least squares actually estimates, and a catalogue of the reasons the two can diverge. Once those pieces are in place, the role of an instrument follows almost mechanically. This section develops that foundation, and in doing so turns the relevance and exogeneity conditions stated above into the moment and rank conditions that the rest of the chapter builds on. The exposition follows the framework in @angrist2009mostly and the moment based development of identification associated with @hansen1982large.
+Before turning to the mechanics of instrumental variable estimation, it is worth establishing the conceptual scaffolding on which the entire method rests. Instrumental variables exist to solve a single problem: the parameter an economist wants to learn about is not, in general, the parameter that ordinary least squares recovers. Making that statement precise requires three ingredients, namely a clear definition of what it means for a parameter to be identified, a careful distinction between the conditional expectation function and the linear projection that least squares actually estimates, and a catalog of the reasons the two can diverge. Once those pieces are in place, the role of an instrument follows almost mechanically. This section develops that foundation, and in doing so turns the relevance and exogeneity conditions stated above into the moment and rank conditions that the rest of the chapter builds on. The exposition follows the framework in @angrist2009mostly and the moment based development of identification associated with @hansen1982large.
 
 ### Identification
 
@@ -360,7 +366,7 @@ $$ [\{Y_i(d,z); \forall d, z \}, D_{1i}, D_{0i} ] \perp Z_i. $$
 
 This ensures that $Z_i$ is uncorrelated with potential outcomes and potential treatment status.
 
-This assumption let the first-stage equation be the average causal effect of $Z_i$ on $D_i$
+This assumption lets the first-stage equation be the average causal effect of $Z_i$ on $D_i$:
 
 $$ \begin{aligned} E[D_i |Z_i = 1] - E[D_i | Z_i = 0] &= E[D_{1i} |Z_i = 1] - E[D_{0i} |Z_i = 0] \\ &= E[D_{1i} - D_{0i}] \end{aligned} $$
 
@@ -388,7 +394,7 @@ $$
   \end{aligned}
 $$
 
-This assumption let us go from reduced-form causal effects to treatment effects [@angrist1995two].
+This assumption lets us go from reduced-form causal effects to treatment effects [@angrist1995two].
 
 #### Monotonicity (No Defiers)
 
@@ -400,7 +406,7 @@ $$ D_{1i} \geq D_{0i}, \quad \forall i. $$
 -   This assumption is used to solve the problem of the shifts between participation status back to non-participation status.
     -   Alternatively, one can solve the same problem by assuming constant (homogeneous) treatment effect [@imbens1994identification], but this is rather restrictive.
 
-    -   A third solution is the assumption that there exists a value of the instrument, where the probability of participation conditional on that value is 0 [@heckman1990varieties, @angrist1991sources].
+    -   A third solution is the assumption that there exists a value of the instrument, where the probability of participation conditional on that value is 0 [@heckman1990varieties; @angrist1991sources].
 
 Under monotonicity,
 
@@ -412,7 +418,7 @@ $$
 
 ### Local Average Treatment Effect Theorem
 
-Given Independence, Exclusion, and Monotonicity, we obtain the LATE result [@angrist2009mostly, 4.4.1]:
+Given Independence, Exclusion, Monotonicity, and a non-zero first stage, we obtain the LATE result [@angrist2009mostly, 4.4.1]:
 
 $$
 \begin{aligned}
@@ -441,19 +447,22 @@ Table: (\#tab:iv-compliance-types) Compliance types in IV: switchers (compliers)
 
 $$
 \begin{aligned}
-\frac{E[Y_i \mid Z_i = 1] - E[Y_i \mid Z_i = 0]}{E[D_i \mid Z_i = 1] - E[D_i \mid Z_i = 0]} \;=\; \frac{\text{Intent-to-Treat Effect}}{\text{Compliance Rate}} \;=\; E[Y_{1i} - Y_{0i} \mid \text{compliers}].
+&\frac{E[Y_i \mid Z_i = 1] - E[Y_i \mid Z_i = 0]}{E[D_i \mid Z_i = 1] - E[D_i \mid Z_i = 0]} \;=\; \frac{\text{Intent-to-Treat Effect}}{\text{Compliance Rate}} \\
+&\qquad \;=\; E[Y_{1i} - Y_{0i} \mid \text{compliers}].
 \end{aligned}
 $$
 
-The Wald-form denominator is the *difference* in treatment uptake between the two instrument arms, which equals the share of compliers under monotonicity. Some treatments of the formula write only $E[D_i \mid Z_i = 1]$ in the denominator; that simplification is correct only under one-sided non-compliance (no always-takers), in which case $E[D_i \mid Z_i = 0] = 0$. Under full compliance the LATE further coincides with the [Average Treatment Effect on the Treated](#sec-notation-quasi-experimental).
+The Wald-form denominator is the *difference* in treatment uptake between the two instrument arms, which equals the share of compliers under monotonicity. Some treatments of the formula write only $E[D_i \mid Z_i = 1]$ in the denominator; that simplification is correct only under one-sided non-compliance (no always-takers), in which case $E[D_i \mid Z_i = 0] = 0$. In that one-sided case every treated unit is a complier, so the LATE also equals the [Average Treatment Effect on the Treated](#sec-notation-quasi-experimental).
 
 #### Common Pitfall: ITT Divided by the Wrong Complier Share
 
 A common applied mistake is to compute "LATE = ITT / complier share" with the complier share replaced by $\Pr(D = 1 \mid Z = 1)$, i.e. the takeup rate in the treated assignment arm. That is correct only when $\Pr(D = 1 \mid Z = 0) \approx 0$, meaning no always-takers and no treatment uptake in the control assignment group. In general,
 
 $$
-\Pr(D = 1 \mid Z = 1) = \Pr(\text{always-taker}) + \Pr(\text{complier}), \qquad
-\Pr(D = 1 \mid Z = 0) = \Pr(\text{always-taker}),
+\begin{aligned}
+\Pr(D = 1 \mid Z = 1) &= \Pr(\text{always-taker}) + \Pr(\text{complier}), \\
+\Pr(D = 1 \mid Z = 0) &= \Pr(\text{always-taker}),
+\end{aligned}
 $$
 
 so the correct denominator is the first-stage *difference* $\Pr(D = 1 \mid Z = 1) - \Pr(D = 1 \mid Z = 0)$. The following simulation makes the mistake visible: a data-generating process with always-takers, compliers, and never-takers, where the treatment effect is non-zero only for compliers.
@@ -626,13 +635,15 @@ where $X_i$ is endogenous. We introduce an instrument $Z_i$ satisfying:
     X_i = \pi_0 + \pi_1 Z_i + v_i.
     $$
 
-    -   Obtain fitted values $\hat{X}_i = \pi_0 + \pi_1 Z_i$.
+    -   Obtain fitted values $\hat{X}_i = \hat{\pi}_0 + \hat{\pi}_1 Z_i$.
 
 2.  Second-Stage Regression: Use $\hat{X}_i$ in place of $X_i$: $$
     Y_i = \beta_0 + \beta_1 \hat{X}_i + \varepsilon_i.
     $$
 
     -   The estimated $\hat{\beta}_1$ is our IV estimator.
+
+The variables below are invented to show the syntax. The second instrument is even built from the outcome, so it is not a valid instrument and the estimates have no causal meaning.
 
 ```{r}
 library(fixest)
@@ -649,7 +660,7 @@ summary(est_iv)
 
 Diagnostic Tests
 
-To assess instrument validity:
+To assess model fit and instrument strength:
 
 ```{r}
 fitstat(est_iv, type = c("n", "f", "ivf", "ivf1", "ivf2", "ivwald", "cd"))
@@ -766,7 +777,7 @@ $$
 For any weighting matrix $W$, this is a consistent estimator. The optimal choice of $W$ is $S^{-1}$, where $S$ is the covariance matrix of the moment conditions:
 
 $$
-S = E[Z' u u' Z] = \lim_{N \to \infty} N^{-1} [Z' \Omega Z].
+S = \lim_{N \to \infty} N^{-1} E[Z' u u' Z] = \lim_{N \to \infty} N^{-1} E[Z' \Omega Z].
 $$
 
 A feasible estimator replaces $S$ with its sample estimate from the 2SLS residuals:
@@ -778,35 +789,37 @@ $$
 When $\Omega$ satisfies standard assumptions:
 
 1.  Errors are independently and identically distributed.
-2.  $S = \sigma_u^2 I_N$.
-3.  The optimal weighting matrix is proportional to the identity matrix.
+2.  $\Omega = \sigma_u^2 I_N$, so that $S = \sigma_u^2 \, E[Z_i' Z_i]$.
+3.  The optimal weighting matrix is proportional to $(Z'Z/N)^{-1}$.
 
 Then, the IV-GMM estimator simplifies to the standard IV (or 2SLS) estimator.
 
 ------------------------------------------------------------------------
 
-Comparison of 2SLS and IV-GMM is summarised in Table \@ref(tab:iv-2sls-vs-gmm).
+Comparison of 2SLS and IV-GMM is summarized in Table \@ref(tab:iv-2sls-vs-gmm).
 
 | Feature                 | 2SLS                                   | IV-GMM                               |
 |------------------|----------------------------|--------------------------|
-| Instrument usage        | Uses a subset of available instruments | Uses all available instruments       |
-| Weighting               | No weighting applied                   | Weights instruments for efficiency   |
-| Efficiency              | Suboptimal in overidentified cases     | Efficient when $W = S^{-1}$          |
-| Overidentification test | Not available                          | Uses Hansen's $J$-test (overid test) |
+| Instrument usage        | Uses all available instruments         | Uses all available instruments       |
+| Weighting               | Weights moments by $(Z'Z)^{-1}$        | Weights moments by $\hat{S}^{-1}$    |
+| Efficiency              | Efficient only under homoskedasticity  | Efficient when $W = S^{-1}$          |
+| Overidentification test | Sargan test (homoskedastic errors)     | Hansen's $J$-test (robust)           |
 
 Table: (\#tab:iv-2sls-vs-gmm) 2SLS versus IV-GMM along instrument usage, weighting, efficiency, and overidentification testing.
 
 Key Takeaways:
 
 -   Use IV-GMM whenever overidentification is a concern (i.e., $l > k$).
--   2SLS is a special case of IV-GMM when the weighting matrix is proportional to the identity matrix.
+-   2SLS is the special case of IV-GMM with weighting matrix proportional to $(Z'Z)^{-1}$, which is optimal under homoskedastic errors.
 -   IV-GMM improves efficiency by optimally weighting the moment conditions.
 
 ```{r}
-# Standard approach
+# Standard approach: x1 is an exogenous control, x_endo_1 is endogenous,
+# and x_inst_1 and x_inst_2 are the excluded instruments
 
 library(gmm)
-gmm_model <- gmm(y ~ x1, ~ x_inst_1 + x_inst_2, data = base)
+gmm_model <- gmm(y ~ x1 + x_endo_1, ~ x1 + x_inst_1 + x_inst_2,
+                 data = base, vcov = "iid")
 summary(gmm_model)
 
 ```
@@ -815,13 +828,13 @@ summary(gmm_model)
 
 #### Overidentification Test: Hansen's $J$-Statistic
 
-A key advantage of IV-GMM is that it allows testing of instrument validity through the Hansen $J$-test (also known as the GMM distance test or Hayashi's C-statistic). The test statistic is:
+A key advantage of IV-GMM is that it allows testing of instrument validity through the Hansen $J$-test. (Its close relative, the GMM distance or C-statistic, is the difference between two $J$ statistics and tests a subset of the instruments.) The test statistic is:
 
 $$
 J = N \bar{g}(\hat{\beta}_{GMM})' \hat{S}^{-1} \bar{g} (\hat{\beta}_{GMM}),
 $$
 
-which follows a $\chi^2$ distribution with degrees of freedom equal to the number of overidentifying restrictions ($l - k$). A significant $J$-statistic suggests that the instruments may not be valid.
+which follows a $\chi^2$ distribution with degrees of freedom equal to the number of overidentifying restrictions ($l - k$). A significant $J$-statistic suggests that the instruments may not be valid. In the output above the test rejects ($J = 6.46$, $p = 0.011$), as it should, because `x_inst_2` was built from the outcome.
 
 ------------------------------------------------------------------------
 
@@ -867,8 +880,10 @@ gmmcl <- function(formula, instruments, data, cluster_var, lambda = 1e-6) {
   initial_gmm <- gmm(formula, instruments, data = data, vcov = "TrueFixed", 
                       weightsMatrix = diag(ncol(model.matrix(instruments, data))))
   
-  # Extract residuals
-  u_hat <- residuals(initial_gmm)
+  # Compute residuals (gmm objects have no residuals() method)
+  X <- model.matrix(formula, data)
+  y <- model.response(model.frame(formula, data))
+  u_hat <- drop(y - X %*% coef(initial_gmm))
   
   # Matrix of instruments
   Z <- model.matrix(instruments, data)
@@ -918,18 +933,19 @@ gmmcl <- function(formula, instruments, data, cluster_var, lambda = 1e-6) {
 set.seed(123)
 n <- 200   # Total observations
 C <- 50    # Number of clusters
-data <- data.frame(
-  cluster = rep(1:C, each = n / C),  # Cluster variable
-  z1 = rnorm(n),
-  z2 = rnorm(n),
-  x1 = rnorm(n),
-  y1 = rnorm(n)
-)
-data$x1 <- data$z1 + data$z2 + rnorm(n)  # Endogenous regressor
-data$y1 <- data$x1 + rnorm(n)            # Outcome variable
+cluster <- rep(1:C, each = n / C)  # Cluster variable
 
-# Run standard IV-GMM (without clustering)
-gmm_results_standard <- gmm(y1 ~ x1, ~ z1 + z2, data = data)
+# Instruments and errors both share a cluster component
+z1 <- rnorm(C)[cluster] + rnorm(n)
+z2 <- rnorm(C)[cluster] + rnorm(n)
+v  <- rnorm(C)[cluster] + rnorm(n)  # First-stage error
+u  <- 0.5 * v + rnorm(n)            # Structural error, correlated with v
+
+data <- data.frame(cluster, z1, z2, x1 = z1 + z2 + v)  # x1 is endogenous
+data$y1 <- data$x1 + u                                 # True effect is 1
+
+# Run standard IV-GMM (robust to heteroskedasticity, ignores clustering)
+gmm_results_standard <- gmm(y1 ~ x1, ~ z1 + z2, data = data, vcov = "MDS")
 
 # Run IV-GMM with clustering
 gmm_results_clustered <- gmmcl(y1 ~ x1, ~ z1 + z2, data = data, cluster_var = "cluster")
@@ -940,19 +956,21 @@ summary(gmm_results_clustered)
 
 ```
 
+Both estimates of the slope are close to the true value of 1 (0.961 and 0.964), and neither $J$-test rejects. The standard error of the slope rises from 0.045 to 0.049 once clustering is taken into account, because the instruments and the errors both share a cluster component.
+
 ------------------------------------------------------------------------
 
 ### Limited Information Maximum Likelihood
 
 LIML is an alternative to 2SLS that performs better when instruments are weak.
 
-It solves: $$
-\min_{\lambda} \left| \begin{bmatrix} Y - X\beta \\ \lambda (D - X\gamma) \end{bmatrix} \right|
-$$ where $\lambda$ is an eigenvalue.
+LIML is a $k$-class estimator with $k = \kappa_{LIML}$, the smallest root $\kappa$ of $$
+\det\left(W'M_1W - \kappa\, W'M_ZW\right) = 0, \qquad W = (Y, D),
+$$ where $M_1$ partials out the included exogenous regressors and $M_Z$ partials out all exogenous variables, instruments included.
 
 ### Fuller and Bias-Reduced IV
 
-Fuller adjusts LIML for bias reduction. LIML is a $k$-class estimator with $k = \kappa_{LIML}$, the smallest eigenvalue in the problem above; Fuller's version uses $k = \kappa_{LIML} - b/(n - L)$, where $L$ is the number of instruments including exogenous regressors, and $b = 1$ is the usual choice because it makes the estimator approximately unbiased and gives it finite moments. Neither `AER::ivreg` nor `ivreg::ivreg` has a Fuller option, but the `ivmodel` package does.
+Fuller adjusts LIML for bias reduction. LIML uses $k = \kappa_{LIML}$, the smallest root above, and Fuller's version uses $k = \kappa_{LIML} - b/(n - L)$, where $L$ is the number of instruments including exogenous regressors, and $b = 1$ is the usual choice because it makes the estimator approximately unbiased and gives it finite moments. Neither `AER::ivreg` nor `ivreg::ivreg` has a Fuller option, but the `ivmodel` package does.
 
 ```{r}
 iv_fit <- ivmodel::ivmodel(Y = base$y, D = base$x_endo_1, Z = base$x_inst_1)
@@ -969,7 +987,7 @@ JIVE reduces small-sample bias by leaving each observation out when estimating f
 $$
 \begin{aligned}
 \hat{X}_i^{(-i)} &= Z_i (Z_{-i}'Z_{-i})^{-1} Z_{-i}'X_{-i}. \\
-\hat{\beta}_{JIVE} &= (X^{(-i)'}X^{(-i)})^{-1}X^{(-i)'} Y
+\hat{\beta}_{JIVE} &= (\hat{X}^{(-i)'}X)^{-1}\hat{X}^{(-i)'} Y
 \end{aligned}
 $$
 
@@ -1019,9 +1037,9 @@ with the key assumptions:
     $$E(U |Z,V) = E(U|V)$$\
     This implies that once we control for $V$, the instrumental variable $Z$ does not directly affect $U$.
 
-2.  Instrument relevance:\
+2.  First-stage error:\
     $$E(V|Z) = 0$$\
-    This ensures that $Z$ is a valid instrument for $X$.
+    This makes $\pi(Z) = E(X|Z)$, so that $V$ is recovered as the first-stage residual. Relevance is the separate requirement that $\pi(Z)$ varies with $Z$.
 
 Under the control function approach, the expectation of $Y$ conditional on $(Z,V)$ can be rewritten as:
 
@@ -1081,7 +1099,7 @@ n = 1000
 # Generate the exogenous variable from a normal distribution
 exogenous <- rnorm(n, mean = 5, sd = 1)
 
-# Generate the omitted variable as a function of the exogenous variable
+# Generate the omitted variable, independent of the exogenous variable (the instrument)
 omitted <- rnorm(n, mean = 2, sd = 1)
 
 # Generate the endogenous variable as a function of the omitted variable and the exogenous variable
@@ -1251,7 +1269,7 @@ OLS is biased upward. The plug-in estimate lands near 3, but only because of a f
 
 #### Control Functions in Hazard Models: An IV Hazard of Loan Default {#sec-cf-iv-hazard}
 
-Duration outcomes are where the control function earns its keep. A hazard model is nonlinear in the index, so plugging first-stage fitted values into the hazard (the "forbidden regression") does not deliver a consistent estimate, and 2SLS has no direct analogue. @palmer2026ivhazard develops a control function methodology for hazard models that is robust to endogenous or mismeasured regressors, gives conditions under which the estimator is consistent and asymptotically normal, and uses it to ask why the foreclosure rate tripled across the 2003 to 2007 cohorts of subprime mortgages. Was it loose credit, meaning worse borrowers and riskier loan terms in later cohorts, or the collapse in house prices that later cohorts happened to face early in their lives, before they had built any equity? Instrumenting local house price changes with, among other instruments, historical variation in the cyclicality of local house prices, he concludes that loose credit played a significant role but that much of the cross-cohort increase in defaults was caused by price declines unrelated to lending standards, with a 10 percent price decline raising subprime default rates by 50 percent.
+Duration outcomes are where the control function earns its keep. A hazard model is nonlinear in the index, so plugging first-stage fitted values into the hazard (the "forbidden regression") does not deliver a consistent estimate, and 2SLS has no direct analogue. @palmer2026ivhazard develops a control function methodology for hazard models that is robust to endogenous or mismeasured regressors, gives conditions under which the estimator is consistent and asymptotically normal, and uses it to ask why the foreclosure rate tripled across the 2003 to 2007 cohorts of subprime mortgages. Was it loose credit, meaning worse borrowers and riskier loan terms in later cohorts, or the collapse in house prices that later cohorts happened to face early in their lives, before they had built any equity? Instrumenting local house price changes with, among other instruments, historical variation in the cyclicality of local house prices, the paper attributes much of the rise in defaults across cohorts to falling house prices rather than to weaker lending standards, although the standards mattered too. By its estimate, a 10 percent fall in prices raises subprime default by about half.
 
 ##### The model
 
@@ -1295,7 +1313,7 @@ $$
 \hat F_{i,24} = 1 - \exp\left\{-\sum_{t=1}^{24} \exp\left(\hat X_{it}'\hat\beta + \hat\rho \, \hat v_{it} + \hat\psi_t\right)\right\},
 $$
 
-for every loan, including loans that defaulted or prepaid earlier, and averages within cohort. In the model with actual covariates, the predicted two-year default rate is about 8 percent for the 2003 cohort and 22 percent for the 2006 cohort. Had 2003 loans faced the price changes the average 2006 loan faced at the same age, their default rate would have been about 17 percent, and had 2006 loans faced 2003 prices it would have been about 10 percent. With common prices, the 2006 cohort defaults only 2 to 3.5 percentage points more than 2003 instead of 14. Holding origination characteristics fixed instead narrows the gap by a quarter to two fifths, and holding both fixed eliminates it. Raw vintage comparisons are therefore a poor barometer of lending standards when each vintage faces a historically unusual price path. Code for the estimator is distributed with the paper, including a Stata implementation (`ivcloglog`).
+for every loan, including loans that defaulted or prepaid earlier, and averages within cohort. In the model with actual covariates, the predicted two-year default rate is about 8 percent for the 2003 cohort and 22 percent for the 2006 cohort. Had 2003 loans faced the price changes the average 2006 loan faced at the same age, their default rate would have been about 17 percent, and had 2006 loans faced 2003 prices it would have been about 10 percent. With common prices, the 2006 cohort defaults only 2 to 3.5 percentage points more than 2003 instead of 14. Holding origination characteristics fixed instead narrows the gap by a quarter to two fifths, and holding both fixed eliminates it. Comparing raw default rates across vintages therefore says little about lending standards. Code for the estimator is distributed with the paper, including a Stata implementation (`ivcloglog`).
 
 ##### Replication on simulated data
 
@@ -1365,7 +1383,7 @@ c(loans = ph_N, loan_months = nrow(ph_est),
 
 Figure \@ref(fig:iv-hazard-instrument-fig) is the simulated analogue of the paper's picture of the instrument. The left panel shows observed 12-month price changes averaged by quartile of historical cyclicality, local shocks and measurement error included. The right panel shows the fitted values from regressing them on $\sigma_g$ interacted with calendar month and market fixed effects. Every market moves in the same direction each month, and the more cyclical markets move further.
 
-```{r iv-hazard-instrument-fig, message=FALSE, warning=FALSE, fig.height=3.4, fig.cap="Observed 12-month changes in log prices (left) and the part predicted by historical cyclicality interacted with calendar month (right), averaged within quartiles of historical cyclicality. Simulated markets."}
+```{r iv-hazard-instrument-fig, message=FALSE, warning=FALSE, fig.height=3.4, fig.cap="Observed 12-month changes in log prices (left) and the part predicted by historical cyclicality interacted with calendar month (right), averaged within quartiles of historical cyclicality. Simulated markets.", fig.alt="Two line charts of 12-month price changes from 2003 to 2012, each with one line for each quartile of historical cyclicality. In both charts the changes are positive before 2007, sharply negative from 2007 to 2010, and near zero or slightly positive afterward. The most cyclical quartile rises the most and falls the most, to about minus 0.25, while the least cyclical falls only to about minus 0.1. The predicted lines are smoother than the observed ones and keep the quartiles in order during both the boom and the bust."}
 library(ggplot2)
 ph_fig <- ph_mk[s >= 1]
 ph_fig[, pred := fitted(feols(dp ~ i(s, sigma) | g, ph_fig))]
@@ -1540,7 +1558,7 @@ The diagnostics that *do* matter in IV regression line up with the assumptions t
 
 -   **Instrument relevance.** Report the first-stage $F$-statistic and the partial $R^2$ of the instrument in the first stage; these speak to whether the instrument has enough power to identify the second-stage coefficient. The thresholds and modern guidance are covered in the [weak-instruments section](#sec-weak-instruments-problem).
 
--   **Weak-instrument robust tests.** When the first stage is suspect, the [Kleibergen-Paap rk statistic](#sec-kleibergen-paap-rk-statistic), the [Anderson-Rubin test](#sec-anderson-rubin-test), the [Stock-Wright test](#sec-stock-wright-test), and the [Cragg-Donald test](#sec-cragg-donald-test) provide inference that does not depend on the instrument being strong.
+-   **Weak-instrument robust tests.** When the first stage is suspect, the [Anderson-Rubin test](#sec-anderson-rubin-test), the [Stock-Wright test](#sec-stock-wright-test), and the conditional likelihood ratio test provide inference on $\beta$ that does not depend on the instrument being strong. The [Kleibergen-Paap](#sec-kleibergen-paap-rk-statistic) and [Cragg-Donald](#sec-cragg-donald-test) statistics are diagnostics of instrument strength.
 
 -   **Instrument validity.** Overidentification tests (Sargan-Hansen $J$) check whether the multiple instruments are consistent with one another in identifying the same parameter. They reject when at least one instrument violates the exclusion restriction, but they are silent when all instruments are biased in the same direction.
 
@@ -1548,14 +1566,14 @@ The diagnostics that *do* matter in IV regression line up with the assumptions t
 
 -   **Inference on $\hat{\beta}$.** Confidence intervals and standard errors for the structural coefficient are the right summary of what the data say, and the [inference section](#sec-inference-iv) discusses the modern weak-instrument-robust approaches.
 
-The geometric intuition explains the negative-$R^2$ phenomenon directly. In OLS, the fitted values $\hat{y}$ are the orthogonal projection of $y$ onto the column space of $X$, so they are the closest possible point to $y$ within that space. In 2SLS, $\hat{y}$ is the projection of $y$ onto the column space of $Z$ (or rather, of the predicted values from the first stage), which is a different and typically smaller subspace. The 2SLS fit is not optimizing distance from $y$ in any sense; it is targeting the parameter that the instrument identifies. The angle between $y$ and the resulting $\hat{y}$ can be larger than in OLS, producing a residual sum of squares larger than the total sum of squares and a negative $R^2$. This is a feature of the estimator, not a bug.
+The geometric intuition explains the negative-$R^2$ phenomenon directly. In OLS, the fitted values $\hat{y}$ are the orthogonal projection of $y$ onto the column space of $X$, so they are the closest possible point to $y$ within that space. In 2SLS, $\hat{y} = X\hat{\beta}_{2SLS}$ also lies in the column space of $X$, but it is not the orthogonal projection of $y$ onto that space, because the coefficients are chosen to make the residuals orthogonal to the instruments rather than to $X$. The 2SLS fit is not optimizing distance from $y$ in any sense; it is targeting the parameter that the instrument identifies. The angle between $y$ and the resulting $\hat{y}$ can be larger than in OLS, producing a residual sum of squares larger than the total sum of squares and a negative $R^2$. This is a feature of the estimator, not a bug.
 
 ------------------------------------------------------------------------
 
 Recall the formula for the coefficient of determination ($R^2$) in a regression model:
 
 $$
-R^2 = 1 - \frac{RSS}{TSS} = \frac{MSS}{TSS}
+R^2 = 1 - \frac{RSS}{TSS} \quad \left( = \frac{MSS}{TSS} \text{ for OLS with an intercept} \right)
 $$
 
 Where:
@@ -1580,7 +1598,7 @@ Key Properties in OLS:
 
 ------------------------------------------------------------------------
 
-Algebraically, OLS solves $\hat{\beta}^{OLS} = (X'X)^{-1} X'Y$ and minimizes $RSS = (Y - X\hat{\beta}^{OLS})'(Y - X\hat{\beta}^{OLS})$ by construction, so its $R^2$ is bounded in $[0,1]$. The 2SLS estimator instead solves $\hat{\beta}^{IV} = (X'P_Z X)^{-1} X'P_Z Y$ where $P_Z = Z(Z'Z)^{-1}Z'$ is the projection matrix onto the column space of $Z$. Equivalently, the IV estimator satisfies the moment condition $Z'(Y - X\hat{\beta}) = 0$, which carries no guarantee that the resulting $RSS$ is minimized. The residual vector $e^{IV} = Y - X\hat{\beta}^{IV}$ typically has larger norm than its OLS counterpart, because IV uses only the variation in $X$ that is spanned by $Z$. When $RSS > TSS$, the formula $R^2 = 1 - RSS/TSS$ delivers a negative number; for instance, $TSS = 100$ and $RSS = 120$ gives $R^2 = -0.20$. The same caveat carries over to 3SLS and GMM IV, which operate under moment conditions or system estimation rather than residual minimization, so their reported $R^2$ values are similarly uninformative as goodness-of-fit summaries.
+Algebraically, OLS solves $\hat{\beta}^{OLS} = (X'X)^{-1} X'Y$ and minimizes $RSS = (Y - X\hat{\beta}^{OLS})'(Y - X\hat{\beta}^{OLS})$ by construction, so its $R^2$ is bounded in $[0,1]$. The 2SLS estimator instead solves $\hat{\beta}^{IV} = (X'P_Z X)^{-1} X'P_Z Y$ where $P_Z = Z(Z'Z)^{-1}Z'$ is the projection matrix onto the column space of $Z$. Equivalently, the 2SLS estimator satisfies $X'P_Z(Y - X\hat{\beta}) = 0$ (which is $Z'(Y - X\hat{\beta}) = 0$ in the just-identified case), which carries no guarantee that the resulting $RSS$ is minimized. The residual vector $e^{IV} = Y - X\hat{\beta}^{IV}$ typically has larger norm than its OLS counterpart, because IV uses only the variation in $X$ that is spanned by $Z$. When $RSS > TSS$, the formula $R^2 = 1 - RSS/TSS$ delivers a negative number; for instance, $TSS = 100$ and $RSS = 120$ gives $R^2 = -0.20$. The same caveat carries over to 3SLS and GMM IV, which operate under moment conditions or system estimation rather than residual minimization, so their reported $R^2$ values are similarly uninformative as goodness-of-fit summaries.
 
 ------------------------------------------------------------------------
 
@@ -1609,10 +1627,10 @@ Suppose we have a matrix of instruments $Z$ ($n \times m$), with $m \ge k$.
 The **IV estimator** of $\beta$ is:
 
 $$
-\hat{\beta}_{IV} = (Z'X)^{-1} Z'Y
+\hat{\beta}_{IV} = (Z'X)^{-1} Z'Y \qquad (m = k)
 $$
 
-Alternatively, when using **2SLS**, this is equivalent to:
+With more instruments than regressors ($m > k$) this is replaced by **2SLS**, which reduces to the formula above when $m = k$:
 
 $$
 \hat{\beta}_{2SLS} = (X'P_ZX)^{-1} X'P_ZY
@@ -1655,8 +1673,8 @@ $$
 
 4.  **Finite Moments**
 
--   $\mathbb{E}[||Z||^2] < \infty$ and $\mathbb{E}[||u||^2] < \infty$
--   Ensures [Law of Large Numbers] applies to sample moments.
+-   $\mathbb{E}[||Z||^2] < \infty$, $\mathbb{E}[||X||^2] < \infty$, and $\mathbb{E}[u^2] < \infty$
+-   Ensures Law of Large Numbers applies to sample moments.
 
 If these conditions are satisfied: $$
 \hat{\beta}_{IV} \overset{p}{\to} \beta
@@ -1694,11 +1712,17 @@ $$ With:
 
 -   $Q_{Zuu} = \mathbb{E}[Z_i Z_i' u_i^2]$
 
+This is the just-identified case. For 2SLS with $m > k$, and with $Q_{ZZ} = \mathbb{E}[Z_i Z_i']$, the variance is
+
+$$
+V = (Q_{ZX}'Q_{ZZ}^{-1}Q_{ZX})^{-1} \, Q_{ZX}'Q_{ZZ}^{-1} Q_{Zuu} Q_{ZZ}^{-1}Q_{ZX} \, (Q_{ZX}'Q_{ZZ}^{-1}Q_{ZX})^{-1}
+$$
+
 ### Asymptotic Efficiency
 
 7.  **Optimal Instrument Choice**
 
--   Among all IV estimators, **2SLS** is efficient when the instrument matrix $Z$ contains all relevant information.
+-   Under homoskedasticity, **2SLS** is efficient among IV estimators that use linear combinations of the instruments in $Z$.
 -   Generalized Method of Moments (GMM) can deliver efficiency gains in the presence of heteroskedasticity, by optimally weighting the moment conditions.
 
 GMM Estimator
@@ -1718,7 +1742,7 @@ Result
 -   If $Z$ is overidentified ($m > k$), GMM can be more efficient than 2SLS.
 -   When instruments are exactly identified ($m = k$), IV, 2SLS, and GMM coincide.
 
-Table \@ref(tab:iv-summary-conditions) summarises the conditions required for IV/GMM identification and inference.
+Table \@ref(tab:iv-summary-conditions) summarizes the conditions required for IV/GMM identification and inference.
 
 | **Condition**               | **Requirement**                      | **Purpose**                  |
 |----------------------|----------------------------|----------------------|
@@ -1784,11 +1808,11 @@ Common Practices and Misinterpretations
 -   First-Stage F-Statistic:
     -   Rule of thumb: $F > 10$ often used but simplistic and misleading.
     -   More accurate critical values provided by @stock2005testing.
-    -   For 95% coverage, $F > 16.38$ is often cited [@staiger1997instrumental].
+    -   With one instrument, 16.38 is the @stock2005testing critical value for keeping the actual size of a nominal 5% test below 10%.
 
 3.  Misinterpretations and Pitfalls
 
--   Mistakenly interpreting $\hat{\beta} \pm 1.96 \times \hat{SE}$ as a 95% CI when the instrument is weak, @staiger1997instrumental show that under $F > 16.38$, the nominal 95% CI may only offer 85% coverage.
+-   Interpreting $\hat{\beta} \pm 1.96 \times \hat{SE}$ as a 95% CI is a mistake when the instrument may be weak. Even with the rule $F > 16.38$, the Bonferroni argument of @staiger1997instrumental guarantees only 85% coverage, and only if the whole real line is reported whenever $F$ falls short [@lee2022valid].
 -   Pretesting for weak instruments can exacerbate inference problems [@hall1996judging].
 -   Selective model specification based on weak instrument diagnostics may introduce additional distortions [@andrews2019weak].
 
@@ -1796,10 +1820,10 @@ Common Practices and Misinterpretations
 
 ### Weak Instruments Problem {#sec-weak-instruments-problem}
 
-An alternative statistic accounts for weak instrument issues by adjusting the standard Anderson-Rubin (AR) test:
+In the just-identified model the conventional squared $t$-ratio equals the Anderson-Rubin (AR) statistic times a distortion factor, which shows where weak instruments do their damage [@lee2022valid]:
 
 $$
-\hat{t}^2 = \hat{t}^2_{AR} \times \frac{1}{1 - \hat{\rho} \frac{\hat{t}_{AR}}{\hat{f}} + \frac{\hat{t}^2_{AR}}{\hat{f}^2}}
+\hat{t}^2 = \hat{t}^2_{AR} \times \frac{1}{1 - 2 \hat{\rho} \frac{\hat{t}_{AR}}{\hat{f}} + \frac{\hat{t}^2_{AR}}{\hat{f}^2}}
 $$
 
 Where:
@@ -1808,15 +1832,15 @@ Where:
 
 -   $\hat{t}_{AR} = \dfrac{\hat{\pi}(\hat{\beta} - \beta_0)}{\sqrt{\hat{V}_N (\hat{\pi} (\hat{\beta} - \beta_0))}} \sim N(0,1)$.
 
--   $\hat{f} = \dfrac{\hat{\pi}}{\sqrt{\hat{V}_N(\hat{\pi})}}$ measures instrument strength (first-stage F-stat).
+-   $\hat{f} = \dfrac{\hat{\pi}}{\sqrt{\hat{V}_N(\hat{\pi})}}$ measures instrument strength (the first-stage $t$-ratio, whose square is the first-stage $F$).
 
 -   $\hat{\pi}$ is the coefficient from the first-stage regression of $X$ on $Z$.
 
--   $\hat{\rho} = \text{Cov}(Zv, Zu)$ captures the correlation between first-stage residuals and $u$.
+-   $\hat{\rho} = \widehat{\text{Corr}}(Zv, Zu)$ is the estimated correlation between $Zv$ and $Zu$, where $v$ is the first-stage error. Under homoskedasticity it is the correlation between $v$ and $u$.
 
 Implications
 
--   Even in large samples, $\hat{t}^2 \neq \hat{t}^2_{AR}$ because the adjustment term does not converge to zero unless instruments are strong and $\rho = 0$.
+-   Even in large samples, $\hat{t}^2 \neq \hat{t}^2_{AR}$ because the distortion factor does not converge to one unless the instrument is strong.
 -   The distribution of $\hat{t}$ does not match the standard normal but follows a more complex distribution described by @staiger1997instrumental and @stock2005testing.
 
 ------------------------------------------------------------------------
@@ -1829,12 +1853,12 @@ The divergence between $\hat{t}^2$ and $\hat{t}^2_{AR}$ depends on:
 
 ------------------------------------------------------------------------
 
-Table \@ref(tab:iv-inference-scenarios) summarises how inference quality depends on instrument strength and endogeneity.
+Table \@ref(tab:iv-inference-scenarios) summarizes how inference quality depends on instrument strength and endogeneity.
 
 | Scenario          | Conditions                                                       | Inference Quality                                                        |
 |---------------|---------------------------|------------------------------|
 | Worst Case        | $\pi = 0$, $|\rho| = 1$                                          | $\hat{\beta} \pm 1.96 \times SE$ fails; Type I error = 100%              |
-| Best Case         | $\rho = 0$ (No endogeneity) or very large $\hat{f}$ (strong $Z$) | Standard inference works; intervals cover $\beta$ with correct rate      |
+| Best Case         | $\rho = 0$ (No endogeneity) or very large $\hat{f}$ (strong $Z$) | Standard inference is safe, and intervals cover $\beta$ at the nominal rate or above |
 | Intermediate Case | Moderate $\pi$, $\rho$, and $F$                                  | Coverage and Type I error lie between extremes; standard inference risky |
 
 Table: (\#tab:iv-inference-scenarios) Quality of standard IV inference under best-case, worst-case, and intermediate combinations of instrument strength and endogeneity.
@@ -1849,10 +1873,10 @@ $$
 Y = \beta_1 X_1 + \beta_2 X_2 + \epsilon
 $$
 
-The relevance condition requires that the instrument(s) $Z$ be correlated with the endogenous variable(s) $X_2$, conditional on other covariates $X_1$. Formally:
+The relevance condition requires that the instrument(s) $Z$ be correlated with the endogenous variable(s) $X_2$, conditional on other covariates $X_1$. Formally, writing $\tilde{Z}$ for the residual from projecting $Z$ on $X_1$:
 
 $$
-Cov(Z, X_2) \ne 0
+Cov(\tilde{Z}, X_2) \ne 0
 $$
 
 Or, in matrix notation for multiple instruments and regressors, the matrix of correlations (or more generally, the projection matrix) between $Z$ and $X_2$ must be of full column rank. This guarantees that $Z$ has non-trivial explanatory power for $X_2$.
@@ -1860,13 +1884,13 @@ Or, in matrix notation for multiple instruments and regressors, the matrix of co
 An equivalent condition in terms of population moment conditions is that:
 
 $$
-E[Z' (X_2 - E[X_2 | Z])] \ne 0
+E[\tilde{Z}' X_2] \ne 0
 $$
 
-This condition ensures the identification of $\beta_2$. Without it, the IV estimator would be undefined due to division by zero in its ratio form:
+With several endogenous regressors this matrix must have full column rank. This condition ensures the identification of $\beta_2$. Without it, the IV estimator would be undefined due to division by zero in its ratio form:
 
 $$
-\hat{\beta}_2^{IV} = \frac{Cov(Z, Y)}{Cov(Z, X_2)}
+\hat{\beta}_2^{IV} = \frac{Cov(\tilde{Z}, Y)}{Cov(\tilde{Z}, X_2)}
 $$
 
 The first-stage regression operationalizes the relevance assumption:
@@ -1919,7 +1943,7 @@ $$
 F-Statistic Formula:
 
 $$
-F = \frac{(SSR_r - SSR_{ur}) / q}{SSR_{ur} / (n - k - 1)}
+F = \frac{(SSR_r - SSR_{ur}) / q}{SSR_{ur} / (n - k - q - 1)}
 $$
 
 -   $SSR_r$: Sum of squared residuals from the restricted model (no instruments).
@@ -1928,7 +1952,7 @@ $$
 -   $n$: Number of observations.
 -   $k$: Number of control variables.
 
-Interpretation has accumulated layers of guidance over the years, and it is worth tracing them rather than treating the F-statistic as a single-number verdict. The original rule of thumb is @staiger1997instrumental: if $F < 10$, declare the instruments weak and treat the 2SLS estimates with suspicion. That heuristic has held up culturally but has worn poorly statistically. @lee2022valid show that the conventional threshold is too permissive, confidence intervals built around 2SLS estimates with $F$ in the 10-20 range can undercover badly, and they advocate model-specific diagnostics in place of the universal cutoff. When weakness is a serious concern, the recommended remedy is to switch from the 2SLS $t$-statistic to weak-instrument-robust inference; the Conditional Likelihood Ratio test of @moreira2003conditional [@andrews2008efficient] is the standard tool for this and should be the default whenever the first-stage strength is in doubt.
+Interpretation has accumulated layers of guidance over the years, and it is worth tracing them rather than treating the F-statistic as a single-number verdict. The original rule of thumb is @staiger1997instrumental: if $F < 10$, declare the instruments weak and treat the 2SLS estimates with suspicion. That heuristic has held up culturally but has worn poorly statistically. @lee2022valid show that the conventional threshold is too permissive, confidence intervals built around 2SLS estimates with $F$ in the 10-20 range can undercover badly, and they propose the [tF procedure](#sec-tf-procedure), which lets the critical value vary with the observed $F$, in place of a universal cutoff. When weakness is a serious concern, the recommended remedy is to switch from the 2SLS $t$-statistic to weak-instrument-robust inference; the Conditional Likelihood Ratio test of @moreira2003conditional [@andrews2008efficient] is the standard tool for this and should be the default whenever the first-stage strength is in doubt.
 
 Use `linearHypothesis()` in R to test instrument relevance.
 
@@ -1937,26 +1961,28 @@ Use `linearHypothesis()` in R to test instrument relevance.
 The Cragg-Donald statistic is essentially the same as the Wald statistic of the joint significance of the instruments in the first stage [@cragg1993testing], and it's used specifically when you have multiple endogenous regressors. It's calculated as:
 
 $$
-CD = n \times (R_{ur}^2 - R_r^2)
+CD = \frac{n - k - q - 1}{q} \cdot \frac{R_{ur}^2 - R_r^2}{1 - R_{ur}^2} \quad \text{(one endogenous regressor)}
 $$
 
 where:
 
 -   $R_{ur}^2$ and $R_r^2$ are the R-squared values from the unrestricted and restricted models respectively.
 
--   $n$ is the number of observations.
+-   $n$ is the number of observations, $q$ the number of excluded instruments, and $k$ the number of control variables.
+
+With one endogenous regressor this is the first-stage $F$ for the excluded instruments. With several, it is the smallest eigenvalue of the matrix analogue given in the [Stock-Yogo] subsection below.
 
 For one endogenous variable, the Cragg-Donald test results should align closely with those from Stock and Yogo. The Anderson canonical correlation test, a likelihood ratio test, also works under similar conditions, contrasting with Cragg-Donald's Wald statistic approach. Both are valid with one endogenous variable and at least one instrument.
 
 ```{r, message=FALSE}
 library(cragg)
-library(AER) # for dataaset
+library(AER) # for dataset
 data("WeakInstrument")
 
 cragg_donald(
     # control variables
     X = ~ 1, 
-    # endogeneous variables
+    # endogenous variables
     D = ~ x, 
     # instrument variables 
     Z = ~ z, 
@@ -1964,21 +1990,21 @@ cragg_donald(
 )
 ```
 
-Large CD statistic implies that the instruments are strong, but not in our case here. But to judge it against some critical value, we have to look at [Stock-Yogo]
+Large CD statistic implies that the instruments are strong, but not in our case here. But to judge it against some critical value, we have to look at the [Stock-Yogo] critical values.
 
 #### Stock-Yogo
 
-The Stock-Yogo test does not directly compute a statistic like the F-test or Cragg-Donald, but rather uses pre-computed critical values to assess the strength of instruments. It often uses the eigenvalues derived from the concentration matrix:
+The Stock-Yogo test does not directly compute a statistic like the F-test or Cragg-Donald, but rather uses pre-computed critical values to assess the strength of instruments. It uses the first-stage analogue of the concentration matrix:
 
 $$
-S = \frac{1}{n} (Z' X) (X'Z)
+G = \frac{1}{m} \, \hat{\Sigma}_{VV}^{-1/2} \, X' P_Z X \, \hat{\Sigma}_{VV}^{-1/2}
 $$
 
-where $Z$ is the matrix of instruments and $X$ is the matrix of endogenous regressors.
+where $Z$ is the matrix of the $m$ excluded instruments, $X$ is the matrix of endogenous regressors, both with the exogenous controls partialled out, $P_Z$ is the projection onto $Z$, and $\hat{\Sigma}_{VV}$ is the estimated covariance matrix of the first-stage errors.
 
-Stock and Yogo provide critical values for different scenarios (bias, size distortion) for a given number of instruments and endogenous regressors, based on the smallest eigenvalue of $S$. The test compares these eigenvalues against critical values that correspond to thresholds of permissible bias or size distortion in a 2SLS estimator.
+Stock and Yogo provide critical values for different scenarios (bias, size distortion) for a given number of instruments and endogenous regressors, based on the smallest eigenvalue of $G$, which is the Cragg-Donald statistic. The test compares this eigenvalue against critical values that correspond to thresholds of permissible bias or size distortion in a 2SLS estimator.
 
--   Critical Values and Test Conditions: The critical values derived by Stock and Yogo depend on the level of acceptable bias, the number of endogenous regressors, and the number of instruments. For example, with a 5% maximum acceptable bias, one endogenous variable, and three instruments, the critical value for a sufficient first stage F-statistic is 13.91. Note that this framework requires at least two overidentifying degree of freedom. @stock2002testing set the critical values such that the bias is less than 10% (default)
+-   Critical Values and Test Conditions: The critical values derived by Stock and Yogo depend on the level of acceptable bias, the number of endogenous regressors, and the number of instruments. For example, with a 5% maximum acceptable bias relative to OLS, one endogenous variable, and three instruments, the critical value for a sufficient first stage F-statistic is 13.91. Note that the bias criterion requires at least two overidentifying degrees of freedom. @stock2002testing tabulate critical values for maximal relative biases of 5, 10, 20, and 30%, and the function below uses 5% by default. The example uses the `iris` data because the instrument in `WeakInstrument` leaves no overidentifying restrictions.
 
 $H_0:$ Instruments are weak
 
@@ -1986,13 +2012,11 @@ $H_1:$ Instruments are not weak
 
 ```{r}
 library(cragg)
-library(AER) # for dataaset
-data("WeakInstrument")
 
 stock_yogo_test(
     # control variables
     X =  ~ Sepal.Length,
-    # endogeneous variables
+    # endogenous variables
     D =  ~ Sepal.Width,
     # instrument variables
     Z =  ~ Petal.Length + Petal.Width + Species,
@@ -2072,18 +2096,18 @@ $$
 H_A: \mathrm{rank}(\mathbb{E}[Z'X]) = k
 $$
 
-The Kleibergen-Paap rk statistic is a Lagrange Multiplier test statistic derived from the first-stage canonical correlations between $X$ and $Z$, adjusted for heteroskedasticity.
+The Kleibergen-Paap rk statistic is derived from the first-stage canonical correlations between $X$ and $Z$, adjusted for heteroskedasticity. It has a Lagrange Multiplier form and a Wald form.
 
 Computation Outline
 
 1.  Compute first-stage residuals for each endogenous regressor.
 2.  Estimate the covariance matrix of the residuals, allowing for heteroskedasticity.
-3.  Calculate the rank test statistic, which has an asymptotic chi-squared distribution with $k(m - k)$ degrees of freedom.
+3.  Calculate the rank test statistic, which has an asymptotic chi-squared distribution with $m - k + 1$ degrees of freedom under the null that the rank is $k - 1$.
 
 Under $H_0$, the KP rk statistic follows:
 
 $$
-KP_{rk} \sim \chi^2_{k(m - k)}
+KP_{rk} \sim \chi^2_{m - k + 1}
 $$
 
 Intuition Behind the KP rk Statistic
@@ -2095,27 +2119,26 @@ Intuition Behind the KP rk Statistic
 Practical Usage
 
 -   A rejection of $H_0$ suggests that the instruments are relevant enough for identification.
--   A failure to reject $H_0$ implies underidentification, and the IV estimates are not valid.
+-   A failure to reject $H_0$ means that underidentification cannot be ruled out, and the IV estimates should not be relied on.
 
-While the KP rk statistic tests for underidentification, it does not directly assess weak instruments. However, it is often reported alongside Kleibergen-Paap LM and Wald statistics, which address weak instrument diagnostics in heteroskedastic settings.
+The two forms have different uses. The LM form tests underidentification. The Wald $F$ form (the Wald statistic divided by the number of instruments, up to a degrees-of-freedom correction) serves as a weak-identification diagnostic with non-i.i.d. errors. It is usually compared with the Stock-Yogo critical values, although those were derived for homoskedastic errors. With one endogenous regressor the effective $F$ of @montiel2013robust is the better-founded choice.
 
-Comparison: Kleibergen-Paap rk vs Cragg-Donald Statistic, summarised in Table \@ref(tab:iv-kp-vs-cd).
+Comparison: Kleibergen-Paap rk vs Cragg-Donald Statistic, summarized in Table \@ref(tab:iv-kp-vs-cd).
 
 | Feature                       | [Kleibergen-Paap rk Statistic](#sec-kleibergen-paap-rk-statistic) | [Cragg-Donald Statistic](#sec-cragg-donald-test) |
 |-----------------|-------------------------------|------------------------|
 | Robust to Heteroskedasticity  | Yes                                                               | No                                               |
 | Valid Under Non-i.i.d. Errors | Yes                                                               | No                                               |
 | Underidentification Test      | Yes                                                               | No (tests weak instruments)                      |
-| Degrees of Freedom            | $k(m - k)$                                                        | Varies (depends on $k$ and $m$)                  |
+| Null Distribution             | $\chi^2$ with $m - k + 1$ degrees of freedom (LM and Wald forms)  | $F$ form is compared with Stock-Yogo critical values |
 | Applicability                 | Always preferred in practice                                      | Homoskedastic errors only                        |
 
 Table: (\#tab:iv-kp-vs-cd) Kleibergen-Paap rk versus Cragg-Donald statistics for IV identification and weak-instrument diagnostics.
 
 ```{r}
 # Load necessary packages
-library(sandwich)  # For robust covariance estimators
-library(lmtest)    # For testing
-library(AER)       # For IV estimation (optional)
+library(AER)       # For IV estimation with ivreg
+library(fixest)    # For the Kleibergen-Paap rk statistic
 
 # Simulate data
 set.seed(123)
@@ -2131,33 +2154,35 @@ beta_true <- 1
 u <- rnorm(n)
 Y <- X %*% beta_true + u
 
-# First-stage regression: X ~ Z
-first_stage <- lm(X1 ~ Z1 + Z2)
-V <- residuals(first_stage) # First-stage residuals
-
-# Calculate robust covariance matrix of residuals
-# Note: sandwich package already computes heteroskedasticity-consistent covariances
-
-# Kleibergen-Paap rk test via sandwich estimators (conceptual)
-# In practice, Kleibergen-Paap rk statistics are provided by ivreg2 (Stata) or via custom functions
-
-# For illustration, using ivreg and summary statistics
+# The ivreg diagnostics are the homoskedastic first-stage F, Wu-Hausman, and Sargan
 iv_model <- ivreg(Y ~ X1 | Z1 + Z2)
-
-# Kleibergen-Paap rk statistic (reported by summary under diagnostics)
 summary(iv_model, diagnostics = TRUE)
 
-# Interpretation:
-# Weak instruments are flagged if the KP rk statistic does not reject underidentification.
+# Kleibergen-Paap rk statistic, robust to heteroskedasticity.
+# fixest returns the F form: the Wald statistic divided by the number of instruments.
+kp_fit <- feols(
+  Y ~ 1 | X1 ~ Z1 + Z2,
+  data = data.frame(Y = drop(Y), X1, Z1, Z2),
+  vcov = "hetero"
+)
+rk_F <- drop(fitstat(kp_fit, ~ kpr)$kpr$stat)
+rk_Wald <- 2 * rk_F # two excluded instruments
+
+signif(c(
+  cragg_donald = fitstat(kp_fit, ~ cd)$cd,
+  rk_F = rk_F,
+  rk_Wald = rk_Wald,
+  p_value = pchisq(rk_Wald, df = 2, lower.tail = FALSE) # m - k + 1 = 2
+), 4)
 ```
 
 Interpretation
 
--   The Kleibergen-Paap rk statistic is reported alongside LM and Wald weak identification tests.
+-   The rk Wald statistic is 24.44 with $m - k + 1 = 2$ degrees of freedom ($p < 0.001$), so underidentification is rejected.
 
--   The p-value of the rk statistic tells us whether the equation is identified.
+-   Rejection says that the rank condition holds. It does not say that the instruments are strong. For that, look at the $F$ form, which is 12.22 here and close to the Cragg-Donald statistic of 11.77 because the simulated errors are homoskedastic. With two instruments the Stock-Yogo critical values are 11.59 for a maximal size of 15% and 19.93 for 10%, so these instruments are not strong.
 
--   If the test rejects, we proceed to evaluate weak instrument strength using Wald or LM statistics.
+-   The Sargan test in the `ivreg` output rejects ($p = 0.008$) although both instruments are valid by construction. In this sample that is a false positive.
 
 #### Comparison of Weak Instrument Tests
 
@@ -2168,12 +2193,12 @@ Table \@ref(tab:iv-weak-instrument-tests) compares the main weak-instrument diag
 | First-Stage F-Statistic | Joint significance of instruments on $X_2$                    | Simple IV models (1 endogenous regressor, 1+ instruments)                              | i.i.d. errors              |
 | Cragg-Donald Wald       | Wald test for multiple instruments and endogenous variables   | Multi-equation IV models                                                               | i.i.d. errors              |
 | Stock-Yogo              | Critical values for bias/size distortion                      | Assess bias and size distortions in 2SLS estimator                                     | i.i.d. errors              |
-| Anderson-Rubin          | Joint significance test in structural equation                | Robust to weak instruments; tests hypotheses on $\beta_2$                              | None (valid under weak IV) |
-| Kleinbergen-Paap rk     | Generalized Cragg-Donald for heteroskedastic/clustered errors | Robust inference when classical assumptions fail; heteroskedastic-consistent inference | Allows heteroskedasticity  |
+| Anderson-Rubin          | Joint significance of $Z$ in a regression of $Y - \beta_0 X_2$ on $Z$ | Robust to weak instruments; tests hypotheses on $\beta_2$                      | Exogenous instruments, and i.i.d. errors in the classical form |
+| Kleibergen-Paap rk      | Generalized Cragg-Donald for heteroskedastic/clustered errors | Robust inference when classical assumptions fail; heteroskedastic-consistent inference | Allows heteroskedasticity  |
 
 Table: (\#tab:iv-weak-instrument-tests) Weak-instrument diagnostics, with their description, typical use case, and required assumptions.
 
-All the mentioned tests (Stock Yogo, Cragg-Donald, Anderson canonical correlation test) assume errors are independently and identically distributed. If this assumption is violated, the Kleinbergen-Paap test is robust against violations of the iid assumption and can be applied even with a single endogenous variable and instrument, provided the model is properly identified [@baum2019advice].
+All the mentioned tests (Stock Yogo, Cragg-Donald, Anderson canonical correlation test) assume errors are independently and identically distributed. If this assumption is violated, the Kleibergen-Paap test is robust against violations of the iid assumption and can be applied even with a single endogenous variable and instrument, provided the model is properly identified [@baum2019advice].
 
 ------------------------------------------------------------------------
 
@@ -2199,7 +2224,7 @@ All the mentioned tests (Stock Yogo, Cragg-Donald, Anderson canonical correlatio
         -   Assumes every estimate is reported; under selection on significance the conclusions change [@stevenson2026humans].
     4.  Effective First-Stage $F$ [@montiel2013robust]:
         -   With more than one instrument and errors that are heteroskedastic, autocorrelated, or clustered, the conventional first-stage $F$ no longer maps onto the Stock-Yogo critical values, so comparing it to 10 is comparing it to nothing in particular.
-        -   The effective $F$ restores that mapping, and its critical values are computed for the worst-case bias or size distortion the analyst is willing to tolerate.
+        -   The effective $F$ restores that mapping, and its critical values are computed for the worst-case bias the analyst is willing to tolerate.
     5.  Jackknife AR for Many Weak Instruments [@mikusheva2022inference]:
         -   When the number of instruments grows with the sample size, 2SLS and the conventional AR statistic both break down, the latter because the $\chi^2$ approximation to its null distribution fails.
         -   Removing own-observation terms from the projection yields a jackknifed AR statistic whose normal approximation remains valid under many weak instruments, including the case where identification is weak in every direction.
@@ -2248,21 +2273,21 @@ Key Properties of the AR Test
 -   Robust to Weak Instruments:
     -   The AR test does not rely on the strength of the instruments.
     -   Its distribution under the null hypothesis remains valid even when the instruments are weak [@staiger1997instrumental].
--   Robust to Non-Normality and Homoskedastic Errors:
+-   Robust to Non-Normal Errors:
     -   Maintains correct Type I error rates even under non-normal errors [@staiger1997instrumental].
     -   Optimality properties under homoskedastic errors are established in @andrews2006optimal and @moreira2009tests.
 -   Robust to Heteroskedasticity, Clustering, and Autocorrelation:
     -   The AR test has been generalized to account for heteroskedasticity, clustered errors, and autocorrelation [@stock2000gmm; @moreira2019optimal].
     -   Valid inference is possible when combined with heteroskedasticity-robust variance estimators or cluster-robust techniques.
 
-Table \@ref(tab:iv-ar-validity) summarises the validity of the Anderson-Rubin (AR) test under different error structures.
+Table \@ref(tab:iv-ar-validity) summarizes the validity of the Anderson-Rubin (AR) test under different error structures.
 
 | Setting                            | Validity                                                                  | Reference                                |
 |------------------|----------------------------------|--------------------|
 | Non-Normal, Homoskedastic Errors   | Valid without distributional assumptions                                  | [@staiger1997instrumental]               |
 | Heteroskedastic Errors             | Generalized AR test remains valid; robust variance estimation recommended | [@stock2000gmm]                          |
 | Clustered or Autocorrelated Errors | Extensions available using cluster-robust and HAC variance estimators     | [@moreira2019optimal]                    |
-| Optimality under Homoskedasticity  | AR test minimizes Type II error among invariant tests                     | [@andrews2006optimal; @moreira2009tests] |
+| Optimality under Homoskedasticity  | Uniformly most powerful unbiased when just identified. With several instruments the CLR test has better power | [@andrews2006optimal; @moreira2009tests] |
 
 Table: (\#tab:iv-ar-validity) Validity of the Anderson-Rubin test across different error settings, with supporting references.
 
@@ -2276,14 +2301,14 @@ The AR test is relatively simple to implement and is available in most econometr
 4.  Compute the test statistic:
 
 $$
-AR(\beta_0) = \frac{R^2 \cdot n}{q}
+AR(\beta_0) = n \cdot R^2
 $$
 
-(For a just-identified model with a single instrument, $q=1$.)
+5.  Compare $AR(\beta_0)$ to the $\chi^2(q)$ distribution to determine significance, where $q$ is the number of instruments ($q=1$ in a just-identified model).
 
-5.  Compare $AR(\beta_0)$ to the $\chi^2(q)$ distribution to determine significance.
+Figure \@ref(fig:iv-ivdiag-coef) compares the resulting intervals.
 
-```{r}
+```{r iv-ivdiag-coef, fig.cap="OLS and 2SLS estimates of the effect of polling-station size on vote buying, with 95 percent confidence intervals from three methods.", fig.alt="Four estimates with vertical confidence intervals. The OLS estimate is about minus 0.68, with an interval from about minus 0.87 to minus 0.48. The three 2SLS intervals, from the analytic, Anderson-Rubin and tF methods, are almost identical. Each is centered at about minus 0.98 and runs from about minus 1.26 to minus 0.71. No interval includes zero."}
 library(ivDiag)
 
 # AR test (robust to weak instruments)
@@ -2340,7 +2365,7 @@ $$
 X = Z \Pi + V
 $$
 
-If $Z$ is weakly correlated with $X$, $\Pi$ is close to zero, violating the relevance assumption.
+If $Z$ is weakly correlated with $X$, $\Pi$ is close to zero, and the relevance assumption nearly fails.
 
 The AR test is a Wald-type test for the null hypothesis:
 
@@ -2365,10 +2390,10 @@ $$
 -   $P_Z = Z (Z'Z)^{-1} Z'$ is the projection matrix onto the column space of $Z$.
 -   $\hat{\sigma}^2 = \frac{r(\beta_0)' M_Z r(\beta_0)}{n - m}$ is the residual variance estimator, with $M_Z = I - P_Z$.
 
-Under $H_0$, and assuming homoskedasticity, the AR statistic follows an F-distribution:
+Under $H_0$, and assuming homoskedasticity, the AR statistic divided by the number of instruments follows an F-distribution (exactly so with normal errors):
 
 $$
-AR(\beta_0) \sim F(m, n - m)
+AR(\beta_0) / m \sim F(m, n - m)
 $$
 
 Alternatively, for large $n$, the AR statistic can be approximated by a chi-squared distribution:
@@ -2379,7 +2404,7 @@ $$
 
 Interpretation
 
--   If $AR(\beta_0)$ exceeds the critical value from the $F$ (or $\chi^2$) distribution, we reject $H_0$.
+-   If $AR(\beta_0) / m$ exceeds the critical value from the $F$ distribution (or $AR(\beta_0)$ the one from the $\chi^2_m$ distribution), we reject $H_0$.
 -   The test assesses whether $r(\beta_0)$ is orthogonal to $Z$. If not, $H_0$ is inconsistent with the moment conditions.
 
 The key advantage of the AR test is that its size is correct even when instruments are weak. The AR statistic does not depend on the strength of the instruments (i.e., the magnitude of $\Pi$), making it valid under weak identification.
@@ -2412,16 +2437,16 @@ Y <- X * beta_true + u
 
 
 library(ivmodel)
-ivmodel(Y = Y, D = X, Z = Z)
+ivmodel(Y = Y, D = X, Z = Z[, 2]) # ivmodel adds the intercept itself
 ```
+
+The instrument is very weak in this sample (the first-stage $F$ is 0.98), and the 95 percent AR confidence set is the whole real line. The data do not bound $\beta$ in either direction, which the finite 2SLS standard error would hide.
 
 ------------------------------------------------------------------------
 
 ### Stock-Wright Test {#sec-stock-wright-test}
 
-While the [Anderson-Rubin test](#sec-anderson-rubin-test) offers one solution by constructing test statistics that are valid regardless of instrument strength, another complementary approach is the Stock-Wright test, sometimes referred to as the S-test or Score test. This test belongs to a broader class of conditional likelihood ratio tests proposed by @moreira2003conditional and @stock2000gmm, and it plays an important role in constructing weak-instrument robust confidence regions.
-
-The Stock-Wright test exploits the conditional score function of the IV model to test hypotheses about structural parameters, offering robustness under weak identification.
+While the [Anderson-Rubin test](#sec-anderson-rubin-test) offers one solution by constructing test statistics that are valid regardless of instrument strength, another approach is the Stock-Wright S-test [@stock2000gmm]. It evaluates the continuously updated GMM objective function at the hypothesized value $\beta_0$, which makes it the GMM generalization of the Anderson-Rubin test to heteroskedastic, clustered, or nonlinear settings. It is a different test from the score (LM) test and from the conditional likelihood ratio test of @moreira2003conditional.
 
 Consider the linear IV model:
 
@@ -2446,17 +2471,13 @@ $$
 H_0: \beta = \beta_0
 $$
 
-The Stock-Wright test provides a robust way to perform this hypothesis test by constructing a score statistic that is robust to weak instruments.
-
-The score test (or Lagrange Multiplier test) evaluates whether the score (the gradient of the log-likelihood function with respect to $\beta$) is close to zero under the null hypothesis.
-
-In the IV context, the conditional score is evaluated from the reduced-form equations. The SW test uses the fact that under $H_0$, the moment condition:
+The Stock-Wright test uses the fact that under $H_0$, the moment condition:
 
 $$
 \mathbb{E}[Z'(Y - X \beta_0)] = 0
 $$
 
-should hold. Deviations from this condition can be tested using a score statistic.
+should hold. Deviations from this condition can be tested using a quadratic form in the sample moments, whose distribution under $H_0$ does not depend on the strength of the instruments.
 
 The reduced-form equations are:
 
@@ -2495,16 +2516,7 @@ $$
 S(\beta_0) \sim \chi^2_m
 $$
 
-The Stock-Wright test is closely related to the [Anderson-Rubin test](#sec-anderson-rubin-test). However:
-
--   The AR test focuses on the orthogonality of the reduced-form residuals with $Z$.
--   The SW test focuses on the conditional score, derived from the likelihood framework.
--   Both are robust to weak instruments, but they have different power properties depending on the data-generating process.
-
-Geometric Intuition
-
--   The SW test can be seen as testing whether the orthogonality condition between $Z$ and $u$ holds, using a score function.
--   It effectively checks whether the directional derivative of the likelihood (evaluated at $\beta_0$) is zero, offering a generalized method of moments interpretation.
+The Stock-Wright test is closely related to the [Anderson-Rubin test](#sec-anderson-rubin-test). Both test whether $Z$ is orthogonal to the residuals $Y - X \beta_0$, and both are robust to weak instruments. With the homoskedastic $\hat{\Omega}$ above, the two statistics are monotone transformations of each other. The S-test differs only in that $\hat{\Omega}$ can be made robust to heteroskedasticity or clustering.
 
 The Stock-Wright S-test can be inverted to form confidence regions:
 
@@ -2565,19 +2577,19 @@ The tF procedure is widely applicable in settings where just-identified IV model
 -   [Fuzzy Regression Kink Designs](#sec-identification-in-fuzzy-regression-kink-design)\
     (e.g., [@card2015inference]).
 
-A comparison of the [AR approach](#sec-anderson-rubin-approach) and the [tF procedure](#sec-tf-procedure) can be found in @andrews2019weak (see also Table \@ref(tab:iv-ar-vs-tf)).
+A comparison of the [AR approach](#sec-anderson-rubin-approach) and the [tF procedure](#sec-tf-procedure) can be found in @lee2022valid (see also Table \@ref(tab:iv-ar-vs-tf)).
 
 | Feature                     | Anderson-Rubin                                                 | tF Procedure                                               |
 |-----------------|-----------------------------|---------------------------|
 | Robustness to Weak IV       | Yes (valid under weak instruments)                             | Yes (valid under weak instruments)                         |
-| Finite Confidence Intervals | No (interval becomes infinite for $F \le 3.84$)                | Yes (finite intervals for all $F$ values)                  |
+| Finite Confidence Intervals | Only when $F > 3.84$ (unbounded otherwise)                     | Only when $F > 3.84$ (the critical value is infinite otherwise) |
 | Interval Length             | Often longer, especially when $F$ is moderate (e.g., $F = 16$) | Typically shorter than AR intervals for $F > 3.84$         |
 | Ease of Interpretation      | Requires inverting tests; less intuitive                       | Directly adjusts $t$-based standard errors; more intuitive |
 | Computational Simplicity    | Moderate (inversion of hypothesis tests)                       | Simple (multiplicative adjustment to standard errors)      |
 
 Table: (\#tab:iv-ar-vs-tf) Anderson-Rubin test versus the tF procedure for weak-instrument-robust inference in just-identified IV.
 
--   With $F > 3.84$, the AR test's expected interval length is infinite, whereas the tF procedure guarantees finite intervals, making it superior in practical applications with weak instruments.
+-   When $F > 3.84$ both intervals are bounded. Conditional on that event, the expected length of the AR interval is infinite, whereas that of the tF interval is finite [@lee2022valid].
 
 The tF procedure adjusts the conventional 2SLS $t$-ratio for the first-stage F-statistic strength. Instead of relying on a pre-testing threshold (e.g., $F > 10$), the tF approach provides a smooth adjustment to the standard errors.
 
@@ -2585,7 +2597,7 @@ Key Features:
 
 -   Adjusts the 2SLS $t$-ratio based on the observed first-stage F-statistic.
 -   Applies different adjustment factors for different significance levels (e.g., 95% and 99%).
--   Remains valid even when the instrument is weak, offering finite confidence intervals even when the first-stage F-statistic is low.
+-   Remains valid even when the instrument is weak. The interval is finite whenever $F > 3.84$ and unbounded otherwise.
 
 Advantages of the tF Procedure
 
@@ -2599,10 +2611,10 @@ Advantages of the tF Procedure
     F > 3.84
     $$
 
--   This threshold aligns with the critical value of 3.84 for a 95% [Anderson-Rubin](#sec-anderson-rubin-approach) confidence interval, but with a crucial advantage:
+-   This threshold is the same as for a 95% [Anderson-Rubin](#sec-anderson-rubin-approach) confidence interval:
 
     -   The AR interval becomes unbounded (i.e., infinite length) when $F \le 3.84$.
-    -   The tF procedure, in contrast, still provides a finite confidence interval, making it more practical in weak instrument cases.
+    -   The tF interval is unbounded in the same region. No interval that is always finite can be valid when the instrument may be arbitrarily weak [@dufour1997some]. The advantage of tF appears when $F > 3.84$, where its expected length is shorter.
 
 ------------------------------------------------------------------------
 
@@ -2719,15 +2731,15 @@ However, in IV settings (particularly with weak instruments):
 
 -   The distortion arises because the strength of the instrument ($F$) and the degree of endogeneity ($\rho$) affect the $t$-distribution.
 
-@stock2005testing provide a formula to quantify this distortion (in the just-identified case) for Wald test statistics using 2SLS.:
+@stock2005testing provide a formula to quantify this distortion (in the just-identified case) for Wald test statistics using 2SLS:
 
 $$
-t^2 = f + t_{AR} + \rho f t_{AR}
+t^2 = \frac{t_{AR}^2}{1 - 2 \rho \frac{t_{AR}}{f} + \frac{t_{AR}^2}{f^2}}
 $$
 
 Where:
 
--   $\hat{f} \to^d f$
+-   $\hat{f} \to^d f$, where $f$ is normal with mean $\bar{f}$ and unit variance
 
 -   $\bar{f} = \dfrac{\pi}{\sqrt{\dfrac{1}{N} AV(\hat{\pi})}}$ and $AV(\hat{\pi})$ is the asymptotic variance of $\hat{\pi}$
 
@@ -2761,8 +2773,8 @@ Steps:
 Key Findings:
 
 -   For at least 25% of the examined specifications:
-    -   tF-adjusted confidence intervals were 49% longer at the 5% level.
-    -   tF-adjusted confidence intervals were 136% longer at the 1% level.
+    -   tF-adjusted confidence intervals were at least 49% longer at the 5% level.
+    -   tF-adjusted confidence intervals were at least 136% longer at the 1% level.
 -   Even among specifications with $F > 10$ and $t > 1.96$:
     -   Approximately 25% became statistically insignificant at the 5% level after applying the tF adjustment.
 
@@ -2788,17 +2800,16 @@ g <- ivDiag::ivDiag(
 g$tF
 ```
 
+The same function works from any reported coefficient, standard error, and first-stage $F$. The next example relabels the columns of `iris` to show the syntax, so its estimates have no causal meaning. The tF procedure requires one endogenous regressor and one instrument.
+
 ```{r}
 # example in fixest package
 library(fixest)
 library(tidyverse)
 base = iris
 names(base) = c("y", "x1", "x_endo_1", "x_inst_1", "fe")
-set.seed(2)
-base$x_inst_2 = 0.2 * base$y + 0.2 * base$x_endo_1 + rnorm(150, sd = 0.5)
-base$x_endo_2 = 0.2 * base$y - 0.2 * base$x_inst_1 + rnorm(150, sd = 0.5)
 
-est_iv = feols(y ~ x1 | x_endo_1 + x_endo_2 ~ x_inst_1 + x_inst_2, base)
+est_iv = feols(y ~ x1 | x_endo_1 ~ x_inst_1, base)
 est_iv
 
 res_est_iv <- est_iv$coeftable |> 
@@ -2812,14 +2823,16 @@ se_of_interest <-
 fstat_1st <- fitstat(est_iv, type = "ivf1")[[1]]$stat
 
 # To get the correct SE based on 1st-stage F-stat (This result is similar without adjustment since F is large)
-# the results are the new CIS and p.value
+# the results are the new CIs and p-value
 tF(coef = coef_of_interest, se = se_of_interest, Fstat = fstat_1st) |> 
     causalverse::nice_tab(5)
 
 # We can try to see a different 1st-stage F-stat and how it changes the results
-tF(coef = coef_of_interest, se = se_of_interest, Fstat = 2) |> 
+tF(coef = coef_of_interest, se = se_of_interest, Fstat = 10) |> 
     causalverse::nice_tab(5)
 ```
+
+With the actual first-stage $F$ of 1,665 the critical value is 1.96 and the interval is unchanged. Had the same estimate come with $F = 10$, the critical value would be 3.44 and the interval would widen from $[0.416, 0.486]$ to $[0.389, 0.513]$. For $F$ at or below 3.84 the correct critical value is infinite. The function returns its last tabulated value, 18.66, for every $F$ of 4 or less, so do not use it in that range.
 
 ------------------------------------------------------------------------
 
@@ -2905,7 +2918,7 @@ AK characterize the two key parameters governing finite-sample inference:
 
 Key Insight:
 
-For $\rho < 0.76$, the coverage of conventional 95% confidence intervals is distorted by less than 5%, regardless of the first-stage F-statistic.
+For $|\rho| < 0.76$, the coverage of conventional 95% confidence intervals falls short by less than 5 percentage points (coverage is at least 90%), regardless of the first-stage F-statistic.
 
 ------------------------------------------------------------------------
 
@@ -2933,16 +2946,16 @@ This screening approach:
 
 #### Rejection Rates and Confidence Interval Coverage
 
--   Rejection rates of conventional t-tests stay close to the nominal level (5%) if $|\rho| < 0.76$, independent of instrument strength.
+-   Rejection rates of conventional 5% t-tests stay below 10% if $|\rho| < 0.76$, independent of instrument strength.
 -   For $|\rho| < 0.565$, conventional t-tests exhibit no over-rejection, aligning with findings from @lee2022valid.
 
-Comparison with AR and tF Procedures is summarised in Table \@ref(tab:iv-ak-ar-tf).
+Comparison with AR and tF Procedures is summarized in Table \@ref(tab:iv-ak-ar-tf).
 
 | Approach          | Bias Reduction             | Coverage     | CI Length (F \> 3.84)                      |
 |---------------|----------------|---------------|--------------------------|
 | AK Sign Screening | Halves median bias         | Near-nominal | Finite                                     |
-| AR Test           | No bias (inversion method) | Exact        | Infinite                                   |
-| tF Procedure      | Bias adjusted              | Near-nominal | Longer than AK (especially for moderate F) |
+| AR Test           | Not applicable (a test, not an estimator) | Exact        | Finite in each sample, infinite in expectation |
+| tF Procedure      | None (only the standard error is adjusted) | At least nominal | Longer than AK (especially for moderate F) |
 
 Table: (\#tab:iv-ak-ar-tf) AK first-stage sign screening, the AR test, and the tF procedure compared on bias reduction, coverage, and confidence-interval length.
 
@@ -3004,10 +3017,10 @@ hitl_tab <- do.call(rbind, Map(function(s, EF, beta) {
 }, sims, grid$EF, grid$beta))
 
 knitr::kable(hitl_tab, digits = 3,
-             caption = "Median absolute bias of IV and OLS with and without a significance filter ($\\rho = 0.15$, $n = 1000$).")
+             caption = "Median absolute error of IV and OLS with and without a significance filter ($\\rho = 0.15$, $n = 1000$).")
 ```
 
-Read across a row. Without the filter, IV is close to unbiased and improves steadily with instrument strength, which is the AK picture. With the filter, the IV error grows between two and a half and three and a half times at $E(F) = 20$ and remains larger than the OLS error at $E(F) = 80$ for both values of $\beta$. When the true effect is zero, the significant IV estimates are still further from the truth than OLS at $E(F) = 200$. OLS is nearly unaffected by the filter because its confounding bias makes almost every OLS estimate significant, so conditioning removes almost nothing. Only at $E(F) = 200$ with a true effect of 0.1, where about a third of IV estimates are significant on their merits, does the filtered IV estimate beat OLS.
+Read across a row. Without the filter, the IV error is mostly sampling noise around the truth and shrinks steadily with instrument strength, which is the AK picture. With the filter, the IV error grows between two and a half and three and a half times at $E(F) = 20$ and remains larger than the OLS error at $E(F) = 80$ for both values of $\beta$. When the true effect is zero, the significant IV estimates are still further from the truth than OLS at $E(F) = 200$. OLS is nearly unaffected by the filter because its confounding bias makes almost every OLS estimate significant, so conditioning removes almost nothing. Only at $E(F) = 200$ with a true effect of 0.1, where about a third of IV estimates are significant on their merits, does the filtered IV estimate beat OLS.
 
 Now add a threshold on the realized first-stage $F$ on top of the significance filter, holding $E(F) = 20$ and $\beta = 0.1$.
 
@@ -3017,7 +3030,7 @@ thresholds <- c(0, 10, 20, 30)
 thr_tab <- do.call(rbind, lapply(thresholds, function(c0) {
     keep <- s20$F > c0 & abs(s20$t_iv) > 1.96
     data.frame(`F threshold` = c0,
-               `Median absolute bias` = median(abs(s20$b_iv[keep] - 0.1)),
+               `Median absolute error` = median(abs(s20$b_iv[keep] - 0.1)),
                `Reported estimates` = sum(keep),
                check.names = FALSE)
 }))
@@ -3025,7 +3038,7 @@ knitr::kable(thr_tab, digits = 3,
              caption = "Significant IV estimates screened on the realized first-stage F ($E(F) = 20$, $\\beta = 0.1$).")
 ```
 
-Raising the threshold lowers the bias of what survives, the reverse of the warning against pretesting, though the surviving set shrinks quickly. The two results are not in conflict with AK as mathematics. They answer a different question. AK characterize the estimator; @stevenson2026humans characterize the estimator as filtered by the people who use it. For a reader of a published IV estimate, the second question is usually the relevant one, and it argues for reporting the realized first-stage $F$ prominently, preferring weak-instrument robust intervals such as AR and tF, and discounting significant just-identified IV estimates that are large relative to the corresponding OLS estimate. Section \@ref(sec-publication-bias-phacking) treats the selection mechanism itself and the tools for detecting it in a literature.
+Raising the threshold lowers the error of what survives, the reverse of the warning against pretesting, though the surviving set shrinks quickly. The two results are not in conflict with AK as mathematics. They answer a different question. AK characterize the estimator; @stevenson2026humans characterize the estimator as filtered by the people who use it. For a reader of a published IV estimate, the second question is usually the relevant one, and it argues for reporting the realized first-stage $F$ prominently, preferring weak-instrument robust intervals such as AR and tF, and discounting significant just-identified IV estimates that are large relative to the corresponding OLS estimate. Section \@ref(sec-publication-bias-phacking) treats the selection mechanism itself and the tools for detecting it in a literature.
 
 ------------------------------------------------------------------------
 
@@ -3052,11 +3065,11 @@ The many-IV problem arises when the number of instruments $L$ is large relative 
 
 -   Bias Toward OLS: The 2SLS estimator becomes increasingly biased toward the OLS estimator.
 -   Overfitting: The first-stage regression overfits the endogenous variable, capturing noise rather than true variation.
--   Inflated Variance: The second-stage estimates become imprecise, leading to misleading inference.
+-   False Precision: The variance of 2SLS falls as instruments are added while its bias grows, so conventional intervals are narrow and centered on the wrong value.
 
 Traditional IV asymptotics assume $L$ is fixed as $n \to \infty$. @bekker1994alternative proposed an alternative framework where:
 
-$L/n \to \alpha \in (0, \infty) \quad \text{as } n \to \infty$
+$L/n \to \alpha \in (0, 1) \quad \text{as } n \to \infty$
 
 Under Bekker asymptotics:
 
@@ -3108,7 +3121,7 @@ A weak instrument test: rule of thumb is $F > 10$ for a single instrument, with 
 -   Factor-Based Methods: Project instruments onto principal components.
 -   Machine-Learned Instruments: Learn a single instrument function from all the candidates on held-out folds, so the second stage uses one instrument however many candidates feed it (Section \@ref(sec-ml-instruments)).
 
-2.  Shrinkage Estimators
+2.  Estimators Less Sensitive to Many Instruments
 
 -   Limited Information Maximum Likelihood (LIML): More robust to many-IV bias.
 -   Jackknife IV Estimator (JIVE): Adjusts for the overfitting bias in the first stage.
@@ -3136,12 +3149,12 @@ This section develops the method from the efficiency bound up, proves the two re
 
 #### What Makes a Transformation of an Instrument Valid {#sec-ml-instruments-validity}
 
-Write the model as a conditional moment restriction. A scalar residual $\rho(w_i; \theta)$, built from the data $w_i = (y_i, x_i, z_i)$ and a $K$-vector of parameters $\theta$, satisfies
+Write the model as a conditional moment restriction. A scalar residual $\rho(w_i; \theta)$, built from the data $w_i = (y_i, x_i, z_i)$ and a $p$-vector of parameters $\theta$, satisfies
 
-$$
+\begin{equation}
 \mathbb{E}[\rho(w_i; \theta_0) \mid z_i] = 0 .
 (\#eq:mliv-cmr)
-$$
+\end{equation}
 
 For the linear model $y = x'\theta + \varepsilon$ the residual is $\rho = y - x'\theta$, and \@ref(eq:mliv-cmr) says $\mathbb{E}[\varepsilon \mid z] = 0$. Multiply by any function $h(z)$ and take expectations; the law of iterated expectations gives
 
@@ -3153,14 +3166,14 @@ So each $h$ yields a just-identified GMM estimator, and they all estimate the sa
 
 #### The Optimal Instrument and the Efficiency Bound
 
-For a just-identified instrument $h(z)$ (a $K$-vector), standard GMM theory gives
+For a just-identified instrument $h(z)$ (a $p$-vector), standard GMM theory gives
 
 $$
 \sqrt{n}(\hat\theta_h - \theta_0) \xrightarrow{d} N\big(0, V(h)\big), \qquad
 V(h) = \mathbb{E}[h D]^{-1}\, \mathbb{E}[h\, \Omega\, h']\, \mathbb{E}[D' h']^{-1},
 $$
 
-with $D(z) = \mathbb{E}[\partial \rho(w;\theta_0)/\partial \theta' \mid z]$, a $1 \times K$ row, and $\Omega(z) = \mathbb{E}[\rho(w;\theta_0)^2 \mid z]$. @chamberlain1987asymptotic shows that no estimator based on \@ref(eq:mliv-cmr) can beat
+with $D(z) = \mathbb{E}[\partial \rho(w;\theta_0)/\partial \theta' \mid z]$, a $1 \times p$ row, and $\Omega(z) = \mathbb{E}[\rho(w;\theta_0)^2 \mid z]$. @chamberlain1987asymptotic shows that no estimator based on \@ref(eq:mliv-cmr) can beat
 
 $$
 V^* = \Big(\mathbb{E}\big[D(z)'\, \Omega(z)^{-1} D(z)\big]\Big)^{-1},
@@ -3168,10 +3181,10 @@ $$
 
 and that the instrument $h^*(z) = D(z)' / \Omega(z)$ attains it. The proof is two lines. Let $a = \mathbb{E}[hD]^{-1} h$ and $b = V^* h^*$. Then $\mathbb{E}[a\,\Omega\, b'] = \mathbb{E}[hD]^{-1}\mathbb{E}[h D] V^* = V^*$ and $\mathbb{E}[b\, \Omega\, b'] = V^*$, so
 
-$$
+\begin{equation}
 V(h) - V^* = \mathbb{E}\big[(a - b)\, \Omega\, (a - b)'\big] \succeq 0 .
 (\#eq:mliv-bound-gap)
-$$
+\end{equation}
 
 The gap is a weighted mean square distance between the instrument you used and the optimal one, which is why a learning algorithm that gets close to $h^*$ in mean square gets close to the bound.
 
@@ -3187,12 +3200,14 @@ Under conditional homoskedasticity the optimal instrument is just the best predi
 
 Parameterize a class of instrument functions $H(z; \phi)$: a lasso or ridge index, a spline basis, a forest, a neural network. The paper proposes choosing $\phi$ to minimize the estimated variance of the very estimator the instrument feeds:
 
-$$
-\min_{\phi}\; \operatorname{tr}\, \hat V_n\big(\hat\theta(\phi), \phi\big)
-\quad \text{s.t.} \quad
-\hat\theta(\phi) = \arg\min_\theta \Big[\tfrac1n \textstyle\sum_i \rho(w_i;\theta) H(z_i;\phi)\Big]' W_n \Big[\tfrac1n \textstyle\sum_i \rho(w_i;\theta) H(z_i;\phi)\Big],
+\begin{equation}
+\begin{aligned}
+\min_{\phi}\;& \operatorname{tr}\, \hat V_n\big(\hat\theta(\phi), \phi\big) \\
+\text{s.t.}\;& \hat\theta(\phi) = \arg\min_\theta \Big[\tfrac1n \textstyle\sum_i \rho(w_i;\theta) H(z_i;\phi)\Big]' \\
+&\qquad\qquad\qquad\quad W_n \Big[\tfrac1n \textstyle\sum_i \rho(w_i;\theta) H(z_i;\phi)\Big],
+\end{aligned}
 (\#eq:mliv-bilevel)
-$$
+\end{equation}
 
 where $\hat V_n$ is the sandwich $(\hat G' W \hat G)^{-1} \hat G' W \hat S W \hat G (\hat G' W \hat G)^{-1}$ evaluated at $(\hat\theta(\phi), \phi)$. The outer problem picks the instrument; the inner problem is the GMM estimation that the instrument induces. The two are coupled because the variance depends on residuals, and the residuals depend on the estimate. The paper solves \@ref(eq:mliv-bilevel) by gradient descent on $\phi$, with the total derivative
 
@@ -3204,13 +3219,13 @@ $$
 
 from the implicit function theorem applied to the inner first-order condition. Re-solving the inner GMM problem after every outer step is expensive, so the paper's practical version takes a few "lazy" outer steps with $\theta$ held fixed, then updates $\theta$ with a few Gauss-Newton steps, $\theta_{j} = \theta_{j-1} + (F'WF)^{-1} F' W \hat f_n(\theta_{j-1})$ with $F = -\hat G_n$, and alternates. Early stopping on a validation split regularizes the outer problem, exactly as in neural network training.
 
-What does the criterion find? Inside a linear sieve the bilevel problem has a closed form that makes the answer transparent. Let $H(z;\Phi) = B(z)\Phi$ for a basis $B(z)$ of dimension $L$ (splines, polynomials, dummies) and an $L \times K$ coefficient matrix $\Phi$, and write $A = \mathbb{E}[\rho^2 B B']$ and $C = \mathbb{E}[B\, \partial\rho/\partial\theta']$. Then
+What does the criterion find? Inside a linear sieve the bilevel problem has a closed form that makes the answer transparent. Let $H(z;\Phi) = B(z)\Phi$ for a basis $B(z)$ of dimension $L$ (splines, polynomials, dummies) and an $L \times p$ coefficient matrix $\Phi$, and write $A = \mathbb{E}[\rho^2 B B']$ and $C = \mathbb{E}[B\, \partial\rho/\partial\theta']$. Then
 
 $$
 V(\Phi) = (\Phi' C)^{-1} \Phi' A \Phi\, (C'\Phi)^{-1},
 $$
 
-and the same argument as \@ref(eq:mliv-bound-gap) shows it is minimized at $\Phi^* = A^{-1} C$, with $V(\Phi^*) = (C' A^{-1} C)^{-1}$. That is the variance of efficient two-step GMM that uses all $L$ basis functions as instruments with weight matrix $A^{-1}$. So within a sieve the variance-minimizing instrument is the efficient GMM instrument [@newey1990efficient], and the alternation "estimate $\theta$, form residuals, set $\Phi = \hat A(\theta)^{-1}\hat C$" is the exact solution of the lazy update. The learning formulation earns its keep when the class is not linear in parameters, or when $L$ would be far too large for GMM with $L$ instruments, because the learned instrument always enters the second stage as $K$ instruments, however rich the class that produced it.
+and the same argument as \@ref(eq:mliv-bound-gap) shows it is minimized at $\Phi^* = A^{-1} C$, with $V(\Phi^*) = (C' A^{-1} C)^{-1}$. That is the variance of efficient two-step GMM that uses all $L$ basis functions as instruments with weight matrix $A^{-1}$. So within a sieve the variance-minimizing instrument is the efficient GMM instrument [@newey1990efficient], and the alternation "estimate $\theta$, form residuals, set $\Phi = \hat A(\theta)^{-1}\hat C$" is the exact solution of the lazy update. The learning formulation earns its keep when the class is not linear in parameters, or when $L$ would be far too large for GMM with $L$ instruments, because the learned instrument always enters the second stage as $p$ instruments, however rich the class that produced it.
 
 #### Why the Instrument Must Be Learned Out of Sample
 
@@ -3230,7 +3245,7 @@ $$
 = \mathbb{E}\Big[H(z_i;\hat\phi_k)\; \mathbb{E}\big[\rho(w_i;\theta_0) \mid z_i, \mathcal{D}_k^c\big]\Big] = 0 .
 $$
 
-The leakage is not reduced; it is gone. The recipe has two familiar ancestors. With $K = 2$ and a linear first stage it is split-sample IV [@angrist1995split], and with $K = n$ it is the jackknife IV estimator [@angrist1999jackknife] of Section \@ref(sec-estimation), here with an arbitrary learner in place of OLS. What it adds is the reduction of all candidate instruments to $K$ learned ones. That matters because the leading finite-sample bias of 2SLS grows with the number of instruments $J$. In the approximation of @hahn2002new,
+The leakage is not reduced; it is gone. The recipe has two familiar ancestors. With $K = 2$ and a linear first stage it is split-sample IV [@angrist1995split], and with $K = n$ it is the jackknife IV estimator [@angrist1999jackknife] of Section \@ref(sec-estimation), here with an arbitrary learner in place of OLS. What it adds is the reduction of all candidate instruments to $p$ learned ones, one per parameter. That matters because the leading finite-sample bias of 2SLS grows with the number of instruments $J$. In the approximation of @hahn2002new,
 
 $$
 \mathbb{E}[\hat\beta_{2SLS}] - \beta \approx \frac{J\, \sigma_{\varepsilon v}}{n\, R^2\, \operatorname{var}(x)} ,
@@ -3256,9 +3271,11 @@ $$
 The proof is worth seeing because it shows why MLIV needs less than double machine learning does. Define $\Delta_i = \rho(w_i;\theta_0)\big[h(z_i;\hat\phi_k) - h(z_i;\phi_0)\big]$ for $i \in \mathcal{D}_k$. Conditional on $\mathcal{D}_k^c$ the $\Delta_i$ are independent with mean zero, so
 
 $$
+\begin{aligned}
 \mathbb{E}\Big[\Big(\tfrac{1}{\sqrt n}\textstyle\sum_{i\in\mathcal{D}_k} \Delta_i\Big)^2 \,\Big|\, \mathcal{D}_k^c\Big]
-= \frac{1}{n}\sum_{i \in \mathcal{D}_k} \mathbb{E}[\Delta_i^2 \mid \mathcal{D}_k^c]
-\le \frac1K \Big(\mathbb{E}[\rho^4]\Big)^{1/2} \Big(\int \big(h(z;\hat\phi_k) - h(z;\phi_0)\big)^4 dP_0\Big)^{1/2},
+&= \frac{1}{n}\sum_{i \in \mathcal{D}_k} \mathbb{E}[\Delta_i^2 \mid \mathcal{D}_k^c] \\
+&\le \frac1K \Big(\mathbb{E}[\rho^4]\Big)^{1/2} \Big(\int \big(h(z;\hat\phi_k) - h(z;\phi_0)\big)^4 dP_0\Big)^{1/2},
+\end{aligned}
 $$
 
 which vanishes under mean-square consistency (with bounded instruments), and the conditional Markov inequality finishes the argument. No rate of convergence appears. In the partially linear IV model of @chernozhukov2018double (Section \@ref(sec-dml-ajr)), the learned nuisance functions enter the moment nonlinearly through the residualized outcome and treatment, the product of their estimation errors appears in the remainder, and each must converge faster than $n^{-1/4}$. Here the instrument enters linearly, multiplied by a residual that is conditionally mean zero, so the moment is insensitive to the instrument in every direction, not only locally: $\mathbb{E}[\rho(w;\theta_0)\, h(z)] = 0$ for all $h$. A slow or even inconsistent learner costs efficiency, never validity. Once exogenous controls are also partialled out with machine learning, the rate conditions return, and the right tool is the DML version.
@@ -3307,8 +3324,10 @@ mliv <- function(data, y, x, z, controls = character(0), fit, pred,
 The paper's first linear design is the one where 2SLS is most clearly broken: $J = 500$ candidate instruments, each individually weak, with a strong signal only in their combination,
 
 $$
-y = -0.9 + 0.75\, x + \varepsilon, \qquad x = \pi\, \mathbf{1}' z + v, \qquad z \sim N(0, I_{500}), \qquad
+\begin{gathered}
+y = -0.9 + 0.75\, x + \varepsilon, \qquad x = \pi\, \mathbf{1}' z + v, \qquad z \sim N(0, I_{500}), \\
 \begin{pmatrix}\varepsilon\\ v\end{pmatrix} \sim N\!\left(0, \begin{pmatrix}1 & \rho\\ \rho & 1\end{pmatrix}\right),
+\end{gathered}
 $$
 
 with $n = 1{,}000$, $\pi \in \{0.05, 0.03\}$, and $\rho \in \{0.5, 0.3\}$. Each instrument explains about $\pi^2$ of the variance of $x$, a fraction of a percent, but together they explain $500\pi^2/(500\pi^2 + 1)$: 56 percent when $\pi = 0.05$ and 31 percent when $\pi = 0.03$. The sparsity that post-lasso instrument selection needs [@belloni2012sparse] is absent, and the manuscript reports that lasso selects no instrument in any replication. The MLIV learner is ridge regression, whose penalty is chosen by generalized cross-validation inside each training fold, with $K = 3$ folds. We compare it with OLS, 2SLS and LIML using all 500 instruments, and with the same ridge instrument learned on the full sample instead of out of fold. The Monte Carlo below runs 200 replications per design in parallel and caches the result.
@@ -3396,7 +3415,7 @@ paper <- data.frame(pi = c(0.05, 0.05, 0.03, 0.03), rho = c(0.5, 0.3, 0.5, 0.3),
                     paper_mliv_bias = c(0.027, -0.014, -0.081, -0.082))
 sim_tab <- merge(sim_tab, paper, by = c("pi", "rho"), sort = FALSE)
 sim_tab[sim_tab$statistic == "RMSE", c("paper_2sls_bias", "paper_mliv_bias")] <- NA
-knitr::kable(sim_tab, digits = 3, row.names = FALSE,
+knitr::kable(sim_tab, digits = 3, row.names = FALSE, escape = FALSE,
   col.names = c("$\\pi$", "$\\rho$", "", "OLS", "2SLS", "LIML", "Ridge, full sample",
                 "MLIV (cross-fit ridge)", "2SLS bias (paper)", "MLIV bias (paper)"),
   caption = "Many weak instruments: bias and RMSE of the slope (true value 0.75), 200 replications per design, with the biases printed in the manuscript's Table 3 for comparison.")
@@ -3421,7 +3440,10 @@ The manuscript's own MLIV biases are larger than ours in the weak $\pi = 0.03$ d
 The published version of the paper makes a pointed empirical claim: political-cycle instruments for advertising look weak (first-stage $F$ below 10 for most product categories) not because the variation is absent, but because the first stage is misspecified, and a learned first stage recovers the variation. The cleanest way to see the mechanism, and the role of the variance criterion \@ref(eq:mliv-bilevel), is a design in which a linear first stage is not merely weak but blind:
 
 $$
-y = 1 + 0.5\, x + \sigma(z)\, u, \qquad x = z^2 - \tfrac43 + v, \qquad z \sim U(-2, 2), \qquad \sigma(z) = e^{0.6 z}, \qquad \operatorname{corr}(u, v) = 0.6 .
+\begin{gathered}
+y = 1 + 0.5\, x + \sigma(z)\, u, \qquad x = z^2 - \tfrac43 + v, \\
+z \sim U(-2, 2), \qquad \sigma(z) = e^{0.6 z}, \qquad \operatorname{corr}(u, v) = 0.6 .
+\end{gathered}
 $$
 
 Because $z$ is symmetric and the first stage is even, $\operatorname{cov}(z, x) = 0$: the linear instrument has no relevance at all, though $z$ explains more than half the variance of $x$. The structural error is heteroskedastic, so the optimal instrument for the slope is not the prediction of $x$ but $\mathbb{E}[x \mid z]/\sigma^2(z)$. We compare four estimators on the same draws: 2SLS with $z$; MLIV with the homoskedastic heuristic, which learns the projection of $(1, x)$ on a natural spline basis in $z$ out of fold; MLIV with the variance-minimizing criterion, which solves the sieve version of \@ref(eq:mliv-bilevel) in each training fold by the alternation $\hat\Phi = \hat A(\hat\theta)^{-1} \hat C$; and the infeasible oracle that uses $(1, \mathbb{E}[x\mid z])/\sigma^2(z)$.
@@ -3485,7 +3507,7 @@ knitr::kable(
   caption = "Misspecified and heteroskedastic design: slope estimates (true value 0.5), 500 replications, n = 1,000.")
 ```
 
-```{r mliv-het-plot, echo=FALSE, fig.cap="Sampling distributions of the slope under the two learned instruments and the oracle optimal instrument. The linear instrument is omitted because its estimates are spread over the real line.", fig.height=3.2}
+```{r mliv-het-plot, echo=FALSE, fig.cap="Sampling distributions of the slope under the two learned instruments and the oracle optimal instrument. The linear instrument is omitted because its estimates are spread over the real line.", fig.height=3.2, fig.alt="Three density curves of the estimated slope, with a dashed vertical line at the true value of 0.5. The curve for the instrument that minimizes variance nearly coincides with the oracle, and both are narrow, lying between about 0.44 and 0.55. The curve for the instrument that predicts the regressor has the same center but is much wider, running from about 0.38 to 0.63."}
 library(ggplot2)
 het_long <- data.frame(
   estimator = factor(rep(c("MLIV, predict x", "MLIV, minimize variance", "Oracle"), each = nrow(het)),
@@ -3572,7 +3594,7 @@ knitr::kable(ajr_tab, digits = 2, row.names = FALSE,
   caption = "AJR Table 4 with log settler mortality and with a cross-fitted random forest instrument. 'Paper' columns are the 2021 manuscript's Table 7, reprinted unchanged in the published online appendix, from a single partition; our MLIV columns summarize 200 partitions.")
 ```
 
-```{r mliv-ajr-plot, echo=FALSE, fig.cap="MLIV estimates of the effect of institutions across 200 random three-fold partitions, by specification. Solid line: 2SLS with log settler mortality. Dashed line: the single-partition MLIV estimate printed in the manuscript. The axis is truncated at -1 and 4.", fig.height=4.2}
+```{r mliv-ajr-plot, echo=FALSE, fig.cap="MLIV estimates of the effect of institutions across 200 random three-fold partitions, by specification. Solid line: 2SLS with log settler mortality. Dashed line: the single-partition MLIV estimate printed in the manuscript. The axis is truncated at -1 and 4.", fig.height=4.2, fig.alt="Six histograms of 200 estimates each. The base specification and the one that adds latitude are tightly clustered just below 1. The two specifications without the neo-Europes are widely spread from about 1 to 3, with bars piled at both truncation limits. The two specifications with continent indicators peak near 1 and have a long right tail. In every panel the solid line lies to the right of the dashed line."}
 ajr_long <- do.call(rbind, lapply(names(ajr_mliv), function(s)
   data.frame(spec = s, est = ajr_mliv[[s]]$draws[, "est"])))
 ajr_long$spec <- factor(ajr_long$spec, levels = names(ajr_specs))
@@ -3593,7 +3615,7 @@ f3_ours <- ajr_tsls["F", 3]; f3_ml <- ajr_mliv[[3]]$median_F
 n_below <- sum(printed$paper_mliv < sapply(ajr_mliv, function(r) quantile(r$draws[, "est"], 0.05)))
 ```
 
-The 2SLS columns reproduce AJR's pattern from the extract of their data distributed with the `hdm` package, though not to the third decimal: the base estimate is `r sprintf("%.3f", ajr_tsls["est", 1])` against the printed 0.944, and every column shows a gap of similar size. The MLIV columns do not reproduce the manuscript. The manuscript's learned instrument is stronger than log mortality in every specification (first-stage $F$ of 28.7 against 22.9 in the base sample) and its estimates are lower and more stable, around 0.7 to 0.85. In our 200 partitions the cross-fitted forest instrument is weaker than log mortality, not stronger: a median $F$ of `r sprintf("%.1f", f1_ml)` against `r sprintf("%.1f", f1_ours)` in the base sample, and `r sprintf("%.1f", f3_ml)` against `r sprintf("%.1f", f3_ours)` without the neo-Europes, where it clears 10 in none of the 200 partitions. The estimates move a great deal with the partition, and in the weak specifications their 90 percent range runs from negative values to several times the 2SLS estimate. Nor is the manuscript's result a lucky draw from this distribution: its single-partition estimate lies below our 5th percentile in `r n_below` of the six specifications. Neither the manuscript nor the published appendix reports enough detail (the features given to the forest, its tuning grid, the partition, or how the first-stage $F$ of a cross-fitted instrument was computed) to locate the difference.
+The 2SLS columns reproduce AJR's pattern from the extract of their data distributed with the `hdm` package, though not to the third decimal: the base estimate is `r sprintf("%.3f", ajr_tsls["est", 1])` against the printed 0.944, and the gaps in the other columns run from about $-0.01$ to 0.07. The MLIV columns do not reproduce the manuscript. The manuscript's learned instrument is stronger than log mortality in every specification (first-stage $F$ of 28.7 against 22.9 in the base sample) and its estimates are lower and more stable, around 0.7 to 0.85. In our 200 partitions the cross-fitted forest instrument is weaker than log mortality, not stronger: a median $F$ of `r sprintf("%.1f", f1_ml)` against `r sprintf("%.1f", f1_ours)` in the base sample, and `r sprintf("%.1f", f3_ml)` against `r sprintf("%.1f", f3_ours)` without the neo-Europes, where it clears 10 in none of the 200 partitions. The estimates move a great deal with the partition, and in the weak specifications their 90 percent range runs from negative values to several times the 2SLS estimate. Nor is the manuscript's result a lucky draw from this distribution: its single-partition estimate lies below our 5th percentile in `r n_below` of the six specifications. Neither the manuscript nor the published appendix reports enough detail (the features given to the forest, its tuning grid, the partition, or how the first-stage $F$ of a cross-fitted instrument was computed) to locate the difference.
 
 The reason is not a coding detail but the economics of the method. MLIV gains when the learner can find structure in the instruments that a linear first stage misses: many weak instruments that only matter together, a nonlinearity, heteroskedasticity. AJR have one instrument whose relationship with expropriation risk is close to linear, so the forest has nothing to discover, and it pays two costs a linear first stage does not. It estimates a step function from about 43 countries per training fold, and each country's instrument comes from a model that never saw it. A linear first stage on log mortality is already very nearly the optimal instrument here, and no learner can improve on the optimal instrument. The general lesson is the one Section \@ref(sec-dml-robustness) draws for double machine learning in the same data: with 64 observations, any procedure that depends on a random partition has to be reported over many partitions, and a single partition is an anecdote.
 
@@ -3611,14 +3633,7 @@ The workflow that makes an MLIV estimate defensible to a referee, or to opposing
 6.  Use the variance criterion when heteroskedasticity is plausible. The homoskedastic heuristic, predict $x$, is valid but can be far from efficient.
 7.  Compare with the conventional estimator. A large gap between MLIV and 2SLS on the raw instruments is information: under constant effects it signals first-stage misspecification or weak-instrument bias, and under heterogeneous effects it signals a change in the complier population.
 
-Where this matters most in industry and policy work is in the two settings the published paper studies. Demand estimation for merger review, pricing, and welfare analysis relies on instruments built from rivals' product characteristics or from cost shifters in other markets [@berry1995automobile; @nevo2001measuring], whose relevance for the nonlinear taste-heterogeneity parameters is notoriously weak [@reynaert2014improving]. And advertising-effectiveness studies lean on instruments, such as Hausman-type ad costs in other markets or the crowd-out of commercial advertising by political campaigns, that are many, individually weak, and related to ad spending in ways no one would write down as linear (compare the single-source design in Section \@ref(sec-single-source-tv-iv), which sidesteps instruments altogether). In both settings the candidate instruments are already accepted as exogenous by the literature, and the question is only how much of their variation the analyst manages to use. That is exactly the question MLIV answers, and the cross-fitting discipline is what makes the answer survive scrutiny.
-
-
-------------------------------------------------------------------------
-
-<!-- ## Application in Marketing -->
-
-<!-- ### Peer-based IV -->
+Where this matters most in industry and policy work is in the two settings the published paper studies. Demand estimation for merger review, pricing, and welfare analysis relies on instruments built from rivals' product characteristics or from cost shifters in other markets [@berry1995automobile; @nevo2001measuring], whose relevance for the nonlinear taste-heterogeneity parameters is notoriously weak [@reynaert2014improving]. And advertising-effectiveness studies lean on instruments, such as Hausman-type ad costs in other markets or the crowd-out of commercial advertising by political campaigns, that are many, individually weak, and related to ad spending in ways no one would write down as linear (compare the single-source design in Section \@ref(sec-single-source-tv-iv), which builds its instrument from when an ad airs within a show instead). In both settings the candidate instruments are already accepted as exogenous by the literature, and the question is only how much of their variation the analyst manages to use. That is exactly the question MLIV answers, and the cross-fitting discipline is what makes the answer survive scrutiny.
 
 ------------------------------------------------------------------------
 
@@ -3664,32 +3679,36 @@ In the presence of treatment effect heterogeneity, the IV estimator $\hat{\beta}
 
 This distinction is critical:
 
--   OLS estimates a weighted average treatment effect, with weights depending on the variance of $D_i$.
+-   OLS estimates a weighted average treatment effect, with weights depending on the variance of $D_i$, only when $D_i$ is as good as randomly assigned given the controls. Otherwise it also contains selection bias.
 
--   IV estimates a [Local Average Treatment Effect] (LATE), depending on the instrument $Z_i$.
+-   IV estimates a [Local Average Treatment Effect](#sec-local-average-treatment-effects) (LATE), depending on the instrument $Z_i$.
 
-When there is one endogenous regressor $D_i$ and one instrument $Z_i$, both binary variables, we can interpret the IV estimator as the [Local Average Treatment Effect] under specific assumptions. The setup is:
+When there is one endogenous regressor $D_i$ and one instrument $Z_i$, both binary variables, we can interpret the IV estimator as the [Local Average Treatment Effect](#sec-local-average-treatment-effects) under specific assumptions. The setup is:
 
 $$
 Y_i = \beta_0 + \beta_{1i} D_i + u_i
 $$
 
--   $D_i \in {0, 1}$: The treatment indicator.
--   $Z_i \in {0, 1}$: The binary instrument.
+-   $D_i \in \{0, 1\}$: The treatment indicator.
+-   $Z_i \in \{0, 1\}$: The binary instrument.
 
 Assumptions for the LATE Interpretation
 
 1.  [Instrument Exogeneity](#sec-exogeneity-assumption)
 
 $$
-Z_i \perp (u_i, v_i)
-$$ - The instrument is as good as randomly assigned, and is independent of both the structural error term $u_i$ and the unobserved determinants $v_i$ that affect treatment selection.
+Z_i \perp (u_i, \beta_{1i}, v_i)
+$$
+
+-   The instrument is as good as randomly assigned, and is independent of the structural error term $u_i$, the individual effect $\beta_{1i}$, and the unobserved determinants $v_i$ that affect treatment selection.
 
 2.  [Relevance](#sec-relevance-assumption)
 
 $$
 \mathbb{P}(D_i = 1 | Z_i = 1) \ne \mathbb{P}(D_i = 1 | Z_i = 0)
-$$ - The instrument must affect the likelihood of receiving treatment $D_i$.
+$$
+
+-   The instrument must affect the likelihood of receiving treatment $D_i$.
 
 3.  [Monotonicity](#sec-monotonicity-assumption) [@imbens1994identification]
 
@@ -3699,9 +3718,9 @@ $$
 
 -   There are no defiers: no individual who takes the treatment when $Z_i = 0$ but does not take it when $Z_i = 1$.
 
--   Monotonicity is not testable, but must be defended on theoretical grounds.
+-   Monotonicity cannot be verified and must be defended on theoretical grounds, although together with instrument validity it has testable implications (Section \@ref(sec-instruments-disagree)).
 
-Under these assumptions, $\hat{\beta}_1^{IV}$ estimates the [Local Average Treatment Effect]:
+Under these assumptions, $\hat{\beta}_1^{IV}$ estimates the [Local Average Treatment Effect](#sec-local-average-treatment-effects):
 
 $$
 LATE = \mathbb{E}[\beta_{1i} | \text{Compliers}]
@@ -3782,7 +3801,7 @@ This scenario is common in:
 
 #### Beyond LATE
 
-The presence of heterogeneous treatment effects ($\beta_{1i}$ varying across individuals) raises a fundamental challenge for causal inference using IV methods. As we have seen, the traditional IV estimator identifies the [Local Average Treatment Effect] (LATE) under certain assumptions. However, this approach implicitly adopts a **reverse engineering** strategy: it uses classical linear IV estimators designed under homogeneity, acknowledges their likely misspecification in the presence of unobserved heterogeneity, and interprets the resulting estimate in terms of a LATE.
+The presence of heterogeneous treatment effects ($\beta_{1i}$ varying across individuals) raises a fundamental challenge for causal inference using IV methods. As we have seen, the traditional IV estimator identifies the [Local Average Treatment Effect](#sec-local-average-treatment-effects) (LATE) under certain assumptions. However, this approach implicitly adopts a **reverse engineering** strategy: it uses classical linear IV estimators designed under homogeneity, acknowledges their likely misspecification in the presence of unobserved heterogeneity, and interprets the resulting estimate in terms of a LATE.
 
 This strategy has been highly influential and remains central to empirical work. Nevertheless, it comes with limitations:
 
@@ -3793,10 +3812,10 @@ This strategy has been highly influential and remains central to empirical work.
 
 In contrast, recent work, including that of @mogstad2024instrumental, emphasizes a *forward engineering* approach. Rather than adapting estimators designed under homogeneity, this strategy builds models and estimators that explicitly allow for unobserved heterogeneity in treatment effects from the outset.
 
-A key framework in this approach is the **Marginal Treatment Effect (MTE)**, originally developed in the context of selection models [@gronau1974wage; @heckman1979sample]. The idea is to model the treatment decision as the result of a latent index:
+A key framework in this approach is the **Marginal Treatment Effect (MTE)** [@heckman2005structural], which builds on earlier selection models [@gronau1974wage; @heckman1979sample]. The idea is to model the treatment decision as the result of a latent index:
 
 $$
-D_i = \mathbb{1}[v_i \leq Z_i'\pi + \eta_i]
+D_i = \mathbb{1}[v_i \leq Z_i'\pi] = \mathbb{1}[U_i \leq P(Z_i)], \qquad U_i = F_v(v_i) \sim \text{Uniform}(0,1)
 $$
 
 and to let the treatment effect vary with unobserved selection variables. The MTE is then defined as:
@@ -3805,13 +3824,13 @@ $$
 \text{MTE}(u) = \mathbb{E}[Y_i(1) - Y_i(0) | U_i = u]
 $$
 
-where $U_i$ is the latent variable governing treatment selection. This function traces out how the treatment effect varies across individuals with different propensities to receive treatment, and it underlies other average effects such as:
+where $U_i$ is the unobserved resistance to treatment and $P(Z_i)$ is the propensity score. This function traces out how the treatment effect varies across individuals with different propensities to receive treatment, and it underlies other average effects such as:
 
 -   ATE: $\int_0^1 \text{MTE}(u)  du$
 -   LATE: average of MTE over complier margin
 -   TT and TUT: other weighted averages of MTE
 
-Comparison of IV, LATE, and MTE Approaches is summarised in Table \@ref(tab:iv-late-vs-mte).
+Comparison of IV, LATE, and MTE Approaches is summarized in Table \@ref(tab:iv-late-vs-mte).
 
 | Feature                  | Traditional IV (LATE) | MTE / Selection Models                            |
 |-------------------|------------------|------------------------------------|
@@ -3827,7 +3846,7 @@ The MTE framework also connects to:
 -   [**Control function methods**](#sec-control-function-approach): which account for selection via inclusion of latent variables (e.g., residuals) in outcome equations.
 -   Partial identification / bounding methods: which avoid strong parametric assumptions and seek informative bounds on treatment effects.
 
-Two results sharpen what this program buys. The first concerns overidentified designs. The familiar reading of 2SLS as a positively weighted average of instrument-specific LATEs needs more than monotonicity instrument by instrument: @mogstad2021causal show that it requires *partial monotonicity*, the condition that each instrument moves treatment in the same direction for every unit while the other instruments are held fixed. When partial monotonicity fails, the 2SLS estimand can fall outside the range spanned by the underlying LATEs, sign flips included, so the sensible report is the set of just-identified estimates one instrument at a time, with the overidentified combination presented as a summary rather than as a parameter anyone should interpret.
+Two results sharpen what this program buys. The first concerns overidentified designs. The familiar reading of 2SLS as a positively weighted average of LATEs rests on the Imbens-Angrist monotonicity condition, and @mogstad2021causal show that with several instruments this condition holds only if units respond to the instruments in an essentially homogeneous way. They replace it with *partial monotonicity*, the weaker condition that each instrument moves treatment in the same direction for every unit while the other instruments are held fixed. Under partial monotonicity some 2SLS weights can be negative, so the paper gives conditions, checkable in the data, under which they are all positive. When those conditions fail, the 2SLS estimand can fall outside the range spanned by the underlying LATEs, sign flips included, so the sensible report is the set of just-identified estimates one instrument at a time, with the overidentified combination presented as a summary rather than as a parameter anyone should interpret.
 
 The second concerns extrapolation. Once the MTE curve is the target, moving from the complier margin to a policy-relevant parameter need not be an all-or-nothing parametric exercise. @mogstad2018using recast it as partial identification: the analyst states which shape restrictions on the MTE curve they are prepared to defend, such as boundedness, monotonicity in the unobserved resistance to treatment, or smoothness of a low-order polynomial, and a linear program returns the sharp bounds those restrictions imply for the target parameter. The output is an interval that widens as the assumptions weaken, which is a more honest object than a point estimate resting on a functional form nobody is willing to argue for.
 
@@ -3866,7 +3885,7 @@ The average causal effect here refers to the conditional expectation of the diff
 
 #### Example: Schooling and Earnings
 
-In their seminal paper, @angrist1995two estimate the causal effect of **years of schooling** on **earnings**, using **quarter of birth** as an instrumental variable. The intuition is that individuals born in different quarters are subject to different compulsory schooling laws, which affect educational attainment but are plausibly unrelated to unobserved ability or motivation (the typical omitted variables in this context).
+In their seminal paper, @angrist1995two estimate the causal effect of **years of schooling** on **earnings**, using **quarter of birth** as an instrumental variable. The intuition is that individuals born early in the year start school at an older age and so reach the legal dropout age with less schooling than those born later. The same compulsory schooling laws therefore bind differently by quarter of birth, which affects educational attainment but is plausibly unrelated to unobserved ability or motivation (the typical omitted variables in this context).
 
 The structural outcome equation is:
 
@@ -3912,7 +3931,7 @@ $$
 
 where $\nu$ is the new error term (different from $\varepsilon$ because $\hat{S}$ is constructed to be exogenous).
 
-Under the standard IV assumptions, $\rho$ is a consistent estimator of the causal effect of schooling on earnings.
+Under the standard IV assumptions, $\hat{\rho}$ is a consistent estimator of the causal effect of schooling on earnings.
 
 ------------------------------------------------------------------------
 
@@ -3924,7 +3943,7 @@ For $\rho$ to have a valid causal interpretation, two key assumptions are essent
     -   The potential outcomes of each individual are not affected by the treatment assignments of other units.
     -   There are no hidden variations of the treatment; "one year of schooling" means the same treatment type across individuals.
     -   While important, SUTVA is often assumed without extensive defense in empirical work, though violations (e.g., spillovers in education settings) should be acknowledged when plausible.
-2.  [Local Average Treatment Effect] (LATE)
+2.  [Local Average Treatment Effect](#sec-local-average-treatment-effects) (LATE)
     -   TSLS identifies a weighted average of marginal effects at the points where the instrument induces variation in treatment intensity.
     -   Formally, $\rho$ converges in probability to a weighted average of causal increments:
 
@@ -3950,11 +3969,11 @@ $$
 Y = g(D) + \varepsilon, \quad \mathbb{E}[\varepsilon \mid Z] = 0,
 $$
 
-where $D$ is a continuous endogenous treatment and $Z$ is a continuous instrument. The identifying assumption replaces the linear exclusion restriction of TSLS with a *completeness condition* on the conditional distribution of $D$ given $Z$: the instrument must vary $D$ in enough ways to identify $g$ at every dose, not merely shift it on average. The estimator is a sieve regression of $Y$ on $D$ instrumented by $Z$, with the sieve dimension acting as the bandwidth-like tuning parameter. The output is a curve $\hat{g}(d)$ that traces the dose-response across the support of $D$, with confidence bands constructed by bootstrapping the residuals of the sieve regression. The framework is implemented in the `npiv` package on CRAN.
+where $D$ is a continuous endogenous treatment and $Z$ is a continuous instrument. Exogeneity is strengthened from zero covariance to $\mathbb{E}[\varepsilon \mid Z] = 0$, and the rank condition of TSLS is replaced with a *completeness condition* on the conditional distribution of $D$ given $Z$: the instrument must vary $D$ in enough ways to identify $g$ at every dose, not merely shift it on average. The estimator is a sieve regression of $Y$ on $D$ instrumented by $Z$, with the sieve dimension acting as the bandwidth-like tuning parameter. The output is a curve $\hat{g}(d)$ that traces the dose-response across the support of $D$, with confidence bands constructed by bootstrapping the residuals of the sieve regression. The framework is implemented in the `npiv` package on CRAN.
 
-**Triangular structural models without additivity.** @imbens2009identification extend the NPIV framework to allow the structural function to depend on a continuous unobservable in a non-additive way, $Y = g(D, U)$, where $U$ is correlated with $D$ but mean-independent of $Z$. The estimand of interest in this setting is typically a quantile structural function: for each dose $d$ and each quantile $\tau$, what is the $\tau$-th quantile of the potential outcome at dose $d$? The framework recovers the full distribution of treatment effects at each dose, not just the conditional mean, which is the right deliverable when the analyst suspects that the effects of the continuous treatment are heterogeneous in a way that the mean alone will not reveal.
+**Triangular structural models without additivity.** @imbens2009identification allow the structural function to depend on an unobservable in a non-additive way, $Y = g(D, U)$, where $U$ is correlated with $D$ but the instrument $Z$ is fully independent of the disturbances in both equations. Identification comes from a control variable, the conditional distribution function of $D$ given $Z$, rather than from completeness. The estimand of interest in this setting is typically a quantile structural function: for each dose $d$ and each quantile $\tau$, what is the $\tau$-th quantile of the potential outcome at dose $d$? The framework recovers the full distribution of the potential outcome at each dose, not just its mean, which is the right deliverable when the analyst suspects that the effects of the continuous treatment are heterogeneous in a way that the mean alone will not reveal.
 
-**Control functions for continuous endogenous treatments.** @florens2008identification develop the control-function approach (Section \@ref(sec-control-function-approach)) for the continuous-treatment case with heterogeneous effects. The idea is to project out the endogeneity of $D$ by conditioning on a control variable $V$ (typically the first-stage residual from a regression of $D$ on $Z$ and covariates), under the assumption that $(Z, V)$ jointly captures the channel through which $D$ is correlated with the structural error. The estimand is the average structural function $\mathbb{E}[g(D, \varepsilon)]$, evaluated at each dose; the average is over the marginal distribution of the unobservables. The framework is closely related to the NPIV approach but trades the completeness condition for a separability condition on the first stage, an assumption that is sometimes easier to defend (when there is a credible argument that the unobserved heterogeneity enters the dose equation additively).
+**Control functions for continuous endogenous treatments.** @florens2008identification develop the control-function approach (Section \@ref(sec-control-function-approach)) for the continuous-treatment case with heterogeneous effects. The idea is to project out the endogeneity of $D$ by conditioning on a control variable $V$ (typically the first-stage residual from a regression of $D$ on $Z$ and covariates), under the assumption that, conditional on $V$, $D$ is independent of the structural error. The estimand is the average structural function $\mathbb{E}[g(D, \varepsilon)]$, evaluated at each dose; the average is over the marginal distribution of the unobservables. The framework is closely related to the NPIV approach but trades the completeness condition for a separability condition on the first stage, an assumption that is sometimes easier to defend (when there is a credible argument that the unobserved heterogeneity enters the dose equation additively).
 
 The three frameworks coincide in the linear-Gaussian special case and agree, on the substantive question of how the dose-response varies across the dose distribution, in the broad sense. They differ in which functional-form sacrifices are required and in which estimand is delivered cleanly.
 
@@ -3999,26 +4018,26 @@ dat <- data.frame(Y, D, Z)
 head(dat)
 ```
 
-The simulated structural function is non-monotone: $g'(d) = \cos(d) + 0.3$ is negative around $d \approx \pi/2 \approx 1.57$ and positive elsewhere. A linear TSLS specification can only recover a single slope, so it will report a weighted average that hides this feature. A polynomial extension can capture some of the non-linearity, but only up to the chosen degree.
+The simulated structural function is non-monotone: $g'(d) = \cos(d) + 0.3$ is positive for $|d| < 1.88$ and negative beyond that on both sides of the support. A linear TSLS specification can only recover a single slope, so it will report a weighted average that hides this feature. A polynomial extension can capture some of the non-linearity, but only up to the chosen degree.
 
 First, the linear TSLS benchmark:
 
 ```{r npiv-tsls-linear}
 linear_tsls <- ivreg(Y ~ D | Z, data = dat)
-summary(linear_tsls)$coefficients
+summary(linear_tsls)$coefficients[, ]
 ```
 
 The single TSLS coefficient on `D` is the constant-effect slope: it averages the marginal effects of $g(\cdot)$ across the support, weighted by the instrument-induced variation. It is not an estimate of $g'(d)$ at any specific dose.
 
 Now a quadratic TSLS that allows the structural function to bend:
 
-```{r npiv-tsls-quad, fig.cap="Quadratic two-stage least squares dose-response against the truth. The fitted polynomial (solid) captures the overall concavity of the structural function in the middle of the support but cannot follow the sinusoid's turn in the right tail (dashed), which is the cost of imposing a global low-order polynomial on a shape that is not one."}
+```{r npiv-tsls-quad, fig.cap="Quadratic two-stage least squares dose-response against the truth. The fitted curve (solid) is almost a straight line and misses both turns of the structural function (dashed), which is the cost of imposing a global low-order polynomial on a shape that is not one.", fig.alt="Line chart of the structural outcome against the treatment from about minus 3.6 to 4. The solid fitted curve is almost a straight line, rising from about minus 2.7 to 2.8. The dashed true function falls to a trough of about minus 1.5 near minus 1.9, rises to a peak of about 1.5 near 1.9, and then turns down to about 0.5."}
 # Polynomial TSLS: instrument D and D^2 with Z and Z^2.
 dat$D2 <- dat$D^2
 dat$Z2 <- dat$Z^2
 
 quad_tsls <- ivreg(Y ~ D + D2 | Z + Z2, data = dat)
-summary(quad_tsls)$coefficients
+summary(quad_tsls)$coefficients[, ]
 
 # Recover the fitted dose-response on a grid. We compute the prediction
 # manually from the fitted coefficients, since AER::predict.ivreg expects
@@ -4041,38 +4060,52 @@ ggplot(quad_curve, aes(x = D)) +
   theme_minimal()
 ```
 
-Figure \@ref(fig:npiv-tsls-quad) makes the limitation visible: the quadratic-TSLS curve captures the overall concavity of $g(D)$ in the middle of the support but cannot match the wiggle on the right tail, because a quadratic polynomial does not have enough degrees of freedom to fit a sinusoid. The diagnostic is twofold: the curve fails to bend back down in the right region, and the coefficient on $D^2$ in the table is statistically significant, which means a linear-only specification would have been inadequate but the quadratic extension is also only partially adequate.
+Figure \@ref(fig:npiv-tsls-quad) makes the limitation visible: the quadratic-TSLS curve is almost a straight line and follows neither the trough of $g(D)$ on the left nor its peak on the right. The reason is symmetry. The structural function bends one way for negative doses and the other way for positive doses, so a single squared term, which can bend in only one direction, averages the two to almost nothing. The coefficient on $D^2$ in the table is accordingly small and statistically insignificant. An insignificant quadratic term therefore does not show that the structural function is linear. It shows only that a global quadratic cannot detect this particular departure from linearity.
 
 Increasing the polynomial degree improves the fit but quickly runs into the classical NPIV pathology: as the basis grows, the conditioning of the first-stage matrix degrades and the estimator becomes high-variance. The principled fix is data-driven choice of the basis dimension, which is exactly what the `npiv` package provides.
 
 ##### Production: `npiv` package with data-driven sieve
 
-The `npiv` package by Christensen and collaborators implements the @newey2003instrumental sieve estimator with data-driven choice of the sieve dimension and uniform confidence bands obtained by a bootstrap procedure. The interface mirrors a standard regression call: pass the outcome, the endogenous treatment, the instrument, and an optional set of exogenous controls.
+The `npiv` package by Christensen and collaborators implements the @newey2003instrumental sieve estimator with data-driven choice of the sieve dimension and uniform confidence bands obtained by a bootstrap procedure. The interface mirrors a standard regression call: pass the outcome, the endogenous treatment, and the instrument.
 
-```{r npiv-pipeline, eval=FALSE}
+```{r npiv-pipeline, fig.cap="Nonparametric IV dose-response with a data-driven B-spline sieve. The fitted curve (solid) follows both turns of the true structural function (dashed), and the 95 percent uniform confidence band (shaded) widens sharply where the data are thin.", fig.alt="Line chart of the structural outcome against the treatment from about minus 3.6 to 4. The solid fitted curve falls to a trough of about minus 1.5 near minus 1.7, rises to a peak of about 1.5 near 1.8, and dips before turning up to 2.4 at the right edge, where the dashed true function keeps falling. Between minus 2 and 2 the two lines almost coincide. The shaded confidence band is narrow in the middle, contains the true function everywhere, and runs off the plot at both ends."}
 # install.packages("npiv")  # CRAN, Christensen and collaborators
 library(npiv)
 
 # Fit the NPIV estimator on the same simulated data.
-# ucb_iter governs the uniform-confidence-band resampling;
-# basis controls the sieve (B-splines by default).
+# The sieve dimension is chosen from the data, and boot.num sets the number of
+# bootstrap draws behind the uniform confidence band.
+set.seed(2026)
 fit <- npiv(
   Y        = Y,
   X        = D,        # endogenous variable
   W        = Z,        # instrument
-  basis    = "bspline",
-  ucb_iter = 1000
+  boot.num = 999,
+  progress = FALSE
 )
-plot(fit, main = "NPIV dose-response of Y on endogenous D")
-curve(sin(x) + 0.3 * x, add = TRUE, col = "red")
-legend("topleft",
-       legend = c("NPIV fit", "True g(d)"),
-       col    = c("black", "red"),
-       lty    = c(1, 1),
-       bty    = "n")
+summary(fit)
+
+npiv_curve <- data.frame(
+  D      = D,
+  g_hat  = as.numeric(fit$h),
+  lower  = as.numeric(fit$h.lower),
+  upper  = as.numeric(fit$h.upper),
+  g_true = sin(D) + 0.3 * D
+)
+
+ggplot(npiv_curve, aes(x = D)) +
+  geom_ribbon(aes(ymin = lower, ymax = upper), fill = "grey80") +
+  geom_line(aes(y = g_hat), linewidth = 1) +
+  geom_line(aes(y = g_true), linetype = "dashed", color = "red") +
+  coord_cartesian(ylim = c(-4, 4)) +
+  labs(x = "Endogenous treatment D",
+       y = "g(D): structural outcome at dose D",
+       title = "NPIV dose-response",
+       subtitle = "Solid: NPIV fit. Dashed red: true g(D). Shaded: 95% uniform band.") +
+  theme_minimal()
 ```
 
-The output of `plot(fit)` is the fitted structural function $\hat{g}(d)$ on a fine grid of dose values, with a uniform 95% confidence band drawn around it. The companion `summary(fit)` returns the data-driven sieve dimension that was selected, the bootstrap iteration count, and a Wald-style test of the joint null $g(d) = 0$ for all $d$ in the band's support. Reading the figure: the fitted curve should track the true $g(d)$ across the support, including the right-tail wiggle that the quadratic-TSLS demo could not capture; the confidence band should be widest where the data are thinnest (typically the extreme tails) and narrowest where the instrument-induced variation in $D$ is most informative.
+Figure \@ref(fig:npiv-pipeline) plots the fitted structural function $\hat{g}(d)$ with its uniform 95% confidence band. The call to `summary(fit)` reports the sieve that the data selected: a cubic B-spline with 4 segments for $D$ and a quartic B-spline with 16 segments for the instrument. Unlike the quadratic-TSLS curve, the fit recovers both turns of $g(D)$, and the band contains the true function at every dose. The tails are a different matter. Beyond about $|d| = 3$ the data are thin, the fitted curve drifts away from the truth, and the band is more than 10 units wide at the edges, against about 0.4 in the middle, so nothing should be read into the shape there.
 
 Reading the demonstration and the production figures together is the right framing for the substantive payoff. The polynomial-TSLS line shows the failure mode of a fixed-basis approach: it cannot extrapolate beyond its functional form, and so it hides any feature of $g(d)$ that lies outside the chosen polynomial family. The NPIV line shows the cure: the sieve dimension grows with the sample size, the data choose the basis, and the uniform band makes the inferential statement honestly. The cost is computational (the bootstrap is the bottleneck) and statistical (NPIV is data-hungry and degrades quickly when the instrument is weak), but for a continuous-treatment problem with enough data and a credible instrument, the NPIV deliverable is a structural function, not a single slope.
 
@@ -4084,21 +4117,21 @@ For outcomes that take zero values, log transformations can introduce interpreta
 
 #### Proportional LATE Estimation
 
-When dealing with zero-valued outcomes, direct log transformations can lead to interpretation issues. To obtain an interpretable percentage change in the outcome due to treatment among *compliers*, we estimate the **proportional Local Average Treatment Effect (LATE)**, denoted as $\theta_{ATE\%}$.
+When dealing with zero-valued outcomes, direct log transformations can lead to interpretation issues. To obtain an interpretable percentage change in the outcome due to treatment among *compliers*, we estimate the **proportional Local Average Treatment Effect (LATE)**, denoted as $\theta_{ATE\%}$ in the notation of @chen2024logs. Here it refers to compliers, not to the whole population.
 
 Steps to Estimate Proportional LATE:
 
 1.  **Estimate LATE using 2SLS:**
 
-    We first estimate the treatment effect using a standard Two-Stage Least Squares regression: $$ Y_i = \beta D_i + X_i + \epsilon_i, $$ where:
+    We first estimate the treatment effect using a standard Two-Stage Least Squares regression: $$ Y_i = \beta D_i + X_i'\gamma + \epsilon_i, $$ where:
 
     -   $D_i$ is the endogenous treatment variable.
     -   $X_i$ includes any exogenous controls.
-    -   $\beta$ represents the LATE in *levels* for the mean of the control group's compliers.
+    -   $\beta$ represents the LATE in *levels*, that is, the average effect among compliers in the units of the outcome.
 
 2.  **Estimate the control complier mean** ($\beta_{cc}$):
 
-    Using the same 2SLS setup, we estimate the control mean for compliers by transforming the outcome variable [@abadie2002instrumental]: $$ Y_i^{CC} = -(D_i - 1) Y_i. $$ The estimated coefficient from this regression, $\beta_{cc}$, captures the mean outcome for compliers in the control group.
+    Using the same 2SLS setup, we estimate the control mean for compliers by transforming the outcome variable [@abadie2003semiparametric]: $$ Y_i^{CC} = (D_i - 1) Y_i. $$ The estimated coefficient on $D_i$ from this regression, $\beta_{cc}$, is the mean untreated outcome among compliers.
 
 3.  **Compute the proportional LATE:**
 
@@ -4114,7 +4147,7 @@ Steps to Estimate Proportional LATE:
 
 #### Bounds on Intensive-Margin Effects
 
-@lee2009training proposed a bounding approach for intensive-margin effects, assuming that compliers always have positive outcomes regardless of treatment (i.e., intensive-margin effect). These bounds help estimate treatment effects without relying on log transformations. However, this requires a monotonicity assumption for compliers where they should still have positive outcome regardless of treatment status.
+@lee2009training proposed bounds for a selected subpopulation, which here means compliers whose outcome would be positive with or without treatment (the intensive margin). The key assumption is monotonicity: treatment may move compliers from zero to a positive outcome but never from positive to zero (or never the reverse).
 
 ### Who the Compliers Are {#sec-complier-profiling}
 
@@ -4133,9 +4166,11 @@ The formula above needs $X$ for everyone, treated or not. Often the richest cova
 The two sources are enough. Among the treated at $Z = 1$, a share $s$ are compliers and the rest are always-takers, while the treated at $Z = 0$ are all always-takers. Writing $\mu_C$ and $\mu_A$ for the complier and always-taker means of $X$,
 
 $$
+\begin{gathered}
 E[X \mid D = 1, Z = 1] = s\,\mu_C + (1 - s)\,\mu_A, \qquad
-E[X \mid D = 1, Z = 0] = \mu_A, \qquad
+E[X \mid D = 1, Z = 0] = \mu_A, \\
 s = 1 - \frac{P(D = 1 \mid Z = 0)}{P(D = 1 \mid Z = 1)}.
+\end{gathered}
 $$
 
 Solving,
@@ -4144,10 +4179,13 @@ $$
 \mu_C = \mu_A + \frac{E[X \mid D = 1, Z = 1] - E[X \mid D = 1, Z = 0]}{s}.
 $$
 
-The numerator is the coefficient from regressing $X$ on $Z$ in the treated sample. The denominator is the proportional first stage, the percentage increase in the number treated, which can come from a different data set. With a continuous instrument the same algebra holds locally. Differentiating the treated-sample mean gives
+The numerator is the coefficient from regressing $X$ on $Z$ in the treated sample. The denominator is the proportional first stage, the increase in the number treated as a share of those treated at $Z = 1$, which can come from a different data set. With a continuous instrument the same algebra holds locally. Differentiating the treated-sample mean gives
 
 $$
-\frac{\partial E[X \mid D = 1, Z = z]}{\partial z} = \left(\mu_{C}(z) - E[X \mid D = 1, Z = z]\right) \frac{\partial \log P(D = 1 \mid Z = z)}{\partial z},
+\begin{aligned}
+&\frac{\partial E[X \mid D = 1, Z = z]}{\partial z} \\
+&\qquad = \left(\mu_{C}(z) - E[X \mid D = 1, Z = z]\right) \frac{\partial \log P(D = 1 \mid Z = z)}{\partial z},
+\end{aligned}
 $$
 
 so the mean among units brought in at the margin is the treated mean plus the ratio of the treated-sample slope $\beta_X$ to the proportional first stage $\beta_{\log p}$.
@@ -4268,7 +4306,7 @@ $$
 X_2(Z = 1) \ge X_2(Z = 0) \quad \text{for all individuals}
 $$
 
--   Ensures we are identifying a [Local Average Treatment Effect] (LATE) for the group of compliers, individuals whose treatment status responds to the instrument.
+-   Ensures we are identifying a [Local Average Treatment Effect](#sec-local-average-treatment-effects) (LATE) for the group of compliers, individuals whose treatment status responds to the instrument.
 
 This assumption is particularly important in empirical applications involving binary instruments and heterogeneous treatment effects.
 
@@ -4282,7 +4320,7 @@ While monotonicity is an assumption about unobserved counterfactuals and thus no
 
 1.  First-Stage Regression
 
-Estimate the impact of the instrument on the treatment. A strong, consistent sign across subgroups supports monotonicity.
+Estimate the impact of the instrument on the treatment. A strong, consistent sign across subgroups is suggestive of monotonicity.
 
 ```{r}
 set.seed(123)
@@ -4308,35 +4346,11 @@ fs_f_stat <- summary(first_stage)$fstatistic[1]
 fs_f_stat
 ```
 
--   A positive and significant coefficient on $Z$ supports a monotonic relationship.
+-   A positive and significant coefficient on $Z$ shows only that compliers outweigh defiers on average. It is necessary for monotonicity in this direction, not evidence for it.
 
 -   If the coefficient is near zero or flips sign in subgroups, this may signal violations.
 
-2.  Density Plot of First-Stage Residuals
-
-Figure \@ref(fig:iv-first-stage-residuals-density) shows the density of first-stage residuals. A unimodal shape supports the monotonicity assumption, whereas a bimodal or heavily skewed pattern would suggest a mixture of compliers and defiers.
-
-```{r iv-first-stage-residuals-density, fig.cap="Density of first-stage residuals; a unimodal shape supports monotonicity of the instrument, whereas a bimodal or heavily skewed pattern hints at compliers mixed with defiers."}
-# Extract residuals
-residuals_first_stage <- residuals(first_stage)
-
-# Plot density
-library(ggplot2)
-ggplot(data.frame(residuals = residuals_first_stage),
-       aes(x = residuals)) +
-    geom_density(fill = "blue", alpha = 0.5) +
-    ggtitle("Density of First-Stage Residuals") +
-    xlab("Residuals from First-Stage Regression") +
-    ylab("Density") +
-    causalverse::ama_theme()
-
-```
-
--   A unimodal residual distribution supports monotonicity.
-
--   A bimodal or heavily skewed pattern could suggest a mixture of compliers and defiers.
-
-3.  Subgroup Analysis
+2.  Subgroup Analysis
 
 Split the sample into subgroups (e.g., by market segment or region) and compare the first-stage coefficients.
 
@@ -4357,9 +4371,11 @@ cat("First-stage coefficient for Group B:", coef_B, "\n")
 
 ```
 
--   If both groups show a coefficient with the same sign, this supports monotonicity.
+-   If both groups show a coefficient with the same sign, this is consistent with monotonicity, although it does not establish it.
 
 -   Opposing signs raise concerns that some individuals may respond *against* the instrument.
+
+When the treatment is binary, the inequality tests in Section \@ref(sec-instruments-disagree) go further, because they test instrument validity and monotonicity jointly.
 
 ------------------------------------------------------------------------
 
@@ -4379,7 +4395,7 @@ Y = X \beta + \epsilon
 $$
 
 -   No interactions or non-linearities unless explicitly modeled.
--   Additivity of the error term $\epsilon$ implies no heteroskedasticity in classic IV models (though robust standard errors can relax this).
+-   Additivity means that $\epsilon$ enters as a separate term. It says nothing about its variance. Homoskedasticity is a separate assumption, needed only for the classical standard errors.
 
 ------------------------------------------------------------------------
 
@@ -4450,8 +4466,13 @@ run_simulation <- function(n, beta, phi, direct_effect) {
   
   # Calculate LATE as the ratio of reduced-form and first-stage coefficients
   calculated_late <- rho / phi
+  # Delta-method standard error, including the covariance of the two estimates
+  se_rho <- (rho_ci[2] - rho) / qt(0.975, n - 2)
+  se_phi <- (phi_ci[2] - phi) / qt(0.975, n - 2)
+  z_dev  <- simulated_data$Z - mean(simulated_data$Z)
+  cov_rp <- sum(resid(reduced_form) * resid(first_stage)) / (n - 2) / sum(z_dev^2)
   calculated_late_se <- sqrt(
-    (rho_ci[2] - rho)^2 / phi^2 + (rho * (phi_ci[2] - phi) / phi^2)^2
+    se_rho^2 / phi^2 + rho^2 * se_phi^2 / phi^4 - 2 * rho * cov_rp / phi^3
   )
   calculated_late_ci <- c(calculated_late - 1.96 * calculated_late_se, 
                           calculated_late + 1.96 * calculated_late_se)
@@ -4528,11 +4549,11 @@ To test the validity of the exogeneity assumption, we can use a sanity test:
 
 -   Identify groups for which the effects of instruments on the treatment variable are small and not significantly different from 0. The reduced form estimate for these groups should also be 0. These "no-first-stage samples" provide evidence of whether the exogeneity assumption is violated.
 
-The same logic can be applied to the instrument rather than the sample. When the mechanism that makes an instrument relevant has a known boundary, a version of the instrument built just outside that boundary has no first stage by construction but shares most of the confounding. @han2026mobile instrument a restaurant's exposure on a recommendation app with the number of rivals inside the app's 400 metre search radius, interacted with the app's launch. Rivals 800 to 1,200 metres away can never enter the same candidate set, so their count, interacted with the launch, serves as a control that carries neighbourhood density without carrying the mechanism. The check is only as informative as the match between the outer ring's scale and the scale of the confounder one fears, a point the simulation in Section \@ref(sec-shift-share-recommender-launch) makes concrete.
+The same logic can be applied to the instrument rather than the sample. When the mechanism that makes an instrument relevant has a known boundary, a version of the instrument built just outside that boundary has no first stage by construction but shares most of the confounding. @han2026mobile instrument a restaurant's exposure on a recommendation app with the number of rivals inside the app's 400 metre search radius, interacted with the app's launch. Rivals 800 to 1,200 metres away can never enter the same candidate set, so their count, interacted with the launch, serves as a control that carries neighborhood density without carrying the mechanism. The check is only as informative as the match between the outer ring's scale and the scale of the confounder one fears, a point the simulation in Section \@ref(sec-shift-share-recommender-launch) makes concrete.
 
 The same paper shows the limit of the more familiar response, adding fixed effects at finer geographic levels. When the instrument varies mainly between areas, area-by-time fixed effects absorb the identifying variation along with the confounder: in their data the first-stage $F$ falls from 316 to 15.5 and the estimate loses significance and changes sign. A collapse of this kind is not evidence against the instrument, and survival would not have been evidence for it. It shows that the instrument and the confounder live at the same level, and that the exclusion argument has to be made with something other than fixed effects.
 
-#### Overid Tests
+#### Endogeneity and Overidentification Tests {#overid-tests}
 
 -   Wald test and Hausman test for exogeneity of $X$ assuming $Z$ is exogenous
 
@@ -4544,16 +4565,16 @@ The same paper shows the limit of the more familiar response, adding fixed effec
 
 -   New advances: endogeneity robust inference in finite sample and sensitivity analysis of inference [@kiviet2020testing]
 
-These tests can provide evidence on the validity of the over-identifying restrictions but are neither sufficient nor necessary for the validity of the moment conditions (i.e., this assumption cannot be directly tested) [@deaton2010instruments; @parente2012cautionary]. The over-identifying restriction can still be valid even when the instruments are correlated with the error terms, in which case what you are estimating is no longer your parameter of interest. Conversely, rejection of the over-identifying restrictions can also be the result of parameter heterogeneity [@angrist2000interpretation]. The strongest framing is that these tests should be used to check whether different instruments identify the same parameter of interest, not to check their validity [@hausman1983specification; @parente2012cautionary]. The full deconstruction of why this matters appears in the [Standard Interpretation of the J-Test for Overidentifying Restrictions Is Misleading] subsection below.
+The overidentification tests can provide evidence on the validity of the over-identifying restrictions but are neither sufficient nor necessary for the validity of the moment conditions (i.e., this assumption cannot be directly tested) [@deaton2010instruments; @parente2012cautionary]. The over-identifying restriction can still be valid even when the instruments are correlated with the error terms, in which case what you are estimating is no longer your parameter of interest. Conversely, rejection of the over-identifying restrictions can also be the result of parameter heterogeneity [@angrist2000interpretation]. The strongest framing is that these tests should be used to check whether different instruments identify the same parameter of interest, not to check their validity [@hausman1983specification; @parente2012cautionary]. The full deconstruction of why this matters appears in the [Standard Interpretation of the J-Test for Overidentifying Restrictions Is Misleading] subsection below.
 
 ##### Wald Test
 
-Assuming that $Z$ is exogenous (a valid instrument), we want to know whether $X_2$ is exogenous
+Assuming that $Z$ is exogenous (a valid instrument), we want to know whether $X_2$ is exogenous.
 
 1st stage:
 
 $$
-X_2 = \hat{\alpha} Z + \hat{\epsilon}
+X_2 = \hat{\alpha} Z + \hat{\gamma} X_1 + \hat{\epsilon}
 $$
 
 2nd stage:
@@ -4577,7 +4598,7 @@ $$
 
 If you have more than one endogenous variable with more than one instrument, $\delta_2$ is a vector of all residuals from all the first-stage equations. And the null hypothesis is that they are jointly equal 0.
 
-If you reject this hypothesis, it means that $X_2$ is not endogenous. Hence, for this test, we do not want to reject the null hypothesis.
+If you reject this hypothesis, it means that $X_2$ is endogenous, and OLS is inconsistent. If you do not reject it, the data give no evidence against treating $X_2$ as exogenous.
 
 If the test is not statistically significant, we might just not have enough information to reject the null.
 
@@ -4585,11 +4606,11 @@ When you have a valid instrument $Z$, whether $X_2$ is endogenous or exogenous, 
 
 Intuition:
 
-$\hat{\epsilon}$ is the supposed endogenous part of $X_2$, When we regress $Y$ on $\hat{\epsilon}$ and observe that its coefficient is not different from 0. It means that the exogenous part of $X_2$ can explain well the impact on $Y$, and there is no endogenous part.
+$\hat{\epsilon}$ is the supposed endogenous part of $X_2$. When we regress $Y$ on $X_1$, $X_2$, and $\hat{\epsilon}$ and observe that the coefficient on $\hat{\epsilon}$ is not different from 0, it means that the exogenous part of $X_2$ can explain well the impact on $Y$, and there is no endogenous part.
 
 ##### Hausman's Test
 
-Similar to [Wald Test] and identical to [Wald Test] when we have homoskedasticity (i.e., homogeneity of variances). Because of this assumption, it's used less often than [Wald Test]
+Similar to [Wald Test] and identical to [Wald Test] when we have homoskedasticity (i.e., homogeneity of variances). Because of this assumption, it's used less often than the [Wald Test].
 
 ##### Hansen's J {#hansens-j}
 
@@ -4601,12 +4622,12 @@ Similar to [Wald Test] and identical to [Wald Test] when we have homoskedasticit
         -   $dim(Z) > dim(X_2)$
     -   Assume at least one instrument within $Z$ is exogenous
 
-Procedure IV-GMM:
+Procedure (regression-based version, homoskedastic errors):
 
 1.  Obtain the residuals of the 2SLS estimation
 2.  Regress the residuals on all instruments and exogenous variables.
 3.  Test the joint hypothesis that all coefficients of the residuals across instruments are 0 (i.e., this is true when instruments are exogenous).
-    1.  Compute $J = mF$ where $m$ is the number of instruments, and $F$ is your equation $F$ statistic (can you use `linearHypothesis()` again).
+    1.  Compute $J = mF$ where $m$ is the number of instruments, and $F$ is the $F$ statistic for the joint significance of the instruments in that regression (you can use `linearHypothesis()` again).
 
     2.  If your exogeneity assumption is true, then $J \sim \chi^2_{m-k}$ where $k$ is the number of endogenous variables.
 4.  If you reject this hypothesis, it can be that
@@ -4616,15 +4637,15 @@ Procedure IV-GMM:
 
     3.  Both sets of instruments are invalid
 
-Note: This test is only true when your residuals are homoskedastic.
+Note: This regression-based version is the Sargan form of the test and is valid only under homoskedasticity. Hansen's $J$ uses the efficient GMM weight matrix.
 
-For a heteroskedasticity-robust $J$-statistic, use the GMM version of the statistic [@hansen1982large], or the regularised jackknife variant when instruments are many or weak [@carrasco2022testing]
+For a heteroskedasticity-robust $J$-statistic, use the GMM version of the statistic [@hansen1982large], or the regularized jackknife variant when instruments are many or weak [@carrasco2022testing].
 
 ##### Sargan Test
 
 [@sargan1958estimation]
 
-Similar to [Hansen's J](#hansens-j), but it assumes homoskedasticity
+Similar to [Hansen's J](#hansens-j), but it assumes homoskedasticity.
 
 -   Have to be careful when sample is not collected exogenously. As such, when you have choice-based sampling design, the sampling weights have to be considered to have consistent estimates. However, even if we apply sampling weights, the tests are not suitable because the iid assumption of errors are already violated. Hence, the test is invalid in this case.
 
@@ -4656,7 +4677,7 @@ $$
 J = n \hat{g}' W \hat{g},
 $$
 
-where $\hat{g} = \frac{1}{n} \sum_{i=1}^n z_i \hat{u}_i$ is the sample average of instrument--residual covariances (for residuals $\hat{u}_i$), and $W$ is an appropriate weighting matrix (often the inverse of the variance matrix of $\hat{g}$).
+where $\hat{g} = \frac{1}{n} \sum_{i=1}^n z_i \hat{u}_i$ is the sample average of instrument--residual covariances (for residuals $\hat{u}_i$), and $W$ is an appropriate weighting matrix (often the inverse of the estimated variance matrix of $\sqrt{n}\,\hat{g}$).
 
 Under the null, $J$ is asymptotically $\chi^2_{m - k}$. A large $J$ (relative to a $\chi^2$ critical value) indicates rejection.
 
@@ -4717,7 +4738,7 @@ Contextual Evaluation Is Key
     -   Perform leave-one-out analyses to see whether dropping a particular instrument changes conclusions.
 4.  **Use Weak-Instrument-Robust Tests**
     -   Consider Anderson-Rubin, Stock-Wright, or Conditional Likelihood Ratio tests.
-    -   These can remain valid or more robust in the presence of weak instruments or model misspecification.
+    -   These remain valid when instruments are weak, provided the instruments are exogenous.
 
 ------------------------------------------------------------------------
 
@@ -4763,7 +4784,7 @@ summary(iv_model, diagnostics = TRUE)
 
 **Interpretation of Output**:
 
--   A large (non-significant) J-test statistic (with a large p-value) means you *do not* reject the hypothesis that $\hat{u} = 0$. It does *not* prove that all instruments are valid; it only suggests the sample does not provide evidence against validity.
+-   A small J-test statistic (with a large p-value) means you *do not* reject the hypothesis that $\mathbb{E}[Z'u] = 0$. It does *not* prove that all instruments are valid; it only suggests the sample does not provide evidence against validity.
 
 -   Always pair this with theory-based justifications for $Z$.
 
@@ -4779,33 +4800,30 @@ n  <- 5000
 Z1 <- rbinom(n, 1, 0.5)
 Z2 <- rbinom(n, 1, 0.5)
 
-# Assign "complier type" for illustration
-# (This is just one way to simulate different subpopulations responding differently.)
-complier_type <- ifelse(Z1 == 1 & Z2 == 0, "Z1_only",
-                 ifelse(Z2 == 1 & Z1 == 0, "Z2_only", "Both"))
+# Half of the units respond only to Z1 and half only to Z2
+group <- ifelse(rbinom(n, 1, 0.5) == 1, "Z1_responder", "Z2_responder")
 
-# True LATEs differ by instrument-induced compliance
+# True effects differ between the two groups, so the two LATEs differ
 beta_Z1 <- 1.0
 beta_Z2 <- 2.0
 
-# Generate endogenous X with partial influence from Z1 and Z2
-propensity <- 0.2 + 0.5 * Z1 + 0.5 * Z2
-X <- rbinom(n, 1, propensity)
+# X is endogenous: the resistance to treatment v is correlated with u
 u <- rnorm(n)
+v <- pnorm(0.6 * u + 0.8 * rnorm(n))
+X <- as.integer(v < 0.2 + 0.6 * ifelse(group == "Z1_responder", Z1, Z2))
 
-# Outcome with heterogeneous effects
-Y <- ifelse(complier_type == "Z1_only", beta_Z1 * X,
-     ifelse(complier_type == "Z2_only", beta_Z2 * X, 1.5 * X)) + u
+# Outcome with heterogeneous effects. Neither instrument enters directly.
+Y <- ifelse(group == "Z1_responder", beta_Z1, beta_Z2) * X + u
 
 df <- data.frame(Y, X, Z1, Z2)
 
 # IV using Z1 only
 iv_Z1 <- ivreg(Y ~ X | Z1, data = df)
-summary(iv_Z1)
+summary(iv_Z1, diagnostics = TRUE)
 
 # IV using Z2 only
 iv_Z2 <- ivreg(Y ~ X | Z2, data = df)
-summary(iv_Z2)
+summary(iv_Z2, diagnostics = TRUE)
 
 # Overidentified model (Z1 + Z2)
 iv_both <- ivreg(Y ~ X | Z1 + Z2, data = df)
@@ -4813,7 +4831,7 @@ summary(iv_both, diagnostics = TRUE)
 
 ```
 
-IV using $Z_1$ only should yield an estimate $\approx 1.0$, IV using $Z_2$ only should yield $\approx 2.0$, and the overidentified model returns a weighted average of the two. The J-test typically rejects, not because either instrument fails the exclusion restriction, but because no single $\beta$ can make the residuals orthogonal to both instruments simultaneously. The practical takeaway: when multiple instruments target different complier groups, consider reporting separate IV estimates or methods that explicitly accommodate treatment-effect heterogeneity (e.g., the [Local Average Treatment Effect] interpretation, or marginal-treatment-effect frameworks).
+IV using $Z_1$ only gives 0.95 (standard error 0.10) and IV using $Z_2$ only gives 2.18 (standard error 0.12), both within sampling error of the true LATEs of 1 and 2. The overidentified model returns 1.52, a weighted average of the two. The Sargan test rejects decisively (67.3 with one degree of freedom, $p < 0.001$), not because either instrument fails the exclusion restriction, but because no single $\beta$ can make the residuals orthogonal to both instruments simultaneously. The practical takeaway: when multiple instruments target different complier groups, consider reporting separate IV estimates or methods that explicitly accommodate treatment-effect heterogeneity (e.g., the [Local Average Treatment Effect](#sec-local-average-treatment-effects) interpretation, or marginal-treatment-effect frameworks).
 
 ------------------------------------------------------------------------
 
@@ -4883,15 +4901,15 @@ breakdown <- (b_iv - crit * se_iv) / abs(A)
 round(c(iv_estimate = b_iv, robust_se = se_iv, A = A, breakdown_gamma = breakdown), 3)
 ```
 
-Three things are worth reading off this output. The naive IV estimate is biased away from $\beta = 1$ by roughly $\gamma A$, which is the sense in which a direct effect of the instrument on the outcome is amplified by a weak first stage: $A$ is inversely proportional to $\mathrm{Cov}(Z, X)$, so the same direct effect does more damage the weaker the instrument. The union interval widens linearly in the assumed bound on $\gamma$ and still covers the truth at the bounds a careful analyst would defend here. And the breakdown value answers the question a referee actually asks, which is not "is the instrument perfect" but "how imperfect would it have to be before I stop believing you".
+Three things are worth reading off this output. The naive IV estimate is centered on $\beta + \gamma A$ rather than on $\beta = 1$ (here $\gamma A = 0.18$, of which this sample shows 0.10 because sampling error happens to pull the other way), which is the sense in which a direct effect of the instrument on the outcome is amplified by a weak first stage: $A$ is inversely proportional to $\mathrm{Cov}(Z, X)$, so the same direct effect does more damage the weaker the instrument. The union interval widens linearly in the assumed bound on $\gamma$ and still covers the truth at the bounds a careful analyst would defend here. And the breakdown value answers the question a referee actually asks, which is not "is the instrument perfect" but "how imperfect would it have to be before I stop believing you".
 
-The same logic scales to the literature review that @mellon2025rain runs over the weather-IV corpus: each catalogued direct effect of weather on an outcome implies a range for $\gamma$, and feeding that range through the sensitivity analysis is what turns an abstract worry about the exclusion restriction into a statement about whether a specific published estimate survives.
+The same logic scales to the literature review that @mellon2025rain runs over the weather-IV corpus: each cataloged direct effect of weather on an outcome implies a range for $\gamma$, and feeding that range through the sensitivity analysis is what turns an abstract worry about the exclusion restriction into a statement about whether a specific published estimate survives.
 
 A complementary route drops the prior on $\gamma$ entirely. @nevo2012identification assume instead that the instrument is *less* endogenous than the regressor it instruments and correlated with the structural error in the same direction, which is often a defensible reading of institutional knowledge, and derive analytic bounds on $\beta$ from those two inequalities alone. Where the analyst can argue about relative endogeneity more comfortably than about the magnitude of a direct effect, that is the easier assumption to defend in a seminar.
 
 #### An Omitted-Variable-Bias View of Instrument Validity
 
-The Conley-Hansen-Rossi parameterisation asks the analyst to name a plausible magnitude for $\gamma$, which is hard when the direct channel is an unmeasured confounder rather than a known pathway. @cinelli2025omitted reframe the same question in the language of omitted variable bias. Suppose an unobserved $W$ is what breaks the design, so that the instrument is valid only conditional on $W$. The bias in the Anderson-Rubin analysis is then governed by two partial $R^2$ quantities, the share of residual variation in the instrument that $W$ explains and the share of residual variation in the outcome that $W$ explains, and their product bounds how far the confidence interval can move. Two summaries follow. The robustness value is the strength a confounder would need on both margins to render the result statistically insignificant, and the extreme robustness value is the strength it would need on the instrument side alone if it explained all of the residual outcome variation. Both are reported on the familiar $R^2$ scale, and both can be benchmarked against observed covariates, which answers the question of how strong a confounder would have to be, compared with race or region, to overturn the finding.
+The Conley-Hansen-Rossi parameterization asks the analyst to name a plausible magnitude for $\gamma$, which is hard when the direct channel is an unmeasured confounder rather than a known pathway. @cinelli2025omitted reframe the same question in the language of omitted variable bias. Suppose an unobserved $W$ is what breaks the design, so that the instrument is valid only conditional on $W$. The bias in the Anderson-Rubin analysis is then governed by two partial $R^2$ quantities, the share of residual variation in the instrument that $W$ explains and the share of residual variation in the outcome that $W$ explains, and their product bounds how far the confidence interval can move. Two summaries follow. The robustness value is the strength a confounder would need on both margins to render the result statistically insignificant, and the extreme robustness value is the strength it would need on the instrument side alone if it explained all of the residual outcome variation. Both are reported on the familiar $R^2$ scale, and both can be benchmarked against observed covariates, which answers the question of how strong a confounder would have to be, compared with race or region, to overturn the finding.
 
 The package accompanying the paper runs the whole analysis on Card's returns-to-schooling design.
 
@@ -4914,8 +4932,9 @@ sensemakr(card_fit, benchmark_covariates = "black")
 
 The point estimate is a 13.2% return to a year of schooling with an Anderson-Rubin interval of roughly $[0.025, 0.285]$, so the design is significant but not comfortably so. The robustness value of about 0.7% says that a confounder explaining under one percent of the residual variation in both college proximity and wages would be enough to push the interval onto zero. The benchmark row makes that concrete: a confounder as strongly related to proximity and to wages as being Black in this sample would widen the interval to include zero. That is a fragility statement no first-stage $F$ or overidentification test would have produced, and it is the sort of evidence that belongs next to the estimate rather than in a referee's imagination.
 
-```{r iv-cinelli-hazlett-contour, fig.cap = "Anderson-Rubin sensitivity contours for the schooling coefficient as a function of how strongly an unobserved confounder is associated with college proximity and with wages, benchmarked against the observed race covariate."}
-ovb_contour_plot(card_fit, benchmark_covariates = "black")
+```{r iv-cinelli-hazlett-contour, fig.cap = "Anderson-Rubin sensitivity contours for the schooling coefficient as a function of how strongly an unobserved confounder is associated with college proximity and with wages, benchmarked against the observed race covariate.", fig.alt="Contour plot. The horizontal axis is the partial R squared of the omitted variable with the instrument and the vertical axis is its partial R squared with the outcome, from 0 to 0.006 and from 0 to 0.12. The contours fall from upper left to lower right. The value is 0.025 at the observed estimate in the corner and minus 0.021 at a benchmark confounder as strong as the race covariate, which lies beyond the dashed zero contour, so a confounder of that strength is enough to make the interval include zero."}
+ovb_contour_plot(card_fit, benchmark_covariates = "black",
+                 lim = 0.006, lim.y = 0.12)
 ```
 
 #### Estimating the Violation Instead of Assuming It
@@ -4930,7 +4949,7 @@ Nothing in IV practice generates more confusion than two instruments for the sam
 
 #### The Same Question, Two Instruments, Two Answers
 
-@card2001estimating's returns-to-schooling design is the canonical case. Proximity to a four-year college and proximity to a two-year college are both plausible shifters of educational attainment, and both are available in the same sample.
+@card1995using's returns-to-schooling design is the canonical case. Proximity to a four-year college and proximity to a two-year college are both plausible shifters of educational attainment, and both are available in the same sample.
 
 ```{r iv-card-two-instruments, message=FALSE}
 library(ivreg)
@@ -4991,7 +5010,7 @@ round(sapply(split(card_d, card_d$low_father_educ), function(g) {
 }), 3)
 ```
 
-The first stage of each instrument varies substantially across groups defined by father's education, and the two instruments vary differently. Whatever the two Wald ratios are estimating, they are averaging over different men with different returns. @card2001estimating built his reconciliation of the IV-above-OLS pattern in the schooling literature on exactly this observation, and @heckman2006understanding formalised it. With essential heterogeneity, meaning that people select into treatment partly on their own idiosyncratic gains, different instruments identify different weighted averages of the same underlying marginal treatment effect curve, and the weights are instrument-specific.
+The first stage of each instrument varies substantially across groups defined by father's education, and the two instruments vary differently. Whatever the two Wald ratios are estimating, they are averaging over different men with different returns. @card2001estimating built his reconciliation of the IV-above-OLS pattern in the schooling literature on exactly this observation, and @heckman2006understanding formalized it. With essential heterogeneity, meaning that people select into treatment partly on their own idiosyncratic gains, different instruments identify different weighted averages of the same underlying marginal treatment effect curve, and the weights are instrument-specific.
 
 #### What a J-Test Rejection Actually Means
 
@@ -5128,16 +5147,16 @@ data.frame(
 )
 ```
 
-The four Wald ratios run from 1.13 down to $-0.27$, a sign reversal, and every one of them is correct. They differ because the men they move differ. The first instrument at a low baseline take-up shifts people with little resistance to treatment and large gains, while the same instrument at a high baseline take-up shifts people who were nearly treated anyway and gain nothing. Estimating one MTE curve from the propensity score and integrating it over each complier margin reproduces all four numbers. The disagreement was never a contradiction, it was four different questions.
+The four Wald ratios run from 1.13 down to $-0.27$, a sign reversal, and every one of them is correct. They differ because the men they move differ. The first instrument at a low baseline take-up shifts people with little resistance to treatment and large gains, while the same instrument at a high baseline take-up reaches people with high resistance to treatment, whom the treatment harms. Estimating one MTE curve from the propensity score and integrating it over each complier margin reproduces all four numbers. The disagreement was never a contradiction, it was four different questions.
 
-This reconciliation is the practical payoff of the forward-engineering program. It also supplies the falsification test that the J-statistic cannot deliver. If no single MTE curve, subject to whatever shape restrictions the analyst is willing to defend, can rationalise the full set of estimates, then the model is rejected, and this time the rejection means something [@mogstad2018using; @mogstad2021causal]. When that happens the question becomes which assumption to relax, and @masten2021salvaging give a formal answer, characterising the largest fraction of the population for which the IV assumptions can still hold given what the data have already falsified, so that a rejected design delivers bounds rather than nothing. @angrist2013extrapolating take the complementary route of reweighting one instrument's compliers toward another's population under a conditional effect ignorability assumption, which turns a bare disagreement into a testable statement about the covariates that drive it.
+This reconciliation is the practical payoff of the forward-engineering program. It also supplies the falsification test that the J-statistic cannot deliver. If no single MTE curve, subject to whatever shape restrictions the analyst is willing to defend, can rationalize the full set of estimates, then the model is rejected, and this time the rejection means something [@mogstad2018using; @mogstad2021causal]. When that happens the question becomes which assumption to relax, and @masten2021salvaging give a formal answer. They relax the exclusion or exogeneity assumption by degrees, find the smallest relaxations that the data no longer reject, and report the set of parameter values consistent with them, so that a rejected design delivers bounds rather than nothing. @angrist2013extrapolating take the complementary route of reweighting one instrument's compliers toward another's population under a conditional effect ignorability assumption, which turns a bare disagreement into a testable statement about the covariates that drive it.
 
 A workable order of operations when two instruments disagree:
 
 1.  Check whether they disagree at all in a statistical sense. Weak instruments produce spectacular point estimates with intervals wide enough to swallow every rival estimate, as the two-year proximity instrument does above.
 2.  Compare first stages and complier composition across observable groups. Instruments that move different people should not be expected to agree.
 3.  Run the validity checks that do not presume a common parameter: the instrumental inequalities, the no-first-stage placebo, covariate balance on the instrument.
-4.  Try to rationalise the estimates with a single MTE curve. Report the curve and the weights, not just the point estimates.
+4.  Try to rationalize the estimates with a single MTE curve. Report the curve and the weights, not just the point estimates.
 5.  If the model is falsified, report what survives, which is bounds under partial validity or the estimate from the design whose exclusion argument is strongest, with a sensitivity analysis attached.
 6.  Report all of the estimates. A table of instrument-specific LATEs with their complier shares is more informative than a pooled number that averages them with weights nobody chose.
 
@@ -5148,8 +5167,10 @@ A workable order of operations when two instruments disagree:
 The simplest validity check uses no test statistic at all. When the outcome is bounded, the assumptions that deliver a LATE also bound it. For a binary outcome, independence, exclusion, and monotonicity identify each complier potential-outcome mean separately [@imbens1997estimating; @abadie2002instrumental],
 
 $$
-E[Y_1 \mid C] = \frac{E[YD \mid Z = 1] - E[YD \mid Z = 0]}{\pi_C}, \qquad
-E[Y_0 \mid C] = \frac{E[Y(1 - D) \mid Z = 0] - E[Y(1 - D) \mid Z = 1]}{\pi_C},
+\begin{aligned}
+E[Y_1 \mid C] &= \frac{E[YD \mid Z = 1] - E[YD \mid Z = 0]}{\pi_C}, \\
+E[Y_0 \mid C] &= \frac{E[Y(1 - D) \mid Z = 0] - E[Y(1 - D) \mid Z = 1]}{\pi_C},
+\end{aligned}
 $$
 
 with $\pi_C = E[D \mid Z = 1] - E[D \mid Z = 0]$ the complier share. Both must lie in $[0, 1]$. It follows that the LATE lies in $[-1, 1]$ and, equivalently, that the reduced form can be no larger in absolute value than the first stage: each complier can move a binary outcome by at most one, and no one else can move it at all. These are the binary-outcome case of the instrumental inequalities discussed in Section \@ref(sec-instruments-disagree). The same reasoning applies to any bounded outcome. A share must give complier means in $[0, 1]$, a count must give nonnegative complier means, and an outcome on $[a, b]$ must give a LATE inside $[a - b, b - a]$.
@@ -5207,7 +5228,7 @@ The exclusion restriction cannot be tested, but that is not the same as saying n
 | Placebo and negative-control outcomes [@lipsitch2010negative] | That the instrument does not move outcomes it has no business moving | That it fails to move the one outcome that matters through a back channel |
 | Instrumental inequalities [@balke1997bounds; @kitagawa2015test; @huber2015testing; @mourifie2017testing] | Statistical rejection of validity plus monotonicity, available even when just identified | Validity when the test fails to reject, and it maintains monotonicity |
 | Range check on a bounded outcome [@imbens1997estimating; @abadie2002instrumental] | That the estimate is impossible under the maintained assumptions, and a lower bound on the direct effect that would explain it | Anything when the estimate is inside the range, and on its own it cannot separate a violation from sampling noise |
-| Overidentification tests [@sargan1958estimation; @hansen1982large] | That two strong instruments identify the same parameter | Which instrument is invalid, or whether the rejection is heterogeneity [@parente2012cautionary; @kiviet2020testing] |
+| Overidentification tests [@sargan1958estimation; @hansen1982large] | Whether the data reject the hypothesis that two strong instruments identify the same parameter | Which instrument is invalid, or whether the rejection is heterogeneity [@parente2012cautionary; @kiviet2020testing] |
 | Monotonicity tests in examiner designs [@frandsen2023judging] | Joint rejection of exclusion and monotonicity in leniency designs | Which of the two failed |
 | Sensitivity analysis [@conley2012plausibly; @nevo2012identification; @cinelli2025omitted] | How large a violation the conclusion survives, on an interpretable scale | That the actual violation is smaller than that |
 | Partial identification after falsification [@masten2021salvaging; @mogstad2018using] | What can still be learned once the model is rejected | A point estimate |
@@ -5219,11 +5240,11 @@ The practical standard that follows is modest and achievable. State the exclusio
 ::: {.rmdnote}
 The fight over what IV is for
 
-The disagreements in this chapter are not technical footnotes, they are the residue of a long argument about what applied economics is supposed to deliver. The credibility revolution made the instrument the unit of scientific merit: find a quirk of institutions that shuffles people into treatment, and the LATE it identifies is worth more than a structural parameter estimated from assumptions nobody can check. That program won the 2021 Nobel Prize, with @angrist1991sources and the LATE framework of @imbens1994identification and @angrist1996identification at its centre.
+The disagreements in this chapter are not technical footnotes, they are the residue of a long argument about what applied economics is supposed to deliver. The credibility revolution made the instrument the unit of scientific merit: find a quirk of institutions that shuffles people into treatment, and the LATE it identifies is worth more than a structural parameter estimated from assumptions nobody can check. That program won the 2021 Nobel Prize, with @angrist1991does and the LATE framework of @imbens1994identification and @angrist1996identification at its center.
 
 It did not win quietly. @heckman2010comparing argued that the parameter IV recovers is defined by the instrument rather than by the economic question, so that a policy maker asking about a specific intervention is handed an answer to a different question, and that with essential heterogeneity the standard IV estimand can even fall outside the range of the individual effects it is supposed to average [@heckman2006understanding]. @deaton2010instruments pressed a related complaint from development economics, that the search for exogenous variation lets the instrument choose the question and that the resulting estimates travel badly across settings. @imbens2010better answered that a credible local answer beats an incredible global one, and that the structural alternative buys generality with assumptions that are rarely defended and never tested. The exchange is worth reading in full, because each side is right about the other's weakness.
 
-The empirical record has been unkind to the complacent middle. @bound1995problems showed that the quarter-of-birth design was weak enough that similar estimates could be produced from randomly generated instruments, and @buckles2013season later showed that season of birth is correlated with family background, so the exclusion restriction was doubtful as well. @mellon2025rain catalogued 194 distinct variables that the literature has linked to weather, which quietly invalidates weather instruments for one another. @young2022consistency re-ran published IV papers and found that their significance often rests on a handful of observations or on an optimistic clustering choice. In development economics the microcredit debate ran the same course. The original impact estimates were defended in part by appeal to specification tests, and @roodman2014impact argued that the identification rested on functional form rather than on a credible exclusion restriction, with the headline effects reversing under alternative specifications.
+The empirical record has been unkind to the complacent middle. @bound1995problems showed that the quarter-of-birth design was weak enough that similar estimates could be produced from randomly generated instruments, and @buckles2013season later showed that season of birth is correlated with family background, so the exclusion restriction was doubtful as well. @mellon2025rain cataloged 194 distinct variables that the literature has linked to weather, which quietly invalidates weather instruments for one another. @young2022consistency re-ran published IV papers and found that their significance often rests on a handful of observations or on an optimistic clustering choice. In development economics the microcredit debate ran the same course. The original impact estimates were defended in part by appeal to specification tests, and @roodman2014impact argued that the identification rested on functional form rather than on a credible exclusion restriction, with the headline effects reversing under alternative specifications.
 
 What survives the wreckage is not a verdict for either camp but a change in reporting norms. Name the compliers. Report weak-instrument-robust intervals. Say what the estimand is and for whom. Show how much exclusion violation the conclusion can absorb. The methods in this section exist because the profession argued itself into the position that an IV estimate is a claim about a specific subpopulation under an untestable assumption, and that both halves of that sentence belong in the paper.
 :::
