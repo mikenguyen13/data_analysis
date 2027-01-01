@@ -1,5 +1,11 @@
 # Uplift Modeling and Heterogeneous Treatment Effects {#sec-uplift-modeling}
 
+::: {.chapter-abstract}
+**Abstract.** Predicting who will buy is different from predicting whose behavior a campaign will change. This chapter treats heterogeneous treatment effects as a decision problem, the choice of whom to treat, and develops uplift modeling as its practical form. It connects the conditional average treatment effect to a targeting policy and shows how to design experiments that can detect heterogeneity, with attention to stratification, sample size, noncompliance and interference. It surveys estimators, including interacted regression, meta-learners, causal forests, deep learning and policy learning, and offers guidance on choosing among them. Short simulations in R build intuition for when each learner fails. Models are then evaluated by the value of the policy they imply, using inverse propensity weighting, uplift and Qini curves, and cross-fitted estimates. A case study on coupon targeting runs from an interpretable model to the value of a deployed rule. The chapter closes with common pitfalls, extensions beyond a binary treatment, and exercises.
+
+**Keywords:** Uplift modeling, Conditional average treatment effect, Targeting policy, Meta-learners, Qini curve, Marketing experiments
+:::
+
 Chapter \@ref(sec-ml-causal) developed the statistical machinery of machine learning for causal inference: orthogonal scores, cross-fitting, doubly robust estimation, and the forest and meta-learner estimators that recover how treatment effects vary across a population. This chapter is the applied, practitioner-facing companion to that material. Where the previous chapter emphasized estimators and their inferential guarantees, here we emphasize the decision problem that motivates heterogeneous effect estimation in the first place, namely the question of whom to treat. In marketing this question travels under the name uplift modeling, but the underlying object is the conditional average treatment effect, and the underlying goal is policy design. We will design experiments that can support heterogeneity, survey the estimators with an eye to when each is the right tool, build intuition from short simulations, work through an applied binary-outcome case study end to end, and confront the pitfalls that ruin uplift analyses in practice.
 
 The framing throughout is deliberately operational. In a business setting we rarely ask whether a treatment works on average and stop there. We ask who should be treated, with what, and under what budget, so as to maximize profit or some other key metric. A digital coupon is the canonical example. We can predict who is likely to purchase if sent a coupon, but that is not the same as predicting the incremental purchases the coupon causes. A customer with a high baseline propensity to buy may buy anyway, yielding zero uplift. A customer with a low baseline propensity may be persuadable, yielding positive uplift. Some customers may be annoyed by the contact and churn, yielding negative uplift. Uplift is about the change induced by treatment, not the level of the outcome.
@@ -72,15 +78,15 @@ The **T-learner** fits two separate models, $\hat\mu_1$ on treated units and $\h
 
 The **X-learner** addresses imbalance by imputing unit-level effects and then smoothing them [@kunzel2019metalearners]. After fitting $\hat\mu_1$ and $\hat\mu_0$ as in the T-learner, it forms imputed effects for treated units, $\tilde D_i^1 = Y_i - \hat\mu_0(X_i)$, and for control units, $\tilde D_i^0 = \hat\mu_1(X_i) - Y_i$, fits models $\hat\tau_1$ and $\hat\tau_0$ to these imputed effects within each arm, and combines them with a propensity weight,
 $$
-\hat\tau(x) = g(x)\,\hat\tau_1(x) + (1 - g(x))\,\hat\tau_0(x),
+\hat\tau(x) = g(x)\,\hat\tau_0(x) + (1 - g(x))\,\hat\tau_1(x),
 $$
-typically with $g(x) = \hat e(x)$. In regions dominated by controls the estimator leans on $\hat\tau_0$, and in regions dominated by treated units it leans on $\hat\tau_1$. This borrowing of strength makes the X-learner robust to imbalanced designs and a strong empirical performer [@kunzel2019metalearners], at the cost of fitting more models and depending on a reasonable propensity estimate.
+typically with $g(x) = \hat e(x)$. In regions dominated by controls, $\hat e(x)$ is small and the estimator leans on $\hat\tau_1$, whose imputed effects use the well-estimated control model $\hat\mu_0$. In regions dominated by treated units it leans on $\hat\tau_0$, whose imputed effects use the well-estimated treated model $\hat\mu_1$. This borrowing of strength makes the X-learner robust to imbalanced designs and a strong empirical performer [@kunzel2019metalearners], at the cost of fitting more models and depending on a reasonable propensity estimate.
 
 The **R-learner** residualizes both the outcome and the treatment before estimating the effect, inheriting the orthogonalization logic of double machine learning [@nie2021quasi; @chernozhukov2018double]. Estimate the conditional outcome mean $\hat m(x) = \mathbb{E}[Y \mid X = x]$ and the propensity $\hat e(x)$, form residuals $\tilde Y_i = Y_i - \hat m(X_i)$ and $\tilde W_i = W_i - \hat e(X_i)$, and solve the weighted least squares problem
 $$
 \hat\tau = \arg\min_{\tau(\cdot)} \sum_{i=1}^n \bigl[\tilde Y_i - \tilde W_i\,\tau(X_i)\bigr]^2.
 $$
-The residualization makes the estimator insensitive to first-order errors in either nuisance, and under regularity conditions it attains the semiparametric efficiency bound [@nie2021quasi]. Cross-fitting the nuisances is essential, and overlap matters because near-deterministic propensities drive $\tilde W_i$ toward zero and destabilize the effect estimate.
+The residualization makes the estimator insensitive to first-order errors in either nuisance, and with penalized kernel regression in the second step it attains the same error bounds as an oracle that knows both nuisance functions, a quasi-oracle property [@nie2021quasi]. Cross-fitting the nuisances is essential, and overlap matters because near-deterministic propensities drive $\tilde W_i$ toward zero and destabilize the effect estimate.
 
 The **DR-learner** regresses a doubly robust pseudo-outcome on the covariates [@kennedy2023towards]. The pseudo-outcome is
 $$
@@ -92,11 +98,11 @@ and it satisfies $\mathbb{E}[\phi_i \mid X_i = x] = \tau(x)$ whenever either the
 
 ### Causal Forests and Generalized Random Forests
 
-Causal forests extend random forests to target effect heterogeneity directly by changing the splitting criterion and the aggregation [@wager2018estimation; @athey2019generalized]. Rather than splitting to reduce outcome variance, causal trees split to maximize the heterogeneity of treatment effects across leaves, an idea that goes back to recursive partitioning for causal effects [@athey2016recursive]. Each leaf estimates a local effect as the treated-minus-control mean within the leaf, and the forest averages these over an ensemble of trees. The key device is honest estimation: within each tree, one subsample decides where to split and a disjoint subsample computes the leaf estimates, which prevents the same data from both selecting and estimating an effect and so supports valid confidence intervals [@wager2018estimation]. The generalized random forest framework implemented in the `grf` package generalizes this to a wide class of estimands, tunes the forest automatically, and supplies variance estimates through an infinitesimal jackknife [@athey2019generalized]. Causal forests are adaptive and nonparametric, supply built-in uncertainty quantification, and handle high-dimensional covariates with variable-importance diagnostics, at the cost of interpretability and compute, and they still require overlap. Honesty is not free for the uplift task itself: it halves the data available to find the splits, and @hou2026honesty show that when heterogeneity is substantial and detectable the adaptive forest predicts individual effects more accurately, by a margin worth up to a quarter of the sample; Section \@ref(sec-honesty-tradeoff) develops the trade-off and a rule for choosing.
+Causal forests extend random forests to target effect heterogeneity directly by changing the splitting criterion and the aggregation [@wager2018estimation; @athey2019generalized]. Rather than splitting to reduce outcome variance, causal trees split to maximize the heterogeneity of treatment effects across leaves, an idea that goes back to recursive partitioning for causal effects [@athey2016recursive]. Each leaf estimates a local effect as the treated-minus-control mean within the leaf, and the forest averages these over an ensemble of trees. The key device is honest estimation: within each tree, one subsample decides where to split and a disjoint subsample computes the leaf estimates, which prevents the same data from both selecting and estimating an effect and so supports valid confidence intervals [@wager2018estimation]. The generalized random forest framework implemented in the `grf` package generalizes this to a wide class of estimands, offers optional parameter tuning, and supplies variance estimates through the bootstrap of little bags [@athey2019generalized]. Causal forests are adaptive and nonparametric, supply built-in uncertainty quantification, and handle high-dimensional covariates with variable-importance diagnostics, at the cost of interpretability and compute, and they still require overlap. Honesty is not free for the uplift task itself: it halves the data available to find the splits, and @hou2026honesty show that when heterogeneity is substantial and detectable the adaptive forest predicts individual effects more accurately, by a margin worth up to a quarter of the sample; Section \@ref(sec-honesty-tradeoff) develops the trade-off and a rule for choosing.
 
 ### Semiparametric and Deep-Learning Methods
 
-Several methods build on semiparametric theory or deep learning. **Double machine learning** for the CATE constructs a Neyman-orthogonal score, typically the doubly robust pseudo-outcome above, estimates the nuisances by cross-fitting, and regresses the score on covariates, delivering robustness to first-order nuisance error and valid inference under regularity conditions [@chernozhukov2018double]. **Bayesian additive regression trees** model the outcome surfaces flexibly with regularizing priors and supply a full posterior for the effect [@hill2011bayesian]; the **Bayesian causal forest** specialization separates a prognostic ensemble from a treatment-effect ensemble, shrinks the effect toward zero when evidence is weak, and incorporates an estimated propensity to improve overlap [@hahn2020bayesian]. **Causal neural networks** learn a representation of the covariates that is predictive of the outcome while balancing the treated and control distributions, fitting separate outcome heads on the shared representation and penalizing distributional imbalance between arms [@shalit2017estimating]; such methods shine when the covariates are high-dimensional or unstructured, as with images or text, but they demand careful tuning and offer limited finite-sample theory. **Targeted learning** begins with initial nuisance estimates and applies a targeting update that solves the efficient influence-function equation for the estimand, yielding efficient and robust estimates with valid inference. Beyond the mean, distribution-based methods estimate quantile or distributional treatment effects when the concern is the shape of the outcome distribution rather than its center, and survival-outcome variants handle censored time-to-event outcomes such as churn or equipment failure.
+Several methods build on semiparametric theory or deep learning. **Double machine learning** for the CATE constructs a Neyman-orthogonal score, typically the doubly robust pseudo-outcome above, estimates the nuisances by cross-fitting, and regresses the score on covariates, delivering robustness to first-order nuisance error and valid inference under regularity conditions [@chernozhukov2018double]. **Bayesian additive regression trees** model the outcome surfaces flexibly with regularizing priors and supply a full posterior for the effect [@hill2011bayesian]; the **Bayesian causal forest** specialization separates a prognostic ensemble from a treatment-effect ensemble, shrinks the effect toward zero when evidence is weak, and includes an estimated propensity score in the prognostic ensemble to reduce regularization-induced confounding [@hahn2020bayesian]. **Causal neural networks** learn a representation of the covariates that is predictive of the outcome while balancing the treated and control distributions, fitting separate outcome heads on the shared representation and penalizing distributional imbalance between arms [@shalit2017estimating]; such methods shine when the covariates are high-dimensional or unstructured, as with images or text, but they demand careful tuning and offer limited finite-sample theory. **Targeted learning** begins with initial nuisance estimates and applies a targeting update that solves the efficient influence-function equation for the estimand, yielding efficient and robust estimates with valid inference. Beyond the mean, distribution-based methods estimate quantile or distributional treatment effects when the concern is the shape of the outcome distribution rather than its center, and survival-outcome variants handle censored time-to-event outcomes such as churn or equipment failure.
 
 ### Optimal Policy Learning
 
@@ -144,7 +150,7 @@ knitr::kable(
 )
 ```
 
-The learned policy attains a value within a hair of the oracle and agrees with the optimal assignment for the vast majority of units, even though treatment was confounded, because the doubly robust scores correct for the propensity before the tree is grown. Two features make this attractive in practice. The policy is a short, auditable rule that a manager or regulator can read and defend, unlike a black-box ranking of $\hat\tau(x)$, and the doubly robust construction means the regret bound degrades gracefully when the nuisance models are imperfect. Increasing the depth lets the tree capture interactions among covariates at the cost of interpretability, but when the true rule is a simple threshold, as here, the depth-one tree already captures almost all of the available value.
+The learned policy attains a value within a hair of the oracle and agrees with the optimal assignment for the vast majority of units, even though treatment was confounded, because the doubly robust scores correct for the propensity before the tree is grown. The code supplies the true propensity, which would have to be estimated in practice. Two features make this attractive in practice. The policy is a short, auditable rule that a manager or regulator can read and defend, unlike a black-box ranking of $\hat\tau(x)$, and the doubly robust construction means the regret bound degrades gracefully when the nuisance models are imperfect. Increasing the depth lets the tree capture interactions among covariates at the cost of interpretability, but when the true rule is a simple threshold, as here, the depth-one tree already captures almost all of the available value.
 
 ### Sensitivity Analysis
 
@@ -156,7 +162,7 @@ No estimator dominates across settings, and the right choice depends on sample s
 
 ## Building Intuition from Short Simulations
 
-The simulations in this section are deliberately small and self-contained so that they run in a clean R session using only base R, `glmnet`, and `randomForest`. They are meant to build mechanical intuition for the meta-learners, not to benchmark them at scale. We begin with a flexible data generating process that exposes a true CATE for validation.
+The simulations in this section are deliberately small and self-contained so that they run quickly, using `glmnet` and `randomForest` for estimation and the `tidyverse` for data handling. They are meant to build mechanical intuition for the meta-learners, not to benchmark them at scale. We begin with a flexible data generating process that exposes a true CATE for validation.
 
 ```{r uplift-setup, message=FALSE, warning=FALSE}
 library(tidyverse)
@@ -249,7 +255,7 @@ x_learner_rf <- function(X, W, Y, propensity, ntree = 200) {
 }
 ```
 
-We compare the two on a single nonlinear effect surface at a few treatment rates, splitting into train and test so that the comparison is out of sample. The treated-outcome model in the T-learner starves for data as treatment becomes rare, whereas the X-learner borrows structure from the abundant control units.
+We compare the two on a single nonlinear effect surface at a few treatment rates, splitting into train and test so that the comparison is out of sample. As treatment becomes rare, the treated-outcome model starves for data. The X-learner is designed to borrow structure from the abundant control units, and the comparison shows how far that helps here.
 
 ```{r uplift-imbalance-demo}
 rmse <- function(pred, truth) sqrt(mean((pred - truth)^2))
@@ -273,7 +279,7 @@ out <- lapply(c(0.50, 0.20, 0.05), function(e) {
 do.call(rbind, out)
 ```
 
-The X-learner is not magic and does not dominate at every rate; non-monotonic wins are normal, and a result showing the X-learner strictly better everywhere would be suspicious. The pattern to expect is that the X-learner's advantage emerges only when treated units become genuinely scarce and the base learner is flexible enough to borrow strength across arms. With plain linear models and the same covariates in every stage, the X-learner can collapse algebraically to the T-learner, which is a modeling equivalence rather than a bug.
+In this run the X-learner has the lower error at all three treatment rates. The gain is large at treatment rates of 50 and 20 percent, where smoothing the imputed effects removes noise that the T-learner carries into its difference. At 5 percent, with only 92 treated units in the training data, the two are nearly tied. That is one draw from one design, and with so few treated units the gap varies considerably from seed to seed, so repeat the exercise over several seeds before drawing a conclusion. The ranking can also change with the effect surface, the base learner, and the sample size. With plain linear models and the same covariates in every stage, the X-learner can collapse algebraically to the T-learner, which is a modeling equivalence rather than a bug.
 
 ### The R-Learner Handles Confounding by Residualizing
 
@@ -317,7 +323,7 @@ c(T_learner_RMSE = rmse(tau_t, df_c$tau_true),
   R_learner_RMSE = rmse(tau_r, df_c$tau_true))
 ```
 
-The comparison is instructive precisely because the result is not lopsided. On this linear surface the T-learner's component regressions are correctly specified, so it estimates the effect well despite the confounding, and a correctly specified outcome model is hard to beat. The R-learner's advantage shows up elsewhere: when the outcome surface is misspecified or hard to model, residualizing the treatment protects the effect estimate from that error, an instance of the Neyman-orthogonality property that makes the estimate first-order insensitive to small nuisance mistakes. The same three-step recipe, residualize the outcome, residualize the treatment, then regress one residual on the other, is the orthogonalization principle that Chapter \@ref(sec-ml-causal) develops in full generality.
+The comparison is instructive precisely because the result is not lopsided. On this linear surface the T-learner's component regressions are correctly specified, so it estimates the effect well despite the confounding. The R-learner is slightly more accurate in this draw (0.092 against 0.111), even though its linear model for $m(x)$ is only an approximation. Its main advantage shows up elsewhere: when the outcome surface is misspecified or hard to model, residualizing the treatment protects the effect estimate from that error, an instance of the Neyman-orthogonality property that makes the estimate first-order insensitive to small nuisance mistakes. The same three-step recipe, residualize the outcome, residualize the treatment, then regress one residual on the other, is the orthogonalization principle that Chapter \@ref(sec-ml-causal) develops in full generality.
 
 ## Evaluating Uplift Models
 
@@ -354,10 +360,11 @@ Xc <- data.frame(X1 = X1, X2 = X2, X3 = X3)
 p <- 0.5
 W <- rbinom(n, 1, p)                                   # randomized treatment
 eta0 <- -1.0 + 0.8 * X1 - 0.6 * X2 + 0.7 * X3 + 0.3 * X1 * X3
-tau_true <- 0.6 * X3 - 0.4 * (X1 > 0) + 0.5 * X2       # heterogeneous, signed
-eta1 <- eta0 + tau_true
+delta <- 0.6 * X3 - 0.4 * (X1 > 0) + 0.5 * X2          # effect in log odds, signed
+eta1 <- eta0 + delta
 
 sigmoid <- function(z) 1 / (1 + exp(-z))
+tau_true <- sigmoid(eta1) - sigmoid(eta0)              # true uplift in probability
 Y <- ifelse(W == 1, rbinom(n, 1, sigmoid(eta1)), rbinom(n, 1, sigmoid(eta0)))
 dat <- cbind(Xc, W = W, Y = Y, tau_true = tau_true)
 
@@ -379,7 +386,7 @@ test_tau_glm <- test_mu1 - test_mu0
 summary(test_tau_glm)
 ```
 
-A causal forest provides a nonparametric alternative. It requires the `grf` package, so the chunk is shown but not evaluated here; the predictions `test_tau_cf` would slot into the policy code below in exactly the same way as the GLM predictions.
+A causal forest provides a nonparametric alternative. The chunk is shown but not evaluated here. The predictions `test_tau_cf` would slot into the policy code below in exactly the same way as the GLM predictions.
 
 ```{r uplift-case-cf, eval=FALSE}
 library(grf)
@@ -391,9 +398,9 @@ test_tau_cf <- as.numeric(predict(cf, X_test)$predictions)
 cor(test_tau_cf, test$tau_true)
 ```
 
-Because this is a simulation, we can check whether higher predicted uplift aligns with higher true uplift. The correlation is positive but far from one, which is the honest reality of uplift: the signal is real but noisy, and one should not expect near-perfect recovery.
+Because this is a simulation, we can check whether higher predicted uplift aligns with higher true uplift. The correlation is high here, about 0.94, because the fitted model is close to the data-generating process and the sample is large. Real applications offer neither advantage, and the correlation cannot be computed there, so one should not expect recovery this good.
 
-```{r uplift-case-truthcheck}
+```{r uplift-case-truthcheck, dependson="uplift-case-dgp"}
 cor(test_tau_glm, test$tau_true)
 ```
 
@@ -414,22 +421,41 @@ pi_glm <- make_policy_topq(test_tau_glm, q = 0.2)
 c(treat_none = ipw_policy_value(test$Y, test$W, rep(0L, nrow(test)), p),
   treat_all  = ipw_policy_value(test$Y, test$W, rep(1L, nrow(test)), p),
   targeted   = ipw_policy_value(test$Y, test$W, pi_glm, p))
+
+# Gain of the targeted policy over each benchmark, with its standard error
+ipw_score <- function(pi) (test$W == pi) * test$Y / ifelse(pi == 1, p, 1 - p)
+ipw_gain <- function(pi, pi0) {
+  d <- ipw_score(pi) - ipw_score(pi0)
+  c(gain = mean(d), se = sd(d) / sqrt(length(d)))
+}
+rbind(over_treat_none = ipw_gain(pi_glm, rep(0L, nrow(test))),
+      over_treat_all  = ipw_gain(pi_glm, rep(1L, nrow(test))))
 ```
 
-If the targeted policy's value exceeds both trivial benchmarks, the model is adding value. Cost-aware targeting is usually more meaningful than a raw top-fraction rule. With a margin $m$ per incremental conversion and a per-contact cost $c$, the profit-maximizing rule treats whenever the expected incremental profit $m\,\hat\tau(x) - c$ is positive.
+In this test set the targeted policy has the highest estimated value, but the estimates carry sampling error. The gain over treating no one is 0.038 with a standard error of about 0.011, while the gain over treating everyone is only 0.010 with a standard error of about 0.018. A claim that the model adds value should rest on the difference and its standard error, not on the ranking of point estimates.
+
+Cost-aware targeting is usually more meaningful than a raw top-fraction rule. With a margin $m$ per incremental conversion and a per-contact cost $c$, the profit-maximizing rule treats whenever the expected incremental profit $m\,\hat\tau(x) - c$ is positive.
 
 ```{r uplift-case-profit}
 m <- 5.0; c_cost <- 0.4
 pi_profit <- as.integer(m * test_tau_glm - c_cost > 0)
+policy_profit <- function(pi) {
+  m * ipw_policy_value(test$Y, test$W, pi, p) - c_cost * mean(pi)
+}
 list(treated_fraction = mean(pi_profit),
-     policy_value = ipw_policy_value(test$Y, test$W, pi_profit, p))
+     conversion_rate = ipw_policy_value(test$Y, test$W, pi_profit, p),
+     profit_per_customer = c(rule = policy_profit(pi_profit),
+                             treat_none = policy_profit(rep(0L, nrow(test))),
+                             treat_all = policy_profit(rep(1L, nrow(test)))))
 ```
+
+The rule contacts about 20 percent of customers. Its estimated profit per customer is 1.42, against 1.32 for contacting no one and 1.06 for contacting everyone. Contacting everyone converts more customers than contacting no one, but the extra conversions do not cover the contact cost.
 
 ### The Uplift Curve
 
 Sweeping the treated fraction and recording the inverse-propensity policy value at each step traces the uplift curve in Figure \@ref(fig:uplift-case-curve), which shows how realized value changes as the policy treats progressively more of the population in order of predicted uplift.
 
-```{r uplift-case-curve, fig.cap="Uplift curve: estimated conversion rate under a policy that treats the top q fraction of customers by predicted uplift, as q runs from five percent to everyone. A curve that peaks before q equals one says that treating the whole population is wasteful, because the marginal customers have low or negative uplift."}
+```{r uplift-case-curve, fig.cap="Uplift curve: estimated conversion rate under a policy that treats the top q fraction of customers by predicted uplift, as q runs from five percent to everyone. A curve that peaks before q equals one says that treating the whole population is wasteful, because the marginal customers have low or negative uplift.", fig.alt="Line chart of the estimated conversion rate against the fraction of customers treated. The rate rises unevenly from about 0.279 when 5 percent are treated to a peak of about 0.319 at 65 percent, then falls to about 0.292 when everyone is treated."}
 uplift_curve <- function(Y, W, tau_hat, p = 0.5, grid = seq(0.05, 1, by = 0.05)) {
   bind_rows(lapply(grid, function(q) {
     pi <- make_policy_topq(tau_hat, q)
@@ -440,9 +466,9 @@ curve_glm <- uplift_curve(test$Y, test$W, test_tau_glm, p = p)
 
 ggplot(curve_glm, aes(q, value)) +
   geom_line(linewidth = 1, color = "#2c7fb8") + geom_point(size = 1.5) +
-  labs(title = "Uplift curve: policy value versus treated fraction",
+  labs(title = "Uplift curve",
        x = "Fraction treated (top-q by predicted uplift)",
-       y = "Estimated conversion rate under policy") +
+       y = "Policy conversion rate") +
   causalverse::ama_theme()
 ```
 
@@ -452,7 +478,7 @@ Reading the curve, each point simulates deploying the offer to the top $q$ fract
 
 To make the doubly robust construction concrete, we implement the DR pseudo-outcome directly. We estimate the propensity and the two outcome regressions, form $\phi_i$, and regress it on the covariates. In serious work the nuisances would be cross-fit and the second stage could be any flexible learner [@chernozhukov2018double; @kennedy2023towards]; here we keep the nuisance learners simple to expose the mechanics.
 
-```{r uplift-case-dr}
+```{r uplift-case-dr, dependson="uplift-case-dgp"}
 e_fit  <- glm(W ~ X1 + X2 + X3 + I(X1 * X3), data = train, family = binomial())
 mu1_fit <- glm(Y ~ X1 + X2 + X3 + I(X1 * X3),
                data = filter(train, W == 1), family = binomial())

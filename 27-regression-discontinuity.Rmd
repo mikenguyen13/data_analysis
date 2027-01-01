@@ -1,5 +1,11 @@
 # Regression Discontinuity {#sec-regression-discontinuity}
 
+::: {.chapter-abstract}
+**Abstract.** When treatment depends on whether a score crosses a known cutoff, units just above and just below the cutoff can be compared almost as if they had been randomly assigned. This chapter develops the regression discontinuity design from that idea. It covers sharp and fuzzy designs, identification under continuity and under local randomization, and estimation by parametric and local polynomial regression, with attention to bandwidth choice and to mistaking curvature for a jump. Specification checks include covariate balance, tests for manipulation of the score, placebo cutoffs and bounds that remain valid when some units manipulate. Extensions cover the regression kink design, multiple cutoffs and multiple scores, geographic boundaries and border pairs, free discontinuity regression, in which the location of the jumps is unknown, and settings with several doses of treatment. Simulations and applications in marketing, education and occupational licensing show the design at work in R. The chapter closes with guidance on external validity and on when the design succeeds or fails.
+
+**Keywords:** Regression discontinuity, Local polynomial regression, Bandwidth selection, Manipulation testing, Regression kink design, Border discontinuity
+:::
+
 Causal inference often requires creativity when randomized experiments are impractical, unethical, or too costly. In such situations, researchers turn to quasi-experimental designs that mimic the structure of randomized experiments under certain assumptions. One of the most compelling and rigorous among these is the **Regression Discontinuity (RD) design**, a method that turns a seemingly arbitrary policy rule into an opportunity for causal estimation.
 
 Imagine a policy in which financial aid is awarded only to students whose family income falls below a certain threshold, or a marketing campaign targeted solely at customers with a credit score above a specified value. These cutoffs create a situation where treatment assignment hinges on a single continuous variable (e.g., income or credit score) crossing a fixed boundary. This boundary, or **cutoff**, introduces a discrete change in treatment probability based on a smooth, underlying score. That is the central insight behind RD: when individuals just above and just below the threshold are otherwise similar, comparing their outcomes offers a window into [local average treatment effects](#sec-local-average-treatment-effects).
@@ -31,7 +37,7 @@ RD's strength lies in its focus on a **narrow window** around the cutoff, often 
 -   [Internal Validity](#sec-internal-validity): Extremely strong near the cutoff. The closer the observations are to the threshold, the more credible the assumption that they are otherwise comparable.
 -   [External Validity](#sec-external-validity): More limited. Estimates are local to the cutoff and may not generalize to units far from the threshold. This tradeoff between precision and generalizability is a defining characteristic of RD.
 
-One of the most compelling validations of RD comes from empirical comparisons with randomized controlled trials (RCTs). Evidence from studies such as @chaplin2018internal and @gleason2018rd suggest that RD and RCTs often yield **remarkably similar treatment effect estimates**, underscoring RD's credibility when its assumptions are met. While RD is not a substitute for randomization, it can come surprisingly close in practice.
+One of the most compelling validations of RD comes from empirical comparisons with randomized controlled trials (RCTs). Evidence from studies such as @chaplin2018internal and @gleason2018rd suggests that RD and RCTs often yield **remarkably similar treatment effect estimates**, underscoring RD's credibility when its assumptions are met. While RD is not a substitute for randomization, it can come surprisingly close in practice.
 
 RD is not an island; it shares conceptual and methodological links with several other causal inference frameworks. Understanding these connections helps clarify when RD is appropriate and how it complements alternative approaches.
 
@@ -57,10 +63,10 @@ The starting point for organizing these variants is the assignment rule itself. 
     -   Definition: The probability of treatment increases **discontinuously** at the cutoff, but does not jump from 0 to 1.
     -   Implication: Some individuals below the cutoff may receive the treatment, and some above may not.
     -   Identification: Requires instrumental variable methods to estimate the [local average treatment effects](#sec-local-average-treatment-effects) (LATE) for compliers.
-    -   Example: A healthcare subsidy that is more likely, but not guaranteed, to be received by patients above a certain income level.
+    -   Example: A healthcare subsidy that is more likely, but not guaranteed, to be received by patients below a certain income level.
 3.  [Kink RD](#sec-regression-kink-design): A subtler variant based on a change in slope:
-    -   Definition: The **first derivative** (slope) of the outcome changes at the cutoff, rather than its level.
-    -   Identification: The treatment effect is identified from a discontinuity in the **marginal effect** of the running variable.
+    -   Definition: The **first derivative** (slope) of the treatment assignment rule changes at the cutoff, rather than its level.
+    -   Identification: The treatment effect is identified as the change in the slope of the outcome divided by the change in the slope of the treatment.
     -   Example: Tax incentives where the marginal benefit changes at a threshold income level.
     -   References: See theoretical foundations in [@card2015inference] and empirical applications in [@bockerman2018kink; @nielsen2010estimating].
 4.  [Regression Discontinuity in Time (RDiT)](#sec-regression-discontinuity-in-time): A special case of [Interrupted Time Series](#sec-interrupted-time-series):
@@ -98,7 +104,7 @@ Whichever variant the analyst adopts, RD identification rests on a small set of 
 
 1.  **Independent Assignment:** The treatment is assigned solely based on the running variable.
 
-2.  **Continuity of Conditional Expectations:** The expected outcomes without treatment are continuous at the cutoff:
+2.  **Continuity of Conditional Expectations:** The expected potential outcomes, with and without treatment, are continuous at the cutoff:
 
     $$
      E[Y(0)|X=x] \text{ and } E[Y(1)|X=x] \text{ are continuous at } x = c.
@@ -122,7 +128,7 @@ Table: (\#tab:rd-threat-validity) Threats to RD validity.
 
 ## Model Estimation Strategies
 
-Under regression discontinuity framework, researchers can choose between **parametric** and [nonparametric](#sec-nonparametric-regression) models. The choice depends on assumptions about functional form, data availability, and the trade-off between flexibility and interpretability.
+Under the regression discontinuity framework, researchers can choose between **parametric** and [nonparametric](#sec-nonparametric-regression) models. The choice depends on assumptions about functional form, data availability, and the trade-off between flexibility and interpretability.
 
 ### Parametric Models: Polynomial Regression
 
@@ -203,9 +209,9 @@ In practice, the triangular kernel is the default choice in modern RD software (
 
 ### Distinguishing Nonlinearity from a Discontinuity {#sec-rd-nonlinearity-vs-discontinuity}
 
-The central inferential risk in an RD design is mistaking a smooth nonlinear trend for a causal jump. A regression that imposes a linear fit on either side of the cutoff will report a discontinuity whenever the true relationship curves, even when nothing actually happens at the threshold. Figure \@ref(fig:rd-nonlinearity-vs-discontinuity) contrasts three cases. The first two show genuine discontinuities, one with a linear trend and one with a nonlinear trend, where a real jump separates the two sides. The third shows a single smooth cubic relationship with no jump at all, yet a naive linear fit on each side (the dashed segments) manufactures an apparent gap purely from the curvature.
+The central inferential risk in an RD design is mistaking a smooth nonlinear trend for a causal jump. A regression that imposes a linear fit on either side of the cutoff can report a discontinuity when the true relationship curves, even when nothing actually happens at the threshold. Figure \@ref(fig:rd-nonlinearity-vs-discontinuity) contrasts three cases. The first two show genuine discontinuities, one with a linear trend and one with a nonlinear trend, where a real jump separates the two sides. The third shows a single smooth cubic relationship with no jump at all, yet a naive linear fit on each side (the dashed segments) manufactures an apparent gap purely from the curvature.
 
-```{r rd-nonlinearity-vs-discontinuity, fig.cap="Three running-variable scenarios. Cases 1 and 2 are true discontinuities at the cutoff; case 3 is a smooth cubic trend with no jump, where a piecewise-linear fit (dashed) spuriously suggests one."}
+```{r rd-nonlinearity-vs-discontinuity, fig.cap="Three running-variable scenarios. Cases 1 and 2 are true discontinuities at the cutoff; case 3 is a smooth cubic trend with no jump, where a piecewise-linear fit (dashed) spuriously suggests one.", fig.alt="Three side-by-side scatter plots of a simulated outcome against a running variable from minus 1 to 1, each with a dashed vertical line at the cutoff of zero. In case 1, two rising lines are separated by an upward jump of about 2 at the cutoff. In case 2, a falling curve on the left and a rising curve on the right are separated by a similar jump. In case 3 the points follow one smooth S-shaped curve through the cutoff, and straight dashed lines fitted on each side create a false drop of about 0.7."}
 library(ggplot2)
 library(dplyr)
 
@@ -216,15 +222,15 @@ make_rd_case <- function(case_number) {
     x <- runif(n, -1, 1)
     if (case_number == 1) {
         y <- ifelse(x < 0, 2 * x + 3, 2 * x + 5) + rnorm(n, sd = 0.5)
-        label <- "Case 1: Linear trend, true jump"
+        label <- "Case 1: Linear trend,\ntrue jump"
         fit <- "lm"
     } else if (case_number == 2) {
         y <- ifelse(x < 0, 2 * x^2 + 3, 2 * x^2 + 5) + rnorm(n, sd = 0.5)
-        label <- "Case 2: Nonlinear trend, true jump"
+        label <- "Case 2: Nonlinear trend,\ntrue jump"
         fit <- "loess"
     } else {
         y <- 2 * x^3 + rnorm(n, sd = 0.5)
-        label <- "Case 3: Smooth cubic, no jump"
+        label <- "Case 3: Smooth cubic,\nno jump"
         fit <- "spurious"
     }
     tibble(x = x, y = y, case = label, fit = fit)
@@ -250,7 +256,8 @@ ggplot(rd_cases, aes(x, y)) +
     geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
     facet_wrap(~case, scales = "free_y") +
     labs(x = "Running variable", y = "Outcome") +
-    causalverse::ama_theme()
+    causalverse::ama_theme() +
+    theme(strip.text = element_text(size = 9))
 ```
 
 Two habits guard against this mistake. The first is to model the nonlinearity directly, fitting a polynomial or local regression flexible enough to absorb the curvature, while recognizing that the chosen degree is a judgment call that should be subjected to sensitivity analysis [@gelman2019high]. The second is to narrow the window to observations near the cutoff, where any smooth function is approximately linear, so that a local linear fit is unlikely to confuse curvature with a jump. The two strategies reinforce each other: a result that survives both a flexible global fit and a tight local one is far more credible than one that depends on a particular functional form.
@@ -263,11 +270,11 @@ Having sketched the intuition, we now pin down the notation that will carry thro
 
 Let $X_i$ be the running variable, $c$ the cutoff, and $D_i$ the treatment indicator:
 
-$$ D_i = 1_{X_i > c} $$
+$$ D_i = 1_{X_i \geq c} $$
 
 or equivalently,
 
-$$ D_i =  \begin{cases} 1, & X_i > c \\ 0, & X_i < c \end{cases} $$
+$$ D_i =  \begin{cases} 1, & X_i \geq c \\ 0, & X_i < c \end{cases} $$
 
 where:
 
@@ -281,7 +288,7 @@ where:
 
 #### Continuity-Based Identification
 
-RD estimates the [Local Average Treatment Effect] at the cutoff:
+RD estimates the [Local Average Treatment Effect](#sec-local-average-treatment-effects) at the cutoff:
 
 $$ \begin{aligned} \alpha_{SRDD} &= E[Y_{1i} - Y_{0i} | X_i = c] \\ &= E[Y_{1i}|X_i = c] - E[Y_{0i}|X_i = c] \\ &= \lim_{x \to c^+} E[Y_{1i}|X_i = x] - \lim_{x \to c^-} E[Y_{0i}|X_i = x] \end{aligned} $$
 
@@ -289,9 +296,11 @@ This relies on the assumption that, in the absence of treatment, the conditional
 
 #### Local Randomization-Based Identification
 
-Alternatively, identification can be achieved using local randomization within a small bandwidth $W$ (i.e., a neighborhood around the cutoff). The [Local Average Treatment Effect] in this case is:
+Alternatively, identification can be achieved using local randomization within a small bandwidth $W$ (i.e., a neighborhood around the cutoff). The [Local Average Treatment Effect](#sec-local-average-treatment-effects) in this case is:
 
-$$ \begin{aligned} \alpha_{LR} &= E[Y_{1i} - Y_{0i}|X_i \in W] \\ &= \frac{1}{N_1} \sum_{X_i \in W, D_i = 1} Y_i - \frac{1}{N_0} \sum_{X_i \in W, D_i = 0} Y_i \end{aligned} $$
+$$ \begin{aligned} \alpha_{LR} &= E[Y_{1i} - Y_{0i}|X_i \in W] \\ &= E[Y_i | X_i \in W, D_i = 1] - E[Y_i | X_i \in W, D_i = 0] \end{aligned} $$
+
+The estimator is the difference between the sample means of the treated and the untreated units inside $W$.
 
 Since RD estimates are local, they may not generalize to the entire population. However, for many applications, [internal validity](#sec-internal-validity) is of primary concern (rather than [external validity](#sec-external-validity)).
 
@@ -306,7 +315,7 @@ The local randomization approach additionally assumes that within the chosen win
 1.  The joint probability distribution of running variable values inside $W$ to be known.
 2.  Potential outcomes to be independent of the running variable within $W$.
 
-This is a stronger assumption than [continuity-based identification](#sec-continuity-based-approach), as it requires that regression functions are smooth at $c$ and remain unaffected by $X_i$ within $W$.
+This is a stronger assumption than [continuity-based identification](#sec-continuity-based-approach), as it requires that regression functions are not only continuous at $c$ but also unaffected by $X_i$ within $W$.
 
 Since researchers can **choose** the window $W$ (where random assignment plausibly holds), the sample size can often be small.
 
@@ -358,7 +367,7 @@ An RD design lives or dies by whether the assumptions actually hold in the data,
 
 Also known as **checking for discontinuities in average covariates**, this test examines whether covariates that should not be affected by treatment exhibit a discontinuity at the cutoff.
 
--   Null Hypothesis ($H_0$): The average effect of covariates on pseudo-outcomes (i.e., those that should not be influenced by treatment) is zero.
+-   Null Hypothesis ($H_0$): The average effect of treatment on the covariates, which serve as pseudo-outcomes because treatment should not influence them, is zero.
 -   If rejected, this raises serious doubts about the RD design, necessitating a strong justification.
 
 ------------------------------------------------------------------------
@@ -378,25 +387,25 @@ Under RD, we assume that there is no manipulation in the running variable. Howev
 
 -   The fraction of individuals who engaged in manipulation is then calculated by comparing the observed distribution to this counterfactual distribution.
 
--   In a standard RD framework, this step is unnecessary because it assumes that the observed distribution and the counterfactual (manipulation-free) distribution are the same, implying no manipulation
+-   In a standard RD framework, this step is unnecessary because it assumes that the observed distribution and the counterfactual (manipulation-free) distribution are the same, implying no manipulation.
 
 #### McCrary Sorting Test {#sec-mccrary-sorting-test}
 
-A widely used formal test is the McCrary density test [@mccrary2008manipulation], later refined by @cattaneo2019practical.
+A widely used formal test is the McCrary density test [@mccrary2008manipulation], later refined by @cattaneo2020simple.
 
 -   Null Hypothesis ($H_0$): The density of the running variable is continuous at the cutoff.
 -   Alternative Hypothesis ($H_a$): A discontinuity (jump) in the density function at the cutoff, suggesting manipulation.
 -   Interpretation:
     -   A significant discontinuity suggests manipulation, violating RD assumptions.
     -   A failure to reject $H_0$ does not necessarily confirm validity, as some forms of manipulation may remain undetected.
-    -   If there is two-sided manipulation, this test will fail to detect it.
+    -   If manipulation runs in both directions and the flows offset each other, this test can fail to detect it.
 
 #### Guidelines for Assessing Manipulation
 
--   @zhang2003estimation, @lee2009training, and @aronow2019note provide criteria for evaluating manipulation risks.
+-   @zhang2003estimation and @lee2009training develop bounds for samples affected by selection after treatment. @gerard2020bounds apply related bounding arguments to RD designs with a manipulated running variable.
 -   Knowing your **research design inside out** is crucial to anticipating possible manipulation attempts.
 -   Manipulation is often **one-sided**, meaning subjects shift only in one direction relative to the cutoff. In rare cases, two-sided manipulation may occur but often cancels out.
--   We could also observe partial manipulation in reality (e.g., when subjects can only imperfectly manipulate). However, since we typically treat it like a fuzzy RD, we would not encounter identification problems. In contrast, complete manipulation would lead to serious identification issues.
+-   We could also observe partial manipulation in reality (e.g., when subjects can only imperfectly manipulate). As long as the score keeps a random component that subjects cannot control, its density remains continuous at the cutoff and identification holds [@lee2010regression]. In contrast, precise control of the score leads to serious identification issues. Fuzzy RD is not a remedy in that case, because it deals with imperfect take-up of treatment and not with sorting on the score. Bounds that allow for manipulation are the better response (see [Manipulation-Robust Regression Discontinuity Bounds]).
 
 #### Bunching Methodology
 
@@ -413,9 +422,9 @@ If the running variable and outcome are **simultaneously determined**, a modifie
 
 1.  Identify the window where bunching occurs (based on @bosch2020data). Perform robustness checks by varying the manipulation window.
 2.  Estimate the manipulation-free counterfactual distribution.
-3.  Standard errors for inference can be calculated (following @chetty2016effects), where bootstrap resampling of residuals is used in estimating the counts of individuals within bins. However, this step may be unnecessary for large datasets.
+3.  Standard errors for inference can be calculated (following @chetty2011adjustment), where the residuals of the counterfactual regression are resampled with replacement to generate new counts of individuals within bins. When the data cover the full population, these standard errors reflect misspecification of the counterfactual distribution rather than sampling error.
 
-If the bunching test fails to detect manipulation, we proceed to the [Placebo Test].
+If the bunching test fails to detect manipulation, we proceed to the [Placebo Tests].
 
 ------------------------------------------------------------------------
 
@@ -427,18 +436,20 @@ library(rdd)
 set.seed(1)
 ```
 
-Figure \@ref(fig:rd-local-polynomial-reg-wo-dis) shows simulated data without discontinuity.
+Figure \@ref(fig:rd-local-polynomial-reg-wo-dis) shows the estimated density of simulated data without discontinuity. The function `DCdensity()` returns the p-value of the test, here 0.26, so the small gap between the two curves is within sampling noise.
 
-```{r rd-local-polynomial-reg-wo-dis, fig.cap='Local polynomial regression without discontinuity at cutoff.', fig.alt='Scatter plot with data points and two smooth fitted curves, one on each side of the vertical cutoff at zero. Solid lines indicate the fitted regression curves, while dashed lines show confidence bands.'}
+```{r rd-local-polynomial-reg-wo-dis, fig.cap='McCrary density estimate for a running variable with no discontinuity at the cutoff.', fig.alt='Dots show binned estimates of the density of a running variable from minus 1 to 1. A solid curve with dashed confidence bands is fitted on each side of zero. The left curve ends near 0.60 and the right curve starts near 0.47, and the two confidence bands overlap at zero.'}
 # Simulated data without discontinuity
-x <- runif(100, -1, 1)
+set.seed(1)
+x <- runif(1000, -1, 1)
 DCdensity(x, 0)  # No discontinuity
 ```
 
-Figure \@ref(fig:rd-local-polynomial-reg-w-dis) shows simulated data with discontinuity.
+Figure \@ref(fig:rd-local-polynomial-reg-w-dis) shows the estimated density of simulated data with a discontinuity. Here the p-value is 0.004.
 
-```{r rd-local-polynomial-reg-w-dis, fig.cap='Local polynomial regression with discontinuity at cutoff.', fig.alt='Scatter plot with data points and two smooth fitted curves, one on each side of the vertical cutoff at zero. Solid lines indicate the fitted regression curves, while dashed lines show confidence bands.'}
+```{r rd-local-polynomial-reg-w-dis, fig.cap='McCrary density estimate for a running variable with a discontinuity at the cutoff.', fig.alt='Dots show binned estimates of the density of a running variable. A solid curve with dashed confidence bands is fitted on each side of zero. The density is about 0.27 just left of zero and jumps to about 0.51 just right of zero, and the two confidence bands do not overlap there.'}
 # Simulated data with discontinuity
+set.seed(2)
 x <- runif(1000, -1, 1)
 x <- x + 2 * (runif(1000, -1, 1) > 0 & x < 0)
 DCdensity(x, 0)  # Discontinuity detected
@@ -492,9 +503,9 @@ where:
 
 -   $Z_i$ = predetermined characteristics (e.g., age, education, etc.)
 
--   $\alpha_2$ should be zero if $Z_i$ is unaffected by treatment.
+-   $\alpha_2$ should be zero if $Z_i$ is unaffected by treatment and $f$ is centered so that $f(c) = 0$.
 
-If multiple covariates $Z_i$ are tested simultaneously, simulating their **joint distribution** avoids false positives due to multiple comparisons. This step is unnecessary if covariates are **independent**, but such independence is unlikely in practice.
+If multiple covariates $Z_i$ are tested simultaneously, simulating their **joint distribution** avoids false positives due to multiple comparisons. If the covariates are **independent**, a simple correction such as Bonferroni or Šidák is enough, but such independence is unlikely in practice.
 
 ------------------------------------------------------------------------
 
@@ -514,7 +525,8 @@ The objective is to **minimize mean squared error (MSE)** between estimated and 
 -   The optimal bandwidth for estimating treatment effects may **differ** from the optimal bandwidth for testing covariates but should be fairly close.
 
 ```{r}
-# Load required package
+# rdd is no longer on CRAN. Install the last version from the archive:
+# remotes::install_version("rdd", version = "0.57")
 library(rdd)
 
 # Simulate some data
@@ -545,7 +557,7 @@ print(bandwidth)
 
 #### Modern Bandwidth Selection and Robust Inference with `rdrobust`
 
-The `rdd` package has been effectively unmaintained on CRAN since 2016. The de facto modern standard for both bandwidth selection and point estimation in sharp and fuzzy RD designs is the `rdrobust` package [@calonico2014robust; @calonico2020optimal], which implements:
+The `rdd` package was last updated in 2016 and was removed from CRAN in July 2025, so it now has to be installed from the CRAN archive. The de facto modern standard for both bandwidth selection and point estimation in sharp and fuzzy RD designs is the `rdrobust` package [@calonico2014robust; @calonico2020optimal], which implements:
 
 - **MSE- and CER-optimal bandwidth selectors** for sharp, fuzzy, and kink RD designs (`rdbwselect()`).
 - **Bias-corrected point estimates** with **robust confidence intervals** that explicitly account for the bias introduced by the optimal bandwidth (`rdrobust()`).
@@ -577,7 +589,7 @@ rd_fit <- rdrobust(
 summary(rd_fit)
 ```
 
-The `summary(rd_fit)` output reports three rows: a **conventional** estimate (no bias correction), a **bias-corrected** estimate, and the **robust** estimate whose confidence interval is the recommended object for inference. For an alternative design with two-sided MSE-optimal bandwidths or the coverage-error-rate (CER) optimal selector, change `bwselect` to `"msetwo"` or `"cerrd"`. For fuzzy designs, supply the treatment indicator via the `fuzzy` argument.
+The `summary(rd_fit)` output reports the conventional point estimate together with the **robust** bias-corrected test statistic and confidence interval, which are the recommended objects for inference. The conventional, bias-corrected, and robust versions are all stored in `rd_fit$coef` and `rd_fit$ci`. For an alternative design with two-sided MSE-optimal bandwidths or the coverage-error-rate (CER) optimal selector, change `bwselect` to `"msetwo"` or `"cerrd"`. For fuzzy designs, supply the treatment indicator via the `fuzzy` argument.
 
 > **Practical note**: `rdrobust` is the de facto modern standard; the `rdd` package is retained here for backward reference, but new work should rely on `rdrobust` for both bandwidth selection and inference.
 
@@ -603,7 +615,7 @@ To address these challenges, @gerard2020bounds introduce a framework that accoun
 
 If manipulation is believed to be unlikely, an alternative approach is to conduct sensitivity analysis by:
 
--   Testing how different hypothetical values of $\tau$ affect the bounds.
+-   Testing how different hypothetical values of $\tau$, which in this section denotes the share of always-assigned units just above the cutoff (defined below), affect the bounds.
 
 -   Comparing results across various $\tau$ assumptions to assess robustness.
 
@@ -613,14 +625,14 @@ Consider independent observations $(X_i, Y_i, D_i)$:
 
 -   $X_i$: Running variable.
 -   $Y_i$: Outcome variable.
--   $D_i$: Treatment indicator ($D_i = 1$ if $X_i \geq c$, and $D_i = 0$ otherwise).
+-   $D_i$: Treatment indicator ($D_i = 1$ if unit $i$ receives treatment, and $D_i = 0$ otherwise).
 
 A **sharp RD design** satisfies $D_i = I(X_i \geq c)$, while a **fuzzy RD design** allows probabilistic treatment assignment.
 
 The population consists of two types of units:
 
 1.  **Potentially-Assigned Units** ($M_i = 0$): These units follow the standard RD framework. They have potential outcomes $Y_i(d)$ and potential treatment states $D_i(x)$.
-2.  **Always-Assigned Units** ($M_i = 1$): These units always appear on one side of the cutoff and do not require potential outcomes.
+2.  **Always-Assigned Units** ($M_i = 1$): These units always appear on one side of the cutoff, normalized here to be the right side. No restriction is placed on their potential outcomes.
 
 If no always-assigned units exist ($M_i = 1$ for no units), the standard RD model holds.
 
@@ -636,15 +648,15 @@ The manipulation-robust framework replaces the standard RD assumption of no sort
         $$
     -   No defiers: $P(D^+ \geq D^- | X = c, M = 0) = 1$.
     -   Potential outcomes and treatment states are continuous at $c$.
-    -   The density of the running variable among potentially-assigned units, $F_{X|M=0}(x)$, is differentiable at $c$.
+    -   The distribution function of the running variable among potentially-assigned units, $F_{X|M=0}(x)$, is differentiable at $c$ with a positive derivative.
 2.  **Smoothness of the Running Variable among Potentially-Assigned Units**:
     -   The derivative of $F_{X|M=0}(x)$ is continuous at $c$.
 3.  **Restrictions on Always-Assigned Units**:
     -   Always-assigned units satisfy $P(X \geq c|M = 1) = 1$.
-    -   The density of the running variable among always-assigned units, $F_{X|M=1}(x)$, is right-differentiable at $c$.
+    -   The distribution function of the running variable among always-assigned units, $F_{X|M=1}(x)$, is right-differentiable at $c$.
     -   This one-sided manipulation assumption allows identification of the proportion of always-assigned units.
 
-When always-assigned units exist, the RD design effectively becomes **fuzzy**, since: 1. Some potentially-assigned units receive treatment while others do not. 2. Always-assigned units are always treated (or always untreated).
+Always-assigned units contaminate the comparison at the cutoff in both designs. In a sharp design they are all treated. In a fuzzy design they may be treated or untreated.
 
 #### Estimating Treatment Effects
 
@@ -673,7 +685,7 @@ Extensions of this approach use covariates and economic behavior assumptions to 
 | **Manipulation-Robust RD**                        | **Doughnut-Hole RD**                         |
 |--------------------------------------|----------------------------------|
 | Uses actual observed data at the cutoff.          | Excludes observations near the cutoff.       |
-| Provides a direct estimate of causal effects.     | Relies on extrapolation from other regions.  |
+| Provides bounds on the causal effect.             | Relies on extrapolation from other regions.  |
 | Accounts for manipulation explicitly.             | Assumes a hypothetical counterfactual world. |
 | Less sensitive to assumptions about manipulation. | Requires strong assumptions about bias.      |
 
@@ -693,7 +705,7 @@ To formalize the population structure, we define five types of units:
     -   $N_0$ (Never-Takers): Never receive treatment, regardless of $X$.
 -   **Always-Assigned Units**:
     -   $T_1$ (Treated Always-Assigned Units): Always appear above the cutoff and receive treatment.
-    -   $U_1$ (Untreated Always-Assigned Units): Always appear below the cutoff and do not receive treatment.
+    -   $U_1$ (Untreated Always-Assigned Units): Always appear above the cutoff but do not receive treatment.
 
 The measure $\tau$, representing the proportion of always-assigned units near the cutoff, is point-identified using the discontinuity in the density of the running variable $f_X$ at $c$.
 
@@ -737,16 +749,15 @@ In fuzzy RD, treatment assignment is not deterministic.
 
 -   **Unit Types and Combinations**: There are five distinct unit types and four combinations of treatment assignments and decisions relevant to the analysis. These distinctions are important because they affect how potential outcomes are analyzed and bounded.
 -   **Outcome Distributions**: The analysis involves estimating the distribution of potential outcomes (both treated and untreated) among potentially-assigned compliers at the cutoff.
--   The goal is to estimate the distribution of potential outcomes (both treated and untreated) for potentially-assigned compliers at the cutoff.
 
 #### Three-Step Process for Bounding Treatment Effects
 
 The method to obtain sharp bounds on $\Gamma$ follows three steps:
 
 1.  Bounding Potential Outcomes Under Treatment:
-    -   Use observed treated outcomes to estimate the upper and lower bounds on $F_{Y(1)}(y | X = c, M = 0)$.
+    -   Use observed treated outcomes to estimate the upper and lower bounds on $F_{Y(1)}(y | X = c, D^+ > D^-, M = 0)$.
 2.  Bounding Potential Outcomes Under Non-Treatment:
-    -   Use observed untreated outcomes to estimate the upper and lower bounds on $F_{Y(0)}(y | X = c, M = 0)$.
+    -   Use observed untreated outcomes to estimate the upper and lower bounds on $F_{Y(0)}(y | X = c, D^+ > D^-, M = 0)$.
 3.  Deriving Bounds on $\Gamma$:
     -   Using the bounds from Steps 1 and 2, compute sharp upper and lower bounds on the [local average treatment effect](#sec-local-average-treatment-effects).
 
@@ -787,6 +798,8 @@ QTE vs. ATE Under Manipulation:
 devtools::install_github("francoisgerard/rdbounds/R")
 ```
 
+The example below uses simulated data from a fuzzy design in which the true effect on potentially-assigned units is 2. It uses only five bootstrap draws to keep the run time short, and the draws run in parallel, where `set.seed()` does not control them. The printed confidence intervals are therefore illustrative and change from run to run. An application needs several hundred draws. Entries shown as `NA` belong to options that this example does not use, such as covariates.
+
 ```{r, warning=FALSE, message=FALSE}
 library(formattable)
 library(data.table)
@@ -794,7 +807,10 @@ library(rdbounds)
 set.seed(123)
 df <- rdbounds_sampledata(1000, covs = FALSE)
 head(df)
+```
 
+```{r, warning=FALSE, message=FALSE, results="hide"}
+set.seed(123)
 rdbounds_est <-
     rdbounds(
         y = df$y,
@@ -824,10 +840,13 @@ rdbounds_est <-
 ```
 
 ```{r}
+# rdbounds uses formattable::area(), which other packages can mask
+area <- formattable::area
 rdbounds_summary(rdbounds_est, title_prefix = "Sample Data Results")
 ```
 
-```{r, message=FALSE, warning=FALSE}
+```{r, message=FALSE, warning=FALSE, results="hide"}
+set.seed(123)
 rdbounds_est_tau <-
     rdbounds(
         y = df$y,
@@ -851,11 +870,11 @@ rdbounds_est_tau <-
     )
 ```
 
-Figure \@ref(fig:rd-ate-share-always-assigned) shows the average treatment effect across different shares of always-assigned units.
+Figure \@ref(fig:rd-ate-share-always-assigned) shows the bounds on the treatment effect across different shares of always-assigned units. Because the data come from a fuzzy design, we plot the fuzzy RD version. The sharp version, which is the default of the function, would bound the effect of crossing the cutoff and not the effect of treatment. The vertical line marks the estimated share of always-assigned units, 0.38, and the point at zero is the naive estimate that ignores manipulation. The bounds widen as the assumed share grows, and they contain the true effect of 2 at shares of 0.1 and 0.2.
 
-```{r rd-ate-share-always-assigned, fig.cap='Robustness of average treatment effect to share of always-assigned units.', fig.alt='Line chart showing ATE estimates plotted against the share of always-assigned units. Two solid lines with dots indicate upper and lower bounds of the estimated ATE as the share increases from 0 to 0.2. Dotted lines represent confidence intervals, and a red horizontal line marks zero.'}
-causalverse::plot_rd_aa_share(rdbounds_est_tau) # For SRD (default)
-# causalverse::plot_rd_aa_share(rdbounds_est_tau, rd_type = "FRD")  # For FRD
+```{r rd-ate-share-always-assigned, fig.cap='Bounds on the fuzzy RD treatment effect by assumed share of always-assigned units.', fig.alt='Line chart of treatment effect bounds against the assumed share of always assigned units. Two solid lines with dots show the lower and upper bounds, which widen from about 2.2 and 2.5 at a share of 0.025 to about 1.7 and 3.1 at a share of 0.2. Dotted lines show confidence intervals. A dashed red line marks zero, a single dot at share zero marks the naive estimate near 2.6, and a vertical line marks the estimated share near 0.38.'}
+causalverse::plot_rd_aa_share(rdbounds_est_tau, rd_type = "FRD")  # For FRD
+# causalverse::plot_rd_aa_share(rdbounds_est_tau)  # For SRD (default)
 ```
 
 ## Fuzzy Regression Discontinuity Design {#sec-fuzzy-regression-discontinuity-design}
@@ -878,7 +897,7 @@ This variable $Z_i$ serves as an instrument for the treatment variable $D_i$ bec
 
 -   It strongly correlates with treatment ($D_i$).
 
--   It is exogenous, meaning it affects the outcome only through its effect on treatment.
+-   Conditional on the running variable near the cutoff, it is as good as random, and it affects the outcome only through its effect on treatment.
 
 ### Compliance Types
 
@@ -924,14 +943,14 @@ If these conditions hold, the fuzzy RD estimator gives a valid estimate of the c
 We can also define [LATE](#sec-local-average-treatment-effects) in terms of **conditional expectations of treatment and outcome**:
 
 $$
-\lim_{\epsilon \to 0} \frac{E[Y |Z = 1] - E[Y |Z=0]}{E[D|Z = 1] - E[D|Z = 0]}
+\lim_{\epsilon \downarrow 0} \frac{E[Y | Z = 1, |X - c| < \epsilon] - E[Y | Z = 0, |X - c| < \epsilon]}{E[D | Z = 1, |X - c| < \epsilon] - E[D | Z = 0, |X - c| < \epsilon]}
 $$
 
 where $Z$ is the instrument (indicator for being above the cutoff). This approach highlights the IV nature of fuzzy RD.
 
 ### Estimation Strategies
 
-There are two equivalent ways to estimate the [LATE](#sec-local-average-treatment-effects) in practice:
+There are two ways to estimate the [LATE](#sec-local-average-treatment-effects) in practice. They give the same estimate when they use the same bandwidth and kernel weights, and when both stages in Approach 2 include $(X_i - c)$ and $Z_i (X_i - c)$:
 
 #### Approach 1: Two-Step Estimation
 
@@ -958,7 +977,7 @@ $$
     1.  **First-stage regression (predicting treatment using the cutoff indicator):**
 
         $$
-        D_i = \alpha + \beta Z_i + \gamma X_i + \epsilon_i
+        D_i = \alpha + \beta Z_i + \gamma_1 (X_i - c) + \gamma_2 Z_i (X_i - c) + \epsilon_i
         $$
 
         -   This captures the effect of the cutoff on treatment assignment.
@@ -966,14 +985,14 @@ $$
     2.  **Second-stage regression (estimating treatment effect using predicted** $D_i$):
 
         $$
-        Y_i = \delta + \tau \widehat{D}_i + \lambda X_i + \nu_i
+        Y_i = \delta + \tau \widehat{D}_i + \lambda_1 (X_i - c) + \lambda_2 Z_i (X_i - c) + \nu_i
         $$
 
         -   The coefficient $\tau$ gives the [LATE estimate](#sec-local-average-treatment-effects).
 
 ### Practical Considerations
 
--   **Bandwidth Selection**: Only observations near the cutoff should be used. Methods like **cross-validation** or @calonico2020optimal optimal bandwidth selection can help.
+-   **Bandwidth Selection**: Only observations near the cutoff should be used. Methods like **cross-validation** or the optimal bandwidth selectors of @calonico2020optimal can help.
 -   **Polynomial Order**: A local linear model is typically preferred, but higher-order polynomials may be used cautiously.
 -   **Robust Inference**: Standard errors should be computed using heteroskedasticity-robust and clustered standard errors if necessary.
 -   **Strong first-stage** (e.g., $F$-stat $\ge$ 16); no exclusion restriction violations; same model for both outcome and treatment take-up.
@@ -997,12 +1016,12 @@ A complete fuzzy RD analysis proceeds through three connected stages: visual dia
 Use Two-Stage Least Squares to estimate the [Local Average Treatment Effect](#sec-local-average-treatment-effects):
 
 1.  First Stage (Predict Treatment Using Cutoff Indicator $Z_i$): $$
-    D_i = \alpha + \beta Z_i + \gamma X_i + \epsilon_i
+    D_i = \alpha + \beta Z_i + \gamma_1 (X_i - c) + \gamma_2 Z_i (X_i - c) + \epsilon_i
     $$
     -   This regression captures how treatment probability changes at the cutoff.
     -   The coefficient $\beta$ measures the **jump in treatment probability** at $X = c$.
 2.  Second Stage (Estimate Outcome Using Predicted Treatment): $$
-    Y_i = \delta + \tau \widehat{D}_i + \lambda X_i + \nu_i
+    Y_i = \delta + \tau \widehat{D}_i + \lambda_1 (X_i - c) + \lambda_2 Z_i (X_i - c) + \nu_i
     $$
     -   The coefficient $\tau$ gives the [LATE](#sec-local-average-treatment-effects), which estimates the treatment effect for compliers.
 
@@ -1049,14 +1068,15 @@ For a valid Sharp RD design, we assume:
     -   The expected outcome given $X$ is **smooth at** $c$ in the absence of treatment: $$
         \lim_{x \uparrow c} E[Y(0) | X = x] = \lim_{x \downarrow c} E[Y(0) | X = x].
         $$
+    -   The same condition must hold for $E[Y(1) | X = x]$, so that the jump is the effect at $X = c$.
     -   This ensures that any observed discontinuity in $E[Y | X]$ at $X = c$ is due to treatment, not pre-existing differences.
 2.  **No Manipulation of the Running Variable**
     -   Agents cannot perfectly sort themselves around the cutoff (e.g., students manipulating test scores to qualify for a scholarship).
     -   This is typically checked using the McCrary density test to detect discontinuities in the density of $X$ at $c$.
-3.  **Local Randomization**
-    -   Near the cutoff, individuals are **as good as randomly assigned** to treatment or control.
+3.  **Local Randomization** (an alternative, stronger assumption)
+    -   Within a small window around the cutoff, individuals are **as good as randomly assigned** to treatment or control. Continuity alone is enough for the effect at the cutoff.
 
-If these conditions hold, the Sharp RD estimator provides an unbiased estimate of the causal effect of treatment.
+If the first two conditions hold, the Sharp RD estimator is consistent for the causal effect of treatment at the cutoff.
 
 ### Estimating the Local Average Treatment Effect
 
@@ -1083,10 +1103,10 @@ $$
 For observations **above** the cutoff $(X \geq c)$:
 
 $$
-Y_i = \gamma + \delta (X_i - c) + \tau D_i + \nu_i.
+Y_i = \gamma + \delta (X_i - c) + \nu_i.
 $$
 
-Here, the coefficient $\tau$ captures the **treatment effect at** $X = c$.
+The **treatment effect at** $X = c$ is the difference between the two intercepts, $\tau = \gamma - \alpha$. Equivalently, it is the coefficient on $D_i$ in a single regression of $Y_i$ on $D_i$, $(X_i - c)$, and $D_i (X_i - c)$.
 
 In practice, we estimate:
 
@@ -1094,7 +1114,7 @@ $$
 \hat{\tau} = \hat{E}[Y | X = c^+] - \hat{E}[Y | X = c^-].
 $$
 
-This can be implemented using [Weighted Least Squares] with observations near the cutoff receiving higher weights.
+This can be implemented using Weighted Least Squares with observations near the cutoff receiving higher weights.
 
 2.  **Global Polynomial Regression**
 
@@ -1115,10 +1135,10 @@ where:
 Instead of assuming a linear or polynomial relationship, a local regression (kernel-based) method estimates:
 
 $$
-E[Y | X = x] = \sum_{i=1}^{n} K_h (X_i - x) Y_i.
+\hat{E}[Y | X = x] = \frac{\sum_{i=1}^{n} K_h (X_i - x) Y_i}{\sum_{i=1}^{n} K_h (X_i - x)}.
 $$
 
-where $K_h$ is a kernel function (e.g., Epanechnikov), and $h$ is the bandwidth.
+where $K_h$ is a kernel function (e.g., Epanechnikov), and $h$ is the bandwidth. The average is computed separately on each side of the cutoff. Because a local average has a large bias at a boundary point, a local linear fit is preferred there.
 
 -   A smaller $h$ captures local variation but increases variance.
 -   A larger $h$ smooths noise but risks bias.
@@ -1196,7 +1216,7 @@ $$
 D_i = b(X_i), \quad \text{where } b(X) \text{ has a kink at } X = c.
 $$
 
-The key identification assumption is that the potential outcome function $E[Y(d) | X]$ is smooth in $X$. Thus, any observed change in the slope of $E[Y | X]$ at $X = c$ can be attributed to the change in $b(X)$.
+The key identification assumption is that the potential outcome function $E[Y(d) | X]$ is smooth in $X$, with a slope that does not change at $c$. Thus, any observed change in the slope of $E[Y | X]$ at $X = c$ can be attributed to the change in $b(X)$.
 
 The causal effect of interest is:
 
@@ -1217,9 +1237,9 @@ If $b(X)$ is known and deterministic, the denominator is non-random, allowing fo
 #### Assumptions for Identification
 
 1.  **Continuity of Potential Outcomes**
-    -   The expected potential outcomes $E[Y(d)|X]$ are smooth in $X$ (no jumps).
+    -   The expected potential outcomes $E[Y(d)|X]$ are continuously differentiable in $X$ at $c$ (no jumps and no kinks).
 2.  **No Manipulation of the Running Variable**
-    -   The density of $X$ is continuous at $X = c$, implying that agents cannot sort themselves based on the kink.
+    -   The density of $X$ is continuously differentiable at $X = c$, so neither its level nor its slope changes there. A kink in the density suggests that agents sort in response to the kink in the policy.
 3.  **First-Stage Validity**
     -   The slope of $b(X)$ must change at $X = c$ (i.e., the kink must exist).
 
@@ -1227,7 +1247,7 @@ If these assumptions hold, $\alpha_{KRD}$ represents the marginal causal effect 
 
 ### Identification in Fuzzy Regression Kink Design {#sec-identification-in-fuzzy-regression-kink-design}
 
-In Fuzzy RKD, the treatment function $D_i$ does not directly follow a deterministic function $b(X)$ but instead exhibits a kink in its probability distribution:
+In Fuzzy RKD, the treatment function $D_i$ does not directly follow a deterministic function $b(X)$ but its conditional mean exhibits a kink:
 
 $$
 E[D | X] \text{ has a kink at } X = c.
@@ -1245,7 +1265,7 @@ where:
 
 -   The numerator measures the kink in the expected outcome.
 
--   The denominator measures the kink in the probability of treatment.
+-   The denominator measures the kink in the expected treatment intensity.
 
 -   The ratio provides a local instrumental variable estimate of the causal effect for compliers.
 
@@ -1269,10 +1289,13 @@ RKD estimation involves three main steps:
 Estimate the left- and right-hand derivatives of $E[Y | X]$:
 
 $$
-\frac{d}{dx}E[Y | X] = \lim_{h \to 0} \frac{E[Y | X = c + h] - E[Y | X = c - h]}{h}.
+\begin{aligned}
+\left.\frac{d}{dx}E[Y | X = x]\right|_{c^+} &= \lim_{h \downarrow 0} \frac{E[Y | X = c + h] - E[Y | X = c]}{h}, \\
+\left.\frac{d}{dx}E[Y | X = x]\right|_{c^-} &= \lim_{h \downarrow 0} \frac{E[Y | X = c] - E[Y | X = c - h]}{h}.
+\end{aligned}
 $$
 
-This can be done using:
+The kink is the difference between the two derivatives. They can be estimated using:
 
 -   Local linear regression on either side of the kink.
 
@@ -1285,10 +1308,13 @@ For [Sharp RKD](#sec-identification-in-sharp-regression-kink-design), the kink i
 For [Fuzzy RKD](#sec-identification-in-fuzzy-regression-kink-design), estimate the kink in $E[D | X]$:
 
 $$
-\frac{d}{dx}E[D | X] = \lim_{h \to 0} \frac{E[D | X = c + h] - E[D | X = c - h]}{h}.
+\begin{aligned}
+\left.\frac{d}{dx}E[D | X = x]\right|_{c^+} &= \lim_{h \downarrow 0} \frac{E[D | X = c + h] - E[D | X = c]}{h}, \\
+\left.\frac{d}{dx}E[D | X = x]\right|_{c^-} &= \lim_{h \downarrow 0} \frac{E[D | X = c] - E[D | X = c - h]}{h}.
+\end{aligned}
 $$
 
-Use local regression or piecewise polynomials to estimate this slope.
+Use local regression or piecewise polynomials to estimate the two slopes and take their difference.
 
 #### Step 3: Compute RKD Estimator
 
@@ -1319,7 +1345,7 @@ where:
 1.  **Assess Covariate Smoothness**
     -   Verify that pre-determined covariates (e.g., age, education) do not exhibit kinks at $X = c$.
 2.  **Check for Manipulation of the Running Variable**
-    -   Perform a McCrary test to ensure the density of $X$ is continuous at $X = c$.
+    -   Perform a McCrary test for a jump in the density of $X$ at $X = c$, and also test for a change in the slope of the density.
 3.  **Placebo Kinks**
     -   Test for spurious kinks at other arbitrary values of $X$.
 4.  **Bandwidth Sensitivity**
@@ -1387,8 +1413,8 @@ To ensure causal identification, we extend the standard RD assumptions:
         $$
 2.  **No Manipulation of the Running Variable**
     -   The density of $X_i$ must be continuous at each $C_i$, ensuring that individuals cannot selectively sort above or below their assigned cutoff.
-3.  **Local Randomization**
-    -   Near each cutoff, units are **as-good-as-randomly assigned** to treatment or control.
+3.  **Local Randomization** (an alternative, stronger assumption)
+    -   Within a small window around each cutoff, units are **as-good-as-randomly assigned** to treatment or control.
 4.  **Independence Across Cutoffs**
     -   The cutoff assignment rule should be exogenous and not correlated with unobserved determinants of $Y$.
 
@@ -1401,14 +1427,14 @@ If these assumptions hold, each cutoff provides a valid local treatment effect e
 A straightforward way to estimate multi-cutoff RD is to include **cutoff fixed effects**:
 
 $$
-Y_i = \alpha + \beta (X_i - C_i) + \tau D_i + \gamma C_i + \epsilon_i.
+Y_i = \alpha_{C_i} + \beta (X_i - C_i) + \tau D_i + \epsilon_i.
 $$
 
 where:
 
--   $\tau$ captures the **average treatment effect across all cutoffs**.
+-   $\tau$ captures a **weighted average of the cutoff-specific effects**, with more weight on cutoffs that have more observations nearby [@cattaneo2016interpreting].
 
--   $C_i$ is included as a **fixed effect** to account for different intercepts across groups.
+-   $\alpha_{C_i}$ is a **cutoff fixed effect** that accounts for different intercepts across groups.
 
 #### Separate RD Estimation for Each Cutoff
 
@@ -1425,7 +1451,7 @@ This approach allows for **heterogeneous treatment effects**.
 To estimate how treatment effects vary with $C_i$, we interact $D_i$ with $C_i$:
 
 $$
-Y_i = \alpha + \beta (X_i - C_i) + \tau D_i + \lambda D_i C_i + \epsilon_i.
+Y_i = \alpha_{C_i} + \beta (X_i - C_i) + \tau D_i + \lambda D_i C_i + \epsilon_i.
 $$
 
 where:
@@ -1436,10 +1462,10 @@ where:
 
 #### Nonparametric Local Estimation
 
-A fully flexible approach estimates $\tau(x, c)$ separately at each cutoff using kernel-based methods:
+A fully flexible approach estimates $\tau(c, c)$, the effect at $x = c$ for units that face cutoff $c$, separately at each cutoff using kernel-based methods:
 
 $$
-\hat{\tau}(c) = \frac{\sum_{i=1}^{n} K_h (X_i - C_i) D_i Y_i}{\sum_{i=1}^{n} K_h (X_i - C_i) D_i} - \frac{\sum_{i=1}^{n} K_h (X_i - C_i) (1 - D_i) Y_i}{\sum_{i=1}^{n} K_h (X_i - C_i) (1 - D_i)}.
+\hat{\tau}(c) = \frac{\sum_{i: C_i = c} K_h (X_i - c) D_i Y_i}{\sum_{i: C_i = c} K_h (X_i - c) D_i} - \frac{\sum_{i: C_i = c} K_h (X_i - c) (1 - D_i) Y_i}{\sum_{i: C_i = c} K_h (X_i - c) (1 - D_i)}.
 $$
 
 where:
@@ -1467,7 +1493,7 @@ where:
 -   Perform a McCrary test separately at each cutoff to check for manipulation:
 
     $$
-    f(X) \text{ should be continuous at } X = C_i.
+    f(x \mid C_i = c) \text{ should be continuous at } x = c.
     $$
 
 -   If discontinuities exist, individuals may be sorting around cutoffs.
@@ -1555,34 +1581,34 @@ To ensure valid causal inference, the multi-score RD framework extends the stand
     -   Ensures that any observed discontinuity in $E[Y | X_1, X_2]$ is attributable to treatment.
 2.  **No Manipulation of Running Variables**
     -   The density of $(X_1, X_2)$ must be continuous at $(C_1, C_2)$.
-    -   No agents should be able to precisely manipulate both scores to cross the threshold.
-3.  **Local Randomization**
-    -   Near $(C_1, C_2)$, units are **as good as randomly assigned** to treatment or control.
+    -   No agents should be able to precisely manipulate their scores to cross the threshold.
+3.  **Local Randomization** (an alternative, stronger assumption)
+    -   Within a small window around $(C_1, C_2)$, units are **as good as randomly assigned** to treatment or control.
 4.  **No Interaction Effects in Running Variables** (optional)
     -   In some models, we assume that the effect of crossing $C_1$ does not depend on $C_2$ and vice versa.
 
-If these assumptions hold, the treatment effect is identified as the discontinuity in $E[Y | X_1, X_2]$ at $(C_1, C_2)$.
+These conditions are written for the corner $(C_1, C_2)$, but treatment changes along a whole boundary. If the first two hold at every point of that boundary, $\tau(x_1, x_2)$ is identified for each $(x_1, x_2)$ with $x_1 = C_1$ and $x_2 \geq C_2$, or with $x_1 \geq C_1$ and $x_2 = C_2$. The effect at each such point is the discontinuity in $E[Y | X_1, X_2]$ across the boundary, and the corner is one of these points.
 
 
 ### Estimation Approaches
 
 #### Local Linear Regression in Two Dimensions
 
-The simplest approach is to estimate separate regressions **on each side of the cutoff in both dimensions**:
+The simplest approach is to estimate separate regressions for **treated and untreated units** near the corner $(C_1, C_2)$:
 
-For observations **below the threshold** $(C_1, C_2)$:
+For untreated observations near the corner, including those above only one of the two thresholds:
 
 $$
 Y_i = \alpha + \beta_1 (X_{1i} - C_1) + \beta_2 (X_{2i} - C_2) + \epsilon_i.
 $$
 
-For observations **above the threshold** $(C_1, C_2)$:
+For treated observations, which are above both thresholds:
 
 $$
-Y_i = \gamma + \delta_1 (X_{1i} - C_1) + \delta_2 (X_{2i} - C_2) + \tau D_i + \nu_i.
+Y_i = \gamma + \delta_1 (X_{1i} - C_1) + \delta_2 (X_{2i} - C_2) + \nu_i.
 $$
 
-The treatment effect $\tau$ is estimated as:
+The treatment effect at the corner is the difference between the two intercepts, $\tau = \gamma - \alpha$, and it is estimated as:
 
 $$
 \hat{\tau} = \hat{E}[Y | X_1 = C_1^+, X_2 = C_2^+] - \hat{E}[Y | X_1 = C_1^-, X_2 = C_2^-].
@@ -1599,8 +1625,10 @@ $$
 A more flexible approach estimates $\tau(x_1, x_2)$ using nonparametric local regression:
 
 $$
-\hat{\tau}(x_1, x_2) = \frac{\sum_{i=1}^{n} K_h (X_{1i} - x_1) K_h (X_{2i} - x_2) D_i Y_i}{\sum_{i=1}^{n} K_h (X_{1i} - x_1) K_h (X_{2i} - x_2) D_i}
-- \frac{\sum_{i=1}^{n} K_h (X_{1i} - x_1) K_h (X_{2i} - x_2) (1 - D_i) Y_i}{\sum_{i=1}^{n} K_h (X_{1i} - x_1) K_h (X_{2i} - x_2) (1 - D_i)}.
+\begin{aligned}
+\hat{\tau}(x_1, x_2) ={}& \frac{\sum_{i=1}^{n} K_h (X_{1i} - x_1) K_h (X_{2i} - x_2) D_i Y_i}{\sum_{i=1}^{n} K_h (X_{1i} - x_1) K_h (X_{2i} - x_2) D_i} \\
+&- \frac{\sum_{i=1}^{n} K_h (X_{1i} - x_1) K_h (X_{2i} - x_2) (1 - D_i) Y_i}{\sum_{i=1}^{n} K_h (X_{1i} - x_1) K_h (X_{2i} - x_2) (1 - D_i)}.
+\end{aligned}
 $$
 
 where:
@@ -1884,10 +1912,10 @@ Four lessons come out of the simulation.
 
 1.  The market comparison overstates the effect by a factor of about `r round(mean(mc[, "market"]) / 0.007, 1)`, because ad budgets follow city distress and city distress spills into the counties around it.
 2.  Restricting to border counties is not enough. With county and year fixed effects, the border-county panel averages `r round(mean(mc[, "border_cty"]), 4)`, still about `r round(mean(mc[, "border_cty"]) / 0.007, 1)` times the truth, because the regional cycle moves a market's city and its outskirts together over time and county fixed effects remove only the level. This is the structure of the household-level regressions in @lee2026bankruptcy, so their identification is weaker than that of the paper's filing result. Border-by-year fixed effects average `r round(mean(mc[, "border_pair"]), 4)`.
-3.  A placebo treatment that co-moves with the real one inherits its effect. Other-industry ads respond to the same city conditions, so on their own they appear to raise filings (`r round(mean(mc[, "placebo_alone"]), 4)` on average) even inside border pairs. Entered jointly with bankruptcy ads, as in the final column of Lee's placebo table, their coefficient is `r round(mean(mc[, "placebo_joint"]), 4)`. A placebo that shows nothing when entered alone is the stronger evidence, and a placebo that shows something alone must be entered jointly before it is read as a failure.
+3.  A placebo treatment that co-moves with the real one inherits its effect. Other-industry ads respond to the same city conditions, so on their own they appear to raise filings (`r round(mean(mc[, "placebo_alone"]), 4)` on average) even inside border pairs. Entered jointly with bankruptcy ads, as in the final column of Lee's placebo table, their coefficient averages `r sprintf("%.4f", mean(mc[, "placebo_joint"]))` across simulations. In the single draw of Table \@ref(tab:rd-border-sim-onedraw) it is $`r sprintf("%.4f", coef(placebo_joint)[["other_ads"]])`$ with a standard error of `r sprintf("%.4f", fixest::se(placebo_joint)[["other_ads"]])`, a reminder that one placebo estimate can reject by chance or because its standard error is too small. A placebo that shows nothing when entered alone is the stronger evidence, and a placebo that shows something alone must be entered jointly before it is read as a failure.
 4.  Pair fixed effects do not remove confounding with a steep spatial gradient. As the regional field shrinks to a scale of a few counties, the border band no longer looks the same on both sides, the border-pair estimate drifts up, and the balance coefficient of an observed distress proxy on ads rises with it. Balance on predetermined local variables is the diagnostic that would catch this, which is why Lee reports it.
 
-On inference, this draw's border-pair standard error is `r round(se_pair[["border"]], 5)` when clustered by border only and `r round(se_pair[["border_and_market"]], 5)` when clustered by border and market. The market-year shock to filings hits every border that market touches, so border-only clustering understates the uncertainty. The gap is modest here because that shock is a small part of the variation in filings, and it grows as the share of outcome variation common to a market grows. With 25 markets two-way clustering is itself approximate, which is one reason real applications need many markets.
+On inference, this draw's border-pair standard error is `r sprintf("%.5f", se_pair[["border"]])` when clustered by border only and `r sprintf("%.5f", se_pair[["border_and_market"]])` when clustered by border and market. Both are well below the standard deviation of `r sprintf("%.4f", sd(mc[, "border_pair"]))` across simulated geographies in Table \@ref(tab:rd-border-sim-mc). That standard deviation also reflects where the markets are placed and what the regional field looks like, which neither clustering choice captures. The market-year shock to filings hits every border that market touches, so border-only clustering understates the uncertainty. The gap is modest here because that shock is a small part of the variation in filings, and it grows as the share of outcome variation common to a market grows. With 25 markets two-way clustering is itself approximate, which is one reason real applications need many markets.
 
 ### Practical Checklist for Border Designs
 
@@ -1901,7 +1929,7 @@ On inference, this draw's border-pair standard error is `r round(se_pair[["borde
 
 ## Free Discontinuity Regression {#sec-free-discontinuity-regression}
 
-Classical regression discontinuity, including [Multi-Cutoff RD](#sec-multi-cutoff-regression-discontinuity-design) and [Multi-Score RD](#sec-multi-score-regression-discontinuity-design), requires the analyst to specify the discontinuity locations in advance. The cutoff $c$ in [Sharp RD](#sec-sharp-regression-discontinuity-design), the cutoff vector $\{C_1, C_2, \ldots\}$ in Multi-Cutoff RD, and the boundary $\{x : X_1 = C_1 \text{ or } X_2 = C_2\}$ in Multi-Score RD are all treated as known. The identification step exploits a discontinuity at a predetermined location.
+Classical regression discontinuity, including [Multi-Cutoff RD](#sec-multi-cutoff-regression-discontinuity-design) and [Multi-Score RD](#sec-multi-score-regression-discontinuity-design), requires the analyst to specify the discontinuity locations in advance. The cutoff $c$ in [Sharp RD](#sec-sharp-regression-discontinuity-design), the cutoff vector $\{C_1, C_2, \ldots\}$ in Multi-Cutoff RD, and the boundary $\{x : (x_1 = C_1, x_2 \geq C_2) \text{ or } (x_1 \geq C_1, x_2 = C_2)\}$ in Multi-Score RD are all treated as known. The identification step exploits a discontinuity at a predetermined location.
 
 In some applications the analyst does not know where the jumps in the conditional expectation surface occur, or how many there are. The treatment may be triggered by a rule that is not transparent, the policy region may have an irregular boundary in covariate space, or the data may be a spatial map on which abrupt changes are visible but not pre-specified. For these settings, @gunsilius2023free develop Free Discontinuity Regression (FDR), a nonparametric estimator that simultaneously smooths the regression surface, segments it into disjoint pieces, and recovers the locations and sizes of jumps without prior knowledge of the discontinuity set.
 
@@ -1911,41 +1939,47 @@ Let $Y_i$ be a scalar outcome observed at a vector of covariates $X_i \in \mathb
 
 FDR estimates these jointly by minimizing a Mumford-Shah-type functional adapted to regression:
 
-$$
-(\hat m, \hat S) \;=\; \arg\min_{m, S} \;\; \sum_{i=1}^n (Y_i - m(X_i))^2 \;+\; \alpha \int_{\mathbb{R}^d \setminus S} \|\nabla m(x)\|^2 \, dx \;+\; \beta \, \mathcal{H}^{d-1}(S),
+\begin{equation}
+\begin{aligned}
+(\hat m, \hat S) \;=\; \arg\min_{m, S} \;\;& \sum_{i=1}^n (Y_i - m(X_i))^2 \\
+&+\; \alpha \int_{\mathbb{R}^d \setminus S} \|\nabla m(x)\|^2 \, dx \;+\; \beta \, \mathcal{H}^{d-1}(S),
+\end{aligned}
 (\#eq:fdr-mumford-shah)
-$$
+\end{equation}
 
 where $\mathcal{H}^{d-1}(S)$ is the $(d-1)$-dimensional Hausdorff measure of $S$ (arc length when $d=2$, surface area when $d=3$), $\alpha > 0$ penalizes wiggliness within each region, and $\beta > 0$ penalizes the total size of the jump set. The three terms balance data fidelity, within-region smoothness, and parsimony of the segmentation.
 
 ### Identification Assumptions
 
-Consistent recovery of $(m, S)$ under (\@ref(eq:fdr-mumford-shah)) requires the data-generating process and the penalty schedule to satisfy a set of regularity conditions [@gunsilius2023free].
+Consistent recovery of $(m, S)$ requires conditions on the design, the regression function, the sampling process, and the penalties. The list below summarizes those of @gunsilius2023free in words.
 
-1.  *Compactness*. The support of $X_i$ is compact, $X_i \in \mathcal{X} \subset \mathbb{R}^d$.
-2.  *Piecewise smoothness*. There exists a finite partition $\{\Omega_1, \ldots, \Omega_K\}$ of $\mathcal{X}$ such that the restriction of $m$ to each $\Omega_k$ extends to a function in a Sobolev space $W^{1,2}$. The number of regions $K$ is finite but unknown.
-3.  *Rectifiable boundary*. The jump set $S$ is closed and $(d-1)$-rectifiable: it is locally the image of a Lipschitz map from $\mathbb{R}^{d-1}$, with finite $\mathcal{H}^{d-1}$-measure. This rules out fractal boundaries.
-4.  *Jump separation*. $\inf_{x \in S} |\jmath(x)| \ge \jmath_{\min} > 0$. Boundaries are detectable only above a noise-dependent threshold; arbitrarily small jumps cannot be separated from regression error in finite samples.
-5.  *Bounded noise*. The conditional noise $\varepsilon_i = Y_i - m(X_i)$ has $\mathbb{E}[\varepsilon_i \mid X_i] = 0$ and $\mathbb{E}[\varepsilon_i^2 \mid X_i] \le \sigma^2 < \infty$, with sub-Gaussian tails sufficing for the rate results.
-6.  *Penalty schedule*. The penalties scale as $\alpha_n = c_\alpha n^{-2/(2+d)}$ and $\beta_n = c_\beta n^{-1/(2+d)}$ as $n \to \infty$. These rates trade variance and bias optimally for $W^{1,2}$ regression with $(d-1)$-rectifiable jump sets; in finite samples both are chosen by cross-validation.
+1.  *Design*. The support $\mathcal{X} \subset \mathbb{R}^d$ of $X_i$ is compact, and the density of $X_i$ is bounded away from zero and infinity on it.
+2.  *Piecewise smoothness*. The function $m$ is bounded and is a special function of bounded variation, which means that it varies only through a gradient and through jumps. The integral of $\|\nabla m\|^2$ and the size $\mathcal{H}^{d-1}(S)$ of the jump set are finite. The number of regions need not be known.
+3.  *Regularity around the jump set*. The function $m$ is Lipschitz on any set that lies at a positive distance from $S$, and $S$ has no isolated points in the sense that every neighborhood of a jump point contains a part of $S$ with positive $\mathcal{H}^{d-1}$-measure.
+4.  *Sampling*. The errors $\varepsilon_i = Y_i - m(X_i)$ have $\mathbb{E}[\varepsilon_i \mid X_i] = 0$. Independent and identically distributed data are covered, and the most recent version of the paper extends the result to correlated errors under mixing and moment conditions.
+5.  *Grid*. The estimator is computed on a grid that becomes finer as $n$ grows, but slowly enough that the number of observations per cell also grows.
+6.  *Penalties*. The paper normalizes the weight on the gradient term to one and puts a weight on the data-fit term instead. The true jump set is recovered when this weight grows without bound while the jump penalty stays fixed. In the notation of (\@ref(eq:fdr-mumford-shah)), both penalties become small relative to the data-fit term. In finite samples both hyperparameters are chosen by minimizing Stein's unbiased risk estimate (SURE).
 
-Under conditions 1 through 6, @gunsilius2023free establish that $\hat S \to S$ in the Hausdorff distance and $\hat m \to m$ uniformly on compact subsets of $\mathcal{X} \setminus S$. The pointwise jump estimator $\hat\jmath(x_0) = \hat m(x_0^+) - \hat m(x_0^-)$ at an interior point $x_0 \in S$ is consistent and asymptotically normal after centering and scaling by an estimator-specific rate.
+Under conditions of this kind, @gunsilius2023free show that the estimated function converges to its population counterpart, and that the population solution recovers both the location of the jump set, in the Hausdorff distance, and the sizes of the jumps. They do not derive a limiting normal distribution for the estimated jump sizes, which is why inference relies on resampling, as described below.
 
 ### Estimation in Practice
 
-Direct minimization of (\@ref(eq:fdr-mumford-shah)) is intractable because $S$ is a free geometric object. Two standard relaxations make the problem solvable.
+Direct minimization of (\@ref(eq:fdr-mumford-shah)) is intractable because $S$ is a free geometric object. @gunsilius2023free solve a convex relaxation that lifts the problem to one higher dimension, and they compute it with a primal-dual algorithm. Two other standard approximations are easier to describe.
 
 *Ambrosio-Tortorelli relaxation*. Replace the jump set $S$ with a continuous edge field $v : \mathcal{X} \to [0, 1]$ that approaches $0$ near jumps and $1$ in smooth regions. The relaxed functional is
 
 $$
-\sum_{i=1}^n (Y_i - m(X_i))^2 \;+\; \alpha \int_{\mathcal{X}} v(x)^2 \, \|\nabla m(x)\|^2 \, dx \;+\; \beta \int_{\mathcal{X}} \left( \epsilon \|\nabla v(x)\|^2 + \tfrac{1}{4\epsilon} (1 - v(x))^2 \right) dx.
+\begin{aligned}
+&\sum_{i=1}^n (Y_i - m(X_i))^2 \;+\; \alpha \int_{\mathcal{X}} v(x)^2 \, \|\nabla m(x)\|^2 \, dx \\
+&\quad +\; \beta \int_{\mathcal{X}} \left( \epsilon \|\nabla v(x)\|^2 + \tfrac{1}{4\epsilon} (1 - v(x))^2 \right) dx.
+\end{aligned}
 $$
 
 @ambrosio1992approximation prove $\Gamma$-convergence to (\@ref(eq:fdr-mumford-shah)) as $\epsilon \to 0$. In code one fixes a small $\epsilon$ and alternates two convex sub-problems: solve for $m$ with $v$ fixed (a weighted ridge regression), then solve for $v$ with $m$ fixed (a quadratic problem in $v$).
 
 *Graph-cut discretization*. Discretize $\mathcal{X}$ on a regular grid of nodes connected by edges. Replace $\int \|\nabla m\|^2$ with $\sum_{(i,j) \in E} w_{ij} (m_i - m_j)^2$ and $\mathcal{H}^{d-1}(S)$ with the total weight of cut edges where $m$ jumps. The resulting problem is a graph-cut problem that admits convex relaxation and is solved with ADMM or alternating-direction proximal splitting. Computational cost scales as $O(n \cdot |\text{grid}| \cdot \text{iterations})$; in $d = 2$ on a $200 \times 200$ grid this is a matter of minutes.
 
-A 1D analog of the FDR objective is the *fused lasso* (also called 1D total-variation denoising), which replaces $\mathcal{H}^{d-1}(S)$ with the $\ell_1$ norm of consecutive differences. The fused lasso is fully convex, has well-developed solvers in the `genlasso` package, and produces the same qualitative output that FDR produces in higher dimensions: a piecewise-constant fit whose jump locations are recovered from the data. The following demonstration uses the 1D problem to make the FDR pipeline concrete.
+A 1D analog of the FDR objective is the *fused lasso* (also called 1D total-variation denoising), which replaces $\mathcal{H}^{d-1}(S)$ with the $\ell_1$ norm of consecutive differences. The fused lasso is fully convex, has well-developed solvers in the `genlasso` package, and produces the same qualitative output that FDR produces in higher dimensions: a piecewise-constant fit whose jump locations are recovered from the data. The $\ell_1$ penalty differs from the FDR penalty in one respect: it depends on the size of the jumps and not only on their number, so it shrinks the estimated jumps. The following demonstration uses the 1D problem to make the FDR pipeline concrete.
 
 ```{r fdr-1d-demo, message=FALSE, warning=FALSE}
 suppressPackageStartupMessages({
@@ -2004,9 +2038,9 @@ data.frame(jump_location = round(jump_locs, 3),
            jump_size     = round(jump_sizes, 2))
 ```
 
-The recovered jump locations cluster near the three true locations ($-1.0, 0.3, 1.4$), and the recovered jump sizes approximate the true sizes ($+2, -3, +1.5$). Figure \@ref(fig:fdr-1d-plot) is the graphical check on the segmentation.
+The recovered jump locations cluster near the three true locations ($-1.0, 0.3, 1.4$), and two of the recovered jump sizes are close to the truth (1.94 against 2, and 1.46 against 1.5). The middle one is $-2.20$ against a true $-3$. The $\ell_1$ penalty shrinks jumps toward zero, and it does so most where a high segment meets a low one, because it pulls the first down and the second up. When the sizes matter, the pieces should be refitted without the penalty once the locations have been selected. Figure \@ref(fig:fdr-1d-plot) is the graphical check on the segmentation.
 
-```{r fdr-1d-plot, message=FALSE, warning=FALSE, fig.cap="One-dimensional free discontinuity regression by fused lasso. The estimated regression function (solid) tracks the truth (dashed), and the recovered jump locations (dotted) sit near the three true breaks, none of which was supplied to the estimator."}
+```{r fdr-1d-plot, message=FALSE, warning=FALSE, fig.cap="One-dimensional free discontinuity regression by fused lasso. The estimated regression function (solid) tracks the truth (dashed), and the recovered jump locations (dotted) sit near the three true breaks, none of which was supplied to the estimator.", fig.alt="Scatter plot of Y against X from minus 2 to 2 with a step-like fitted line. The estimate is near minus 0.6 until X reaches minus 1, jumps to about 1.8, falls to about minus 0.5 at X of 0.3, and jumps to about 1.1 at X of 1.4. Dotted vertical lines mark these three jumps. The dashed true function slopes gently upward within each segment, while the estimate stays nearly flat."}
 plot_df <- data.frame(x = x, y = y, m_true = m_x, m_hat = m_hat)
 
 ggplot(plot_df, aes(x = x)) +
@@ -2020,15 +2054,15 @@ ggplot(plot_df, aes(x = x)) +
   theme_minimal()
 ```
 
-In two dimensions the same pipeline applies with a 2D grid and a graph-cut solver. The estimated jump set $\hat S$ is then a curve (in $d=2$) or a surface (in $d=3$) rather than a finite list of points. The 2D pipeline is the one used by @gunsilius2023free to recover the geographic boundary of internet shutdowns in Africa from nighttime-light data, where the running covariates are latitude and longitude, the outcome is light intensity, and the estimated boundary $\hat S$ traces the spatial extent of the shutdown without being given as an input.
+In two dimensions the same logic applies with a 2D grid and a solver built for that case. The estimated jump set $\hat S$ is then a curve (in $d=2$) or a surface (in $d=3$) rather than a finite list of points. @gunsilius2023free apply FDR in two dimensions to an internet shutdown in the Indian state of Rajasthan in September 2021. The covariates are latitude and longitude, the outcomes are measures of mobile-device signal and of economic activity built from device location data, and the estimated boundary $\hat S$ traces the spatial extent of the shutdown without being given as an input. They estimate that economic activity fell by 25 to 35 percent along the estimated boundary.
 
 ### Inference
 
 Two inferential objects are typically reported. The first is a confidence set for the jump set $\hat S$, expressed as a tube of radius $r$ in the Hausdorff distance such that $\mathbb{P}(d_H(\hat S, S) \le r) \ge 1 - \alpha_\text{level}$. The second is a confidence interval for the jump size $\jmath(x_0)$ at a fixed point $x_0$ on the recovered boundary.
 
-@gunsilius2023free develop randomization-based inference for both. The procedure resamples residuals around the recovered surface, refits FDR on each resample to obtain $\hat S^{(b)}, \hat m^{(b)}$, and constructs percentile-type intervals from the bootstrap distribution of $\hat\jmath^{(b)}(x_0)$. The randomization step accounts for the data-driven choice of $S$, so the intervals are valid after selection. A practical caution: the randomization-based CIs are computationally expensive (each bootstrap replicate requires a full FDR refit) and conservative when the jump-separation condition is close to binding.
+@gunsilius2023free construct confidence bands by subsampling, with a convergence rate that is itself estimated from subsamples of different sizes. They choose subsampling over the bootstrap because the estimator is not smooth, so the usual results that justify the bootstrap need not hold. They also describe a cheaper alternative based on split conformal prediction. A practical caution: subsampling is computationally expensive, because each subsample requires a full FDR refit.
 
-For the 1D fused-lasso analog used above, post-selection inference can be done with the methods in @tibshirani2016exact (R: `selectiveInference`), which give exact conditional CIs for the jump sizes after the lasso path selects the breakpoints.
+For the 1D fused-lasso analog used above, post-selection inference can be done with the methods of @hyun2018exact, who extend the approach of @tibshirani2016exact to the generalized lasso path. They give exact conditional tests and confidence intervals for contrasts such as the change in mean at a selected breakpoint, under Gaussian errors.
 
 ### Robustness Checks {#sec-fdr-robustness-checks}
 
@@ -2056,7 +2090,7 @@ A reference implementation of FDR accompanies @gunsilius2023free as a research c
 Practical pointers for a credible FDR analysis:
 
 1.  Center and scale all coordinates of $X$ before fitting. The penalty $\beta \mathcal{H}^{d-1}(S)$ is scale-dependent and unscaled coordinates produce unstable boundaries.
-2.  Choose $\alpha$ and $\beta$ by cross-validation. Use separate folds within each recovered region rather than uniform-random folds, which mix regions and degrade the smoothness penalty.
+2.  Choose $\alpha$ and $\beta$ by a data-driven criterion such as SURE, and report how the segmentation changes around the selected values.
 3.  Report both the segmentation and the jump-size estimates. The segmentation alone is descriptive; the jump-size estimates with valid confidence intervals are the inferentially interpretable output.
 4.  Visualize $\hat S$ alongside institutional knowledge. A credible FDR analysis usually shows partial alignment with known boundaries plus additional features that the data identify but the analyst did not pre-specify.
 5.  Pair FDR with [Robustness Checks](#sec-fdr-robustness-checks) above before any substantive claim about jump locations.
@@ -2103,13 +2137,13 @@ $$
 
 A critical assumption in RD is that units cannot precisely manipulate their values of $X_i$. If individuals can selectively sort around $c$ (e.g., students altering test scores to qualify for a scholarship), RD estimates become invalid.
 
-To test for manipulation, we estimate the density function of $X$ and test for a discontinuity at $c$:
+To test for manipulation, we estimate the density function $f$ of $X$ on each side of $c$ and test whether the log difference at the cutoff is zero:
 
 $$
-\hat{f}(X) = \lim_{x \uparrow c} f(X) - \lim_{x \downarrow c} f(X).
+\theta = \ln \lim_{x \downarrow c} f(x) - \ln \lim_{x \uparrow c} f(x).
 $$
 
-A significant difference suggests sorting behavior, which violates RD assumptions.
+An estimate of $\theta$ that differs significantly from zero suggests sorting behavior, which violates RD assumptions.
 
 ### Functional Form of the Running Variable
 
@@ -2119,7 +2153,9 @@ The most flexible RD specification includes:
 
 -   A functional form $f(X_i)$ to account for trends.
 
--   An indicator for treatment $D_i$. - An interaction term $D_i f(X_i)$ allowing for different slopes on each side.
+-   An indicator for treatment $D_i$.
+
+-   An interaction term $D_i f(X_i)$ allowing for different slopes on each side.
 
 $$
 Y_i = \alpha_0 + f(X_i) \alpha_1 + I(X_i \geq c) \alpha_2 + f(X_i) I(X_i \geq c) \alpha_3 + u_i.
@@ -2127,7 +2163,7 @@ $$
 
 where:
 
--   $\alpha_2$ captures the treatment effect at $X = c$.
+-   $\alpha_2$ captures the treatment effect at $X = c$, provided that $f(c) = 0$, for example when $f$ is a function of $X_i - c$. Otherwise the jump at the cutoff is $\alpha_2 + f(c) \alpha_3$.
 
 -   $\alpha_3$ tests for differences in slopes across the threshold.
 
@@ -2141,23 +2177,25 @@ $$
 
 Figure \@ref(fig:rd-simple-constant-slope) shows how to visualize the coefficients.
 
-```{r rd-simple-constant-slope, fig.cap='Regression discontinuity design with constant slope.', fig.alt='Line graph illustrating a sharp regression discontinuity', echo=FALSE}
+```{r rd-simple-constant-slope, fig.cap='Regression discontinuity design with constant slope.', echo=FALSE, fig.alt="Diagram of an outcome Y against a running variable X with a vertical line at the cutoff c. A straight line with slope beta 1 starts at intercept beta 0 and rises to the cutoff. It then jumps up by beta 2 and continues with the same slope beta 1."}
 knitr::include_graphics('images/rd1.PNG')
 ```
 
-RD gives you $\beta_2$ (causal effect) of $X$ on $Y$ at the cutoff point
+The coefficient $\beta_2$ is the causal effect of treatment on $Y$ at the cutoff.
 
-In practice, everyone does
+In practice, researchers usually allow the slope to differ on the two sides:
 
-$$ Y_i = \alpha_0 + f(x) \alpha _1 + [I(x_i \ge c)]\alpha_2 + [f(x_i)\times [I(x_i \ge c)]\alpha_3 + u_i $$
+$$ Y_i = \alpha_0 + \alpha_1 X_i + \alpha_2 I(X_i \ge c) + \alpha_3 (X_i - c) I(X_i \ge c) + u_i $$
 
-Figure \@ref(fig:rd-simple-dynamic-slope) shows how to visualize the coefficients when one uses dynamic slope.
+The interaction uses $X_i - c$, so $\alpha_2$ is the jump at the cutoff.
 
-```{r rd-simple-dynamic-slope, fig.cap='Regression discontinuity design with dynamic slope.', fig.alt='Line graph illustrating a sharp regression discontinuity', echo=FALSE}
+Figure \@ref(fig:rd-simple-dynamic-slope) shows how to visualize the coefficients when the slope changes at the cutoff.
+
+```{r rd-simple-dynamic-slope, fig.cap='Regression discontinuity design with dynamic slope.', echo=FALSE, fig.alt="Diagram of an outcome Y against a running variable X with a vertical line at the cutoff c. A straight line with slope alpha 1 starts at intercept alpha 0 and rises to the cutoff. It then jumps up by alpha 2 and continues with the steeper slope alpha 1 plus alpha 3."}
 knitr::include_graphics('images/rd2.PNG')
 ```
 
-where we estimate different slope on different sides of the line. And if you estimate $\alpha_3$ to be no different from 0 then we return to the simple case.
+The slope is $\alpha_1$ below the cutoff and $\alpha_1 + \alpha_3$ above it. If $\alpha_3 = 0$, the model reduces to the simple case.
 
 #### Higher-Order Polynomials
 
@@ -2175,12 +2213,12 @@ $$
 When polynomial models are too restrictive, we use nonparametric local linear regression:
 
 $$
-\hat{E}[Y | X] = \sum_{i=1}^{n} K_h(X_i - c) Y_i.
+(\hat{a}, \hat{b}) = \arg\min_{a, b} \sum_{i: X_i \geq c} K_h(X_i - c) \left[ Y_i - a - b (X_i - c) \right]^2, \qquad \hat{E}[Y | X = c^+] = \hat{a}.
 $$
 
-where:
+The left side is estimated in the same way with the observations below $c$, and $\hat{\tau}$ is the difference between the two intercepts. Here:
 
--   $K_h(X)$ is a kernel function (e.g., Epanechnikov).
+-   $K_h(\cdot)$ is a kernel function (e.g., Epanechnikov).
 
 -   $h$ is the bandwidth, chosen to optimize bias-variance tradeoff.
 
@@ -2202,7 +2240,7 @@ Several methods exist for selecting $h$:
 2.  @imbens2012optimal bandwidth selection:
     -   Balances bias-variance tradeoff.
     -   Often reported in RD studies.
-3.  @cattaneo2019practical robust bandwidth selection:
+3.  @calonico2014robust and @calonico2020optimal robust bandwidth selection and inference:
     -   Focuses on valid inference, not just point estimation.
 
 #### Bandwidth Sensitivity Analysis
@@ -2273,53 +2311,45 @@ RD has been widely applied in marketing research to estimate causal effects of p
 
 1.  **Position Effects in Advertising**
 
-[@narayanan2015position] uses an RD approach to estimate the causal impact of advertisement placement in search engines. Since ad placement follows an auction-based system, a discontinuity occurs where the top-ranked ad receives disproportionately more clicks than lower-ranked ads.
+@narayanan2015position use an RD approach to estimate the causal impact of advertisement placement in search engines. Ad positions are set by an auction score, so the position changes discontinuously when the difference in scores between two adjacent advertisers crosses zero.
 
 Key insights:
 
--   Higher-ranked ads generate more click-throughs, but this does not always translate into higher conversion rates.
+-   Position effects are much smaller than naive comparisons suggest, and they exist only at some positions.
 
--   The RD framework helps distinguish correlation from causation by leveraging the rank cutoff.
+-   The effects are stronger for smaller advertisers and for consumers with little prior experience with the keyword for that advertiser.
 
 2.  **Identifying Causal Marketing Mix Effects**
 
-[@hartmann2011identifying] presents a nonparametric RD estimation approach to identify causal effects of marketing mix variables, such as:
+@hartmann2011identifying present a nonparametric RD estimation approach to identify causal effects of targeted marketing. Firms often target promotions with cutoffs on a customer score, so comparing customers just above and just below such a cutoff isolates the causal effect of the promotion. The two applications are:
 
--   Advertising budgets
+-   Casino e-mail promotions targeted on ranges of expected customer profitability
 
--   Price changes
+-   Direct mail targeted to zip codes on cutoffs of expected response
 
--   Promotional campaigns
-
-By comparing firms just above and below an expenditure threshold, the RD framework isolates the true causal impact of marketing spending on consumer behavior.
+In both cases, the design reveals negative effects of the campaigns that other approaches would have missed.
 
 <!--# Application in Finance: "Balancing External vs. Internal Validity: An Application of Causal Forest in Finance"  -->
 
 ### R Packages for RD Estimation
 
-Table \@ref(tab:rd-packages-in-r) shows key RD [Packages](https://rdpackages.github.io/) in R
+Table \@ref(tab:rd-packages-in-r) lists what each package is for. The first five belong to the [rdpackages](https://rdpackages.github.io/) project and are designed to work together. For most applications `rdrobust` and `rddensity` are enough.
 
-| **Feature**             | **rdd**                 | **rdrobust**                                                     | **rddtools**                                  |
-|---------------|---------------|-------------------------|------------------|
-| **Estimator**           | Local linear regression | Local polynomial regression                                      | Local polynomial regression                   |
-| **Bandwidth Selection** | [@imbens2012optimal]    | [@calonico2014robust; @imbens2012optimal ; @calonico2020optimal] | [@imbens2012optimal]                          |
-| **Kernel Functions**    | Epanechnikov, Gaussian  | Epanechnikov                                                     | Gaussian                                      |
-| **Bias Correction**     | No                      | Yes                                                              | No                                            |
-| **Covariate Inclusion** | Yes                     | Yes                                                              | Yes                                           |
-| **Assumption Testing**  | McCrary Sorting Test    | No                                                               | McCrary Sorting, Covariate Distribution Tests |
+Table: (\#tab:rd-packages-in-r) Choosing an R package for RD analysis.
 
-Table: (\#tab:rd-packages-in-r) Packages in R for RD estimation.
+| Task | Package | What to know before using it |
+|:-----------------------|:-------------|:------------------------------------------|
+| Estimate the effect at the cutoff and plot it | `rdrobust` | Local polynomial fits with robust bias-corrected intervals [@calonico2014robust]. Selects bandwidths that minimize mean squared error or coverage error [@calonico2020optimal]. |
+| Test for manipulation of the running variable | `rddensity` | Compares the density on the two sides of the cutoff without binning the data first. |
+| Treat a narrow window as a randomized experiment | `rdlocrand` | Selects the window and gives randomization-based p-values. |
+| Handle several cutoffs or several scores | `rdmulti` | Relies on `rdrobust` for each cutoff and can pool the estimates. |
+| Plan the sample size | `rdpower` | Reports power, sample size, and the minimum detectable effect. |
+| Run placebo and sensitivity checks in one place | `rddtools` | Includes tests for covariate balance and the McCrary test. Its intervals are not bias-corrected by default. |
+| Replicate older studies | `rdd` | Local linear fits with the bandwidth of @imbens2012optimal and the McCrary test. Removed from CRAN in July 2025, so it has to be installed from the CRAN archive. |
 
-For a detailed comparison, see @thoemmes2017analysis (Table 1, p. 347).
+@thoemmes2017analysis compare `rdd`, `rdrobust`, and `rddtools` in more detail.
 
-#### Specialized RD Packages
-
--   `rddensity`: Tests for discontinuities in the density of the running variable (useful for manipulation/bunching detection).
--   `rdlocrand`: Implements randomization-based inference for RD.
--   `rdmulti`: Extends RD to multiple cutoffs and multiple scores.
--   `rdpower`: Conducts power calculations and sample selection for RD designs.
-
-#### Strengths of `rdrobust`
+The main strengths of `rdrobust` are as follows.
 
 -   Implements local polynomial regression, providing bias correction and robust standard errors.
 -   Uses state-of-the-art bandwidth selection methods.
@@ -2338,18 +2368,20 @@ Setup:
 -   RD estimates the causal impact of the internship program on earnings.
 
 $$
-Y_i = \beta_0 + \beta_1 X_i + \beta_2 W_i + u_i
+Y_i = \beta_0 + \beta_1 D_i + \beta_2 X_i + u_i
 $$
 
 $$
-X_i = 
+D_i = 
 \begin{cases}
-1, W_i \ge c \\
-0, W_i < c
+1, & X_i \ge c \\
+0, & X_i < c
 \end{cases}
 $$
 
-We simulate 100 observations, where GPA is the forcing variable and career success depends on GPA and the treatment effect.
+Here $X_i$ is GPA, $D_i$ is the internship, and $c = 3.5$.
+
+We simulate 100 observations, where GPA is the forcing variable and career success depends on GPA and the treatment effect. The true effect is 10.
 
 ```{r, message=FALSE}
 # Set seed for reproducibility
@@ -2372,12 +2404,13 @@ data <- rdd_data(future_success, GPA, cutpoint = 3.5)
 
 Figure \@ref(fig:rd-plot-gpa-future-success) shows the scatter plot of GPA and Future Success.
 
-```{r rd-plot-gpa-future-success, fig.cap='Binned scatter plot of GPA and future success with threshold at 3.5.', fig.alt='Scatter plot with GPA on the x-axis and future success on the y-axis. Red dots show average outcomes in GPA bins. A vertical dashed line at GPA = 3.5 marks a potential threshold. The data trend appears to rise steadily, with a sharp increase in future success for GPAs just above the cutoff.'}
+```{r rd-plot-gpa-future-success, fig.cap='Binned scatter plot of GPA and future success with threshold at 3.5.', fig.alt='Scatter plot of future success on the vertical axis against GPA on the horizontal axis. Red dots show average outcomes in GPA bins. A vertical dashed line at GPA = 3.5 marks a potential threshold. The data trend appears to rise steadily, with a sharp increase in future success for GPAs just above the cutoff.'}
 # Plot RD scatterplot
+par(col.sub = "transparent")  # hide the default subtitle
 plot(data, col = "red", cex = 0.5, xlab = "GPA", ylab = "Future Success")
 ```
 
-We estimate the Sharp RD treatment effect using local linear regression:
+We first estimate the Sharp RD treatment effect with a global linear regression that uses all observations and one common slope. A local estimate follows below.
 
 ```{r}
 # Estimate the sharp RDD model
@@ -2387,16 +2420,26 @@ rdd_mod <- rdd_reg_lm(rdd_object = data, slope = "same")
 summary(rdd_mod)
 ```
 
-Figure \@ref(fig:rd-binned-rd-plot-gpa-future-success) plots the RD regression line with binned observations:
+Figure \@ref(fig:rd-binned-rd-plot-gpa-future-success) plots binned averages with a linear fit on each side of the cutoff:
 
-```{r rd-binned-rd-plot-gpa-future-success, fig.cap='Coarse binned regression discontinuity plot of GPA and future success.', fig.alt='Line plot of GPA versus future success with four coarse bins. A dashed vertical line at GPA = 3.5 marks the cutoff. A sharp jump in the fitted line is visible at the cutoff, indicating a possible treatment effect. The x-axis spans 0 to 4 GPA, and the y-axis ranges from 14 to 28 in future success.'}
-# Plot RD regression
-plot(rdd_mod, cex = 0.5, col = "red", xlab = "GPA", ylab = "Future Success")
+```{r rd-binned-rd-plot-gpa-future-success, fig.cap='Regression discontinuity plot of GPA and future success with binned averages and a linear fit on each side of the cutoff.', fig.alt='Scatter plot of binned averages of future success against GPA from 0 to 4, with a vertical line at the cutoff of 3.5. A fitted line rises from about 10 at a GPA of 0 to about 17 just below the cutoff. It jumps to about 26.5 at the cutoff and reaches about 28 at a GPA near 4.'}
+# Plot binned averages with a linear fit on each side
+gpa_plot <- rdrobust::rdplot(
+    y = future_success,
+    x = GPA,
+    c = 3.5,
+    p = 1,
+    x.label = "GPA",
+    y.label = "Future Success",
+    title = ""
+)
 ```
 
-We verify whether results hold under different bandwidths and functional forms:
+We compare the global fit, 9.80, with a local estimate at the data-driven bandwidth and with a quadratic specification. The local estimate, 12.84, is far noisier because only 19 observations fall inside the bandwidth, but its robust confidence interval, from 7.68 to 19.65, contains the true effect of 10. The quadratic specification gives 9.14.
 
 ##### Varying the Bandwidth
+
+The next call lets `rdrobust` choose the bandwidth from the data and reports the estimate with a robust confidence interval.
 
 ```{r}
 # Using rdrobust for robust estimation
@@ -2408,14 +2451,18 @@ summary(rd_out)
 
 ```
 
-##### McCrary Test for Manipulation
+##### Density Test for Manipulation
+
+The density of GPA should be smooth at the cutoff if students cannot sort around it.
 
 ```{r}
 library(rddensity)
 
 # Check for discontinuities in GPA distribution
-rddensity(GPA, c = 3.5)
+summary(rddensity(GPA, c = 3.5))
 ```
+
+The test does not reject continuity of the density at the cutoff ($T = -0.24$, $p = 0.81$).
 
 ##### Polynomial Functional Forms
 
@@ -2438,9 +2485,9 @@ Occupational licensing is a form of labor market regulation that requires worker
     -   Licensing requirements impose costs on potential entrants, reducing labor supply.
     -   This creates frictions in the market, potentially leading to inefficiencies.
 
-@bowblis2021occupational investigates this tradeoff using a [Fuzzy RD](#sec-fuzzy-regression-discontinuity-design) based on a threshold rule:
+@bowblis2021occupational investigate this tradeoff using a [Fuzzy RD](#sec-fuzzy-regression-discontinuity-design) based on a threshold rule:
 
--   Nursing homes with 120 or more beds are required to hire a certain fraction of licensed/certified workers.
+-   Nursing homes with more than 120 beds are required to employ a full-time qualified social worker.
 
 -   The study examines whether this policy improves quality of care or merely restricts labor market competition.
 
@@ -2481,7 +2528,7 @@ $$
 
 where:
 
--   $I(Bed \geq 121)$ = Indicator for treatment eligibility (having at least 120 beds).
+-   $I(Bed \geq 121)$ = Indicator for being subject to the requirement (having more than 120 beds).
 
 -   $f(Size_{ist})$ = Flexible functional form of facility size.
 
@@ -2501,7 +2548,7 @@ This model estimates discontinuities in quality outcomes at the 120-bed threshol
 
 Unlike a [Sharp RD](#sec-sharp-regression-discontinuity-design), treatment is not fully determined at the cutoff:
 
--   Some facilities with fewer than 120 beds voluntarily hire licensed workers.
+-   Some facilities with 120 or fewer beds voluntarily hire licensed workers.
 
 -   Some facilities with more than 120 beds may not comply fully.
 
@@ -2514,20 +2561,20 @@ Thus, the RD framework must be modified:
 <!-- -->
 
 2.  Panel Data Implications:
-    -   Fixed-effects models are not preferred in RD, as they are lower in the causal inference hierarchy.
+    -   Unit fixed effects are not needed for identification in RD, because the comparison at the cutoff already balances unit characteristics [@lee2010regression].
     -   RD typically excludes pre-treatment periods, whereas fixed-effects require before-and-after comparisons.
 3.  Variation in Facility Size:
-    -   Hospitals rarely change bed capacity, so including hospital-specific fixed effects removes variation necessary for RD estimation.
+    -   Nursing homes rarely change bed capacity, so including facility fixed effects removes variation necessary for RD estimation.
 
 ------------------------------------------------------------------------
 
 #### Instrumental Variable Approach
 
-To correct for endogeneity, we use a two-stage least squares IV approach, where the running variable serves as an instrument for treatment intensity.
+To correct for endogeneity, we use a two-stage least squares IV approach, where the indicator for crossing the 120-bed threshold serves as an instrument for treatment intensity. The running variable itself is a control.
 
 ##### Stage 1: First-Stage Regression
 
-Estimate the probability of hiring licensed workers based on the 120-bed threshold:
+Estimate how the staffing of licensed workers changes at the 120-bed threshold:
 
 $$
 \begin{aligned}\text{QSW}_{ist} = \alpha_0 &+ \alpha_1 \mathbb{1}(\text{Bed}_{ist} \geq 121) + \alpha_2 f(\text{Size}_{ist}) \\&+ \alpha_3 f(\text{Size}_{ist}) \times \mathbb{1}(\text{Bed}_{ist} \geq 121) \\&+ X_{it}'\delta + \gamma_s + \theta_t + \epsilon_{ist}\end{aligned}
@@ -2535,7 +2582,7 @@ $$
 
 where:
 
--   $QSW_{ist}$ = Predicted proportion of licensed workers at facility $i$ in state $s$ at time $t$.
+-   $QSW_{ist}$ = Observed proportion of licensed workers (qualified social workers) at facility $i$ in state $s$ at time $t$.
 
 ##### Stage 2: Second-Stage Regression
 
@@ -2547,14 +2594,14 @@ $$
 
 where:
 
--   $\hat{QWS}_{ist}$ = Instrumented proportion of licensed workers.
+-   $\widehat{\text{QSW}}_{ist}$ = Instrumented proportion of licensed workers.
 
 -   $\gamma_1$ = Causal effect of certified staffing on quality outcomes.
 
 ##### Key Observations
 
--   The larger the discontinuity at 120 beds, the closer $\gamma_1 \approx \beta_1$.
--   The ITT effect ($\beta_1$) will always be weaker than the [local average treatment effect](#sec-local-average-treatment-effects) ($\gamma_1$).
+-   At the cutoff, the ITT effect is the product of the first stage and the [local average treatment effect](#sec-local-average-treatment-effects), $\beta_1 = \alpha_1 \gamma_1$.
+-   The ITT effect ($\beta_1$) is therefore weaker than $\gamma_1$ whenever $|\alpha_1| < 1$, and the closer the first-stage jump $\alpha_1$ is to one, the closer the two are.
 
 ------------------------------------------------------------------------
 
@@ -2562,9 +2609,10 @@ where:
 
 1.  **Bunching at Round Numbers**:
     -   Density plots typically show facilities clustering at every 5-bed increment.
-    -   If manipulation occurs, we expect underrepresentation at 130 beds.
+    -   If facilities manipulate their size to avoid the rule, we expect excess mass at 120 beds and missing mass just above it.
 2.  **Clustering Standard Errors**:
-    -   Due to limited unique mass points (facilities at specific sizes), errors should be clustered by mass point instead of individual facilities.
+    -   With a limited number of mass points (facilities at specific sizes), clustering by the running variable is common. @kolesar2018inference show that it does not protect against misspecification of the regression function and that the resulting confidence intervals can cover poorly. They recommend honest confidence intervals instead.
+    -   Facilities are observed repeatedly, so standard errors should also allow for dependence within a facility.
 3.  **Noncompliance and Selection Bias**:
     -   Fuzzy RD requires that we do not drop non-compliers (as it would introduce selection bias).
     -   However, we can drop manipulators if there is clear evidence of behavioral bias (e.g., preference for round numbers).
@@ -2576,8 +2624,6 @@ where:
 <!-- Replication available at: [Philipp Leppert](https://rpubs.com/phle/r_tutorial_regression_discontinuity_design). -->
 
 <!-- Data available at: [OpenICPSR](https://www.openicpsr.org/openicpsr/project/113550/version/V1/view?flag=follow&pageSize=100&sortOrder=(?title)&sortAsc=true). -->
-
-------------------------------------------------------------------------
 
 <!-- ### Additional RD Applications -->
 
@@ -2597,23 +2643,23 @@ The framework subsumes two related but distinct designs. In the **dose-response 
 
 ### Identifying Strategies
 
-The two leading identification frameworks in this space come from @dong2015identifying and @caetano2023regression, and they make different but complementary assumptions.
+Two identification results are especially useful here. @dong2015identifying study how a treatment effect changes with the threshold, and @caetano2023regression study several treatment levels at one threshold. They answer different questions and rest on different assumptions.
 
-@dong2015identifying study the case in which the policy threshold itself changes (for instance, an eligibility cutoff moves from one income level to another) and the parameter of interest is the marginal effect of moving the threshold. The identifying argument is that, even though the new cutoff is not a discontinuity in any single dataset, the *change* in the cutoff acts like a continuous-treatment intervention whose effect can be recovered by comparing the level effects estimated at the old and new thresholds. The estimand is informative for policy questions in which the analyst wants to know "how much would the program effect change if we relaxed the eligibility rule," a counterfactual that the classical sharp-RD estimand cannot answer.
+@dong2015identifying consider a binary treatment and ask how its effect would change if the threshold moved slightly, using data from a single threshold that never moves. They show that the derivative of the treatment effect with respect to the running variable at the cutoff, the treatment effect derivative (TED), is nonparametrically identified. In a sharp design it is the change at the cutoff in the slope of $E[Y \mid X]$. Under a local policy invariance assumption, which says that a small move of the threshold does not by itself change the effect for units at a given score, the TED equals the marginal threshold treatment effect. The estimand is informative for policy questions in which the analyst wants to know "how much would the program effect change if we relaxed the eligibility rule," a counterfactual that the classical sharp-RD estimand cannot answer.
 
-@caetano2023regression develop a more general framework that handles multivalued treatments determined by the running variable, including the dose-response special case. The identifying assumption replaces continuity of the conditional expectation of the potential outcomes at the cutoff with continuity of an entire family of conditional expectations indexed by the treatment level. Under this assumption the estimand is a dose-specific local average treatment effect, and the estimator is a local-polynomial regression that interacts the running variable with the treatment level. The framework recovers the classical sharp-RD estimand as a special case (when the treatment is binary) and the fuzzy-RD estimand as another (when the treatment is binary and partially compliant), while also accommodating the multivalued case directly.
+@caetano2023regression study a multivalued treatment at a single cutoff. One cutoff gives one jump in the outcome, which cannot identify several treatment effects by itself. The paper uses covariates to solve this. If the first-stage discontinuities vary across covariate values while the local average treatment effects do not vary along some of those covariates, the marginal effect of each treatment level is identified. The estimator is a two-stage least squares regression in which covariates supply the additional first-stage variation. With a binary treatment the problem disappears, and the ratio of the jump in the outcome to the jump in the treatment is the usual fuzzy RD estimand.
 
-The @cattaneo2016interpreting and @cattaneo2021extrapolating multi-cutoff machinery, developed in Section \@ref(sec-multi-cutoff-regression-discontinuity-design), is the third leg of the design space. When the dose is discrete and the policy rule is implemented through several cutoffs (one per dose level), the multi-cutoff estimator pools across cutoffs to recover the dose-response curve. The pooling assumption is non-trivial: it requires that the local treatment effect at each cutoff identifies the same underlying causal parameter, which fails if the marginal compliers at different cutoffs are systematically different units.
+The @cattaneo2016interpreting and @cattaneo2021extrapolating multi-cutoff machinery, developed in Section \@ref(sec-multi-cutoff-regression-discontinuity-design), is the third leg of the design space. When the dose is discrete and the policy rule is implemented through several cutoffs (one per dose step), the jump at each cutoff identifies the effect of that step for units at that cutoff. Chaining the steps into one dose-response curve requires a non-trivial assumption: the effect of a given step must not depend on the running variable, which fails if the units at different cutoffs are systematically different. Pooling the jumps into one number averages different steps and does not deliver a curve.
 
 ### Estimands
 
 In the dose-response setting with continuous treatment intensity, the natural estimand is the **marginal dose-response at the cutoff**:
 
 $$
-\theta(c) = \lim_{x \downarrow c} \frac{\partial}{\partial d} \mathbb{E}[Y \mid X = x, D = d(x)],
+\theta(c) = \left. \frac{\partial}{\partial d} \mathbb{E}[Y(d) \mid X = c] \right|_{d = d(c)},
 $$
 
-where $d(x)$ is the deterministic dose function of the running variable. The estimand captures how the average outcome would change if every unit at the cutoff received a marginally higher dose. The classical sharp-RD estimand is the special case where $d(x)$ jumps from zero to one at the cutoff.
+where $d(x)$ is the deterministic dose function of the running variable. The estimand captures how the average outcome would change if every unit at the cutoff received a marginally higher dose. When $d(x)$ is a known function with a kink at $c$, it is identified by the ratio of slope changes in Section \@ref(sec-regression-kink-design). When the dose instead jumps at the cutoff, RD identifies the average effect of that discrete change in dose, and the classical sharp-RD estimand is the case of a jump from zero to one.
 
 In the multivalued-treatment setting, the natural estimand is the set of **dose-specific level effects**:
 
@@ -2625,7 +2671,7 @@ evaluated for each dose level $d$ in the support of the treatment. Reported toge
 
 ### Estimation in Practice
 
-We work through the estimation in two passes. The first pass implements the multi-cutoff dose-response by hand using only base R, so that the per-cutoff local-linear logic is visible. The second pass calls the published `rdmulti` and `rdrobust` packages on the same data.
+We work through the estimation in two passes. The first pass implements the multi-cutoff dose-response by hand using only base R, so that the per-cutoff local-linear logic is visible. The second pass shows the corresponding call to the published `rdmulti` package, which relies on `rdrobust`.
 
 ##### Demonstration: dose-specific local-linear RD from scratch
 
@@ -2683,7 +2729,7 @@ The table reports the estimated jump at each cutoff. The jump at $X = 0$ identif
 
 The dose-specific level effects can be plotted directly:
 
-```{r rd-multi-plot, fig.cap="Multi-cutoff RD: estimated jumps at each cutoff. The first cutoff identifies the marginal effect of dose 1 over dose 0; the second cutoff identifies the marginal effect of dose 2 over dose 1. The dose-response is concave (diminishing marginal returns), which the per-cutoff estimates recover.", fig.width=6, fig.height=4}
+```{r rd-multi-plot, fig.cap="Multi-cutoff RD: estimated jumps at each cutoff. The first cutoff identifies the marginal effect of dose 1 over dose 0; the second cutoff identifies the marginal effect of dose 2 over dose 1. The dose-response is concave (diminishing marginal returns), which the per-cutoff estimates recover.", fig.width=6, fig.height=4, fig.alt="Two point estimates with vertical confidence intervals. At cutoff 0 the effect is about 0.63, with an interval from 0.52 to 0.74. At cutoff 10 it is about 0.31, with an interval from 0.21 to 0.42. Both intervals lie above zero and they do not overlap."}
 ggplot(rd_table, aes(x = factor(cutoff), y = est)) +
   geom_pointrange(aes(ymin = ci_lo, ymax = ci_hi)) +
   geom_hline(yintercept = 0, linetype = "dotted") +
@@ -2698,7 +2744,7 @@ Figure \@ref(fig:rd-multi-plot) shows two point estimates with their 95% confide
 
 ##### Production: `rdmulti` and `rdrobust`
 
-For production work the published `rdmulti` package by Cattaneo, Titiunik, and Vazquez-Bare implements both cutoff-specific and pooled estimators, with proper bias-corrected robust standard errors via the underlying `rdrobust` engine [@calonico2014robust]. The user passes the data, the running variable, the cutoffs, and the cutoff assignment, and the package handles bandwidth selection (using the @cattaneo2016interpreting multi-cutoff conventions), kernel weighting, and inference.
+For production work the published `rdmulti` package by Cattaneo, Titiunik, and Vazquez-Bare implements both cutoff-specific and pooled estimators, with robust bias-corrected inference via the underlying `rdrobust` engine [@calonico2014robust]. The function depends on the design. When different units face different cutoffs, `rdmc()` takes the outcome, the running variable, and a variable that records the cutoff of each unit. When every unit faces all the cutoffs, as here, the cutoffs are cumulative and `rdms()` takes the vector of cutoffs. Both functions handle bandwidth selection, kernel weighting, and inference.
 
 ```{r rdmulti-pipeline, eval=FALSE}
 # install.packages(c("rdmulti", "rdrobust"))
@@ -2706,41 +2752,31 @@ For production work the published `rdmulti` package by Cattaneo, Titiunik, and V
 library(rdmulti)
 library(rdrobust)
 
-# Cutoff-specific RD: estimate the level jump at each cutoff separately.
-res_each <- rdmc(
-  Y       = Y,
-  X       = X,
-  C       = ifelse(X < 10, 0, 10),  # which cutoff each unit faces
-  cvar    = c(0, 10)
+# Cumulative cutoffs: every unit faces both cutoffs, so use rdms().
+# Each row of rangemat gives the range of X used for one cutoff, so that
+# neither comparison reaches across the other cutoff.
+res_each <- rdms(
+  Y        = Y,
+  X        = X,
+  C        = c(0, 10),
+  rangemat = rbind(c(-Inf, 10), c(0, Inf))
 )
-summary(res_each)
-
-# Pooled estimate of the dose-response across cutoffs.
-res_pool <- rdms(
-  Y       = Y,
-  X       = X,
-  C       = ifelse(X < 10, 0, 10),
-  cvar    = c(0, 10),
-  pooled_opt = "uniform"
-)
-summary(res_pool)
+# rdms() prints its results table when it is called.
 ```
 
-The `summary(res_each)` output is a table with one row per cutoff, reporting the cutoff-specific RD coefficient, robust standard error, bias-corrected 95% confidence interval, and the optimal bandwidth chosen by the @calonico2014robust MSE-minimizing rule. The right way to read it is the same as for the from-scratch table above: scan for cutoffs where the effect is statistically distinguishable from zero, look for the dose-response shape, and compare the bandwidth used at each cutoff (large differences in bandwidth signal that the running-variable density is uneven across the dose range).
+The call prints a table with one row per cutoff, reporting the cutoff-specific RD coefficient, the robust p-value, the robust bias-corrected 95% confidence interval, the MSE-optimal bandwidth on each side, and the number of observations inside it. The two jumps are the steps of the dose-response. The right way to read it is the same as for the from-scratch table above: scan for cutoffs where the effect is statistically distinguishable from zero, look for the dose-response shape, and compare the bandwidth used at each cutoff (large differences in bandwidth can reflect differences in curvature, noise, or the density of the running variable near each cutoff).
 
-The `summary(res_pool)` output is a single pooled estimate that aggregates the cutoff-specific effects under a uniform-pooling assumption (each cutoff carries the same weight). The pooled object is the right summary when the analyst believes the per-cutoff local effects identify the same underlying parameter; the disaggregated `res_each` object is the right summary when they do not. The placebo diagnostic recommended by @cattaneo2021extrapolating is to drop one cutoff at a time and re-pool: instability in the pooled estimate is evidence that the per-cutoff effects are heterogeneous and should be reported separately.
+With non-cumulative cutoffs, `rdmc()` also reports two summary rows: a weighted average of the cutoff-specific effects and a pooled estimate from one fit on the normalized score. Neither gives each cutoff the same weight. Cutoffs with more observations nearby count for more. A pooled number is a useful summary when the cutoff-specific effects identify the same underlying parameter. When they do not, the separate estimates should be reported. A simple check is to drop one cutoff at a time and pool again: a pooled estimate that moves a lot is evidence that the effects differ across cutoffs. With several cutoffs it is also possible to extrapolate effects away from a cutoff, under a common-trends type of assumption [@cattaneo2021extrapolating].
 
-For the continuous-dose case in which the policy threshold itself shifts, the @dong2015identifying estimator can be implemented directly by running two `rdrobust` estimations (one at the old cutoff, one at the new cutoff in a separate dataset or sub-period) and reporting their difference as the marginal-threshold effect.
+To learn how the effect would change if the threshold moved slightly, the @dong2015identifying estimator can be implemented with one call at the existing cutoff that estimates the jump in the first derivative, `rdrobust(y, x, c = c0, deriv = 1, p = 2)`. In a sharp design this jump is the treatment effect derivative. A fuzzy design also needs the change in the slope of the treatment probability.
 
-For the multivalued-treatment case under the @caetano2023regression framework, no canonical CRAN package implements the estimator at the time of writing; the authors' replication code and supplementary materials provide reference implementations.
+For the multivalued-treatment case under the @caetano2023regression framework, the estimator is a two-stage least squares regression on observations near the cutoff, so standard IV software such as `fixest` can be used, including its standard errors and tests.
 
 ### Diagnostics
 
-The diagnostics from the [Assumptions for RD Validity](#sec-assumptions-for-rd-validity) section all carry over and gain an additional requirement: continuity must hold for the conditional expectation of the potential outcome at *each dose level*, not only on average across doses. The natural diagnostic is to plot the running variable against the outcome separately for each dose level and inspect the smoothness of each curve at the cutoff. A jump in one dose-specific curve but not in another is a red flag that the multivalued-treatment identifying assumption is being violated.
+The diagnostics from the [Assumptions for RD Validity](#sec-assumptions-for-rd-validity) section all carry over and gain an additional requirement: continuity must hold for the conditional expectation of the potential outcome at *each dose level*, not only on average across doses. This cannot be checked directly, because each dose is observed on only one side of the cutoff when the score determines the dose. The indirect checks are the usual ones, applied at every cutoff: smoothness of predetermined covariates and of the density of the running variable. In the design of @caetano2023regression, the first-stage discontinuities should also be shown to vary across covariate values, and the overidentification test should be reported when it is available.
 
 The @mccrary2008manipulation density test should be re-run with attention to the dose distribution: a continuous-dose function $d(x)$ in which units near the cutoff systematically misreport their running variable to qualify for a more generous dose breaks the design in the same way that manipulation breaks classical sharp RD, only the symptom is asymmetric piling at specific dose-eligibility thresholds rather than at a single binary cutoff.
-
-A pooling-validity placebo, recommended by @cattaneo2021extrapolating, is to estimate the dose-response curve on the full sample and again on subsamples that exclude one cutoff at a time. A pooled estimate that is unstable to dropping individual cutoffs is evidence that the local treatment effects at different cutoffs are not identifying the same underlying parameter, in which case the dose-specific estimates should be reported instead of the pooled curve.
 
 ------------------------------------------------------------------------
 
@@ -2750,12 +2786,12 @@ Among the quasi-experimental designs covered in this book, RD stands out for how
 
 The flip side is that RD is easy to misapply in ways that are hard to detect once the analysis is written up. The design rewards care in three places in particular: the running variable, the cutoff, and the neighborhood around it.
 
-The running variable must be genuinely continuous and measured on both sides of the cutoff with similar density. A pileup of observations just below or just above $c$ is the classic sign that subjects are manipulating their scores to sort themselves onto one side, grade inflation to clear a scholarship threshold, income shading to qualify for a benefit, strategic timing around a program start date. When manipulation is present, the continuity assumption does not hold, and any RD estimate is contaminated by selection. A density test (McCrary or Cattaneo-Jansson-Ma) is the first diagnostic; a placebo analysis on pre-determined covariates is the second.
+The running variable must be genuinely continuous and measured on both sides of the cutoff with similar density. A pileup of observations just below or just above $c$ is the classic sign that subjects are manipulating their scores to sort themselves onto one side, through grade inflation to clear a scholarship threshold, income shading to qualify for a benefit, or strategic timing around a program start date. When manipulation is present, the continuity assumption does not hold, and any RD estimate is contaminated by selection. A density test [@mccrary2008manipulation; @cattaneo2020simple] is the first diagnostic; a placebo analysis on pre-determined covariates is the second.
 
 The cutoff must be institutional, not analyst-chosen. If the threshold was picked after looking at the outcome, the design collapses into specification search.
 
 The neighborhood, the bandwidth $h$, is where most disputes live. A very narrow window gives precise local identification but noisy estimates. A wider window pulls in heterogeneity from units far from the cutoff. Report multiple bandwidths (the data-driven optimum plus narrower and wider windows), multiple polynomial orders, and the @calonico2014robust bias-corrected standard errors. A coefficient that is stable across these choices is much more credible than one that flips sign when the window widens.
 
-Two further warnings. First, the RD estimand is a LATE *at* the cutoff. Extrapolating to units far from $c$ requires either additional assumptions (constant treatment effect) or parametric specifications that reintroduce exactly the modeling dependence RD was designed to avoid. Second, Fuzzy RD inherits every weak-instrument pathology from [Instrumental Variables chapter](#sec-instrumental-variables): if the jump in treatment probability at the cutoff is small, the ratio estimator becomes unstable no matter how precise the reduced form looks.
+Two further warnings. First, the RD estimand is a LATE *at* the cutoff. Extrapolating to units far from $c$ requires either additional assumptions (constant treatment effect) or parametric specifications that reintroduce exactly the modeling dependence RD was designed to avoid. Second, Fuzzy RD inherits every weak-instrument pathology from the [Instrumental Variables chapter](#sec-instrumental-variables): if the jump in treatment probability at the cutoff is small, the ratio estimator becomes unstable no matter how precise the reduced form looks.
 
 When RD fits the application, it is often the most credible design available. When the cutoff is blurry, manipulable, or weakly predictive of treatment, reach instead for a design that makes its assumptions work harder, [DiD](#sec-difference-in-differences) if panel structure is available, [matching](#sec-matching-methods) if covariate richness is the main asset.

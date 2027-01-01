@@ -33,7 +33,7 @@ A *share-shift variant* lags the shares to ensure they are predetermined relativ
 
 $$Z_{it}^{(L)} = \sum_{k} \tilde s_{ik,t-L}\, g_{kt}.$$
 
-When $L > 0$ the design is colloquially called a share-shift Bartik IV [@borusyak2025practical]. Because the shares evolve over time, $Z_{it}^{(L)}$ is not collinear with unit fixed effects, so identification survives long panels where the conventional one-time-share Bartik would be swept out. Common choices are $L \in \{5, 10\}$ years in annual data.
+When $L > 0$ the design is colloquially called a share-shift Bartik IV [@borusyak2025practical]. Both versions vary over time through the shocks, so both can be used with unit fixed effects. Lagged, updated shares track current exposure more closely, which can strengthen the first stage, but they may respond to earlier shocks, which is the reason to prefer shares fixed at a baseline. Common choices are $L \in \{5, 10\}$ years in annual data.
 
 Estimation is two-stage least squares:
 
@@ -64,7 +64,7 @@ $$\mathbb{E}[u_i \mid s_{i1}, \dots, s_{iK}] = 0,$$
 
 so that, conditional on baseline composition, units differently exposed would have followed parallel paths. The design is then equivalent to an overidentified IV using the $K$ shares themselves as instruments, with $g$-driven weights. This path is appropriate when shares are *tailored* to the treatment, the canonical example being the lagged Cuban share in @card1990impact that interacts with the Mariel boatlift. Share exogeneity does *not* require that shares are unaffected by outcomes; it requires that they are uncorrelated with the *residual* in a regression of outcomes on the treatment.
 
-**Relevance, stability, linearity.** Both paths additionally require $\text{Var}(Z_{it}) > 0$ and a non-trivial first-stage $F$. The exclusion restriction implicitly assumes the shocks $g_{kt}$ affect $Y_{it}$ only through the share-weighted aggregate $D_{it}$, ruling out contemporaneous general-equilibrium feedback through other channels. Finally, the construction is linear in the shares: nonlinear exposure-response generates bias unless modelled directly.
+**Relevance, stability, linearity.** Both paths additionally require $\text{Var}(Z_{it}) > 0$ and a non-trivial first-stage $F$. The exclusion restriction implicitly assumes the shocks $g_{kt}$ affect $Y_{it}$ only through the share-weighted aggregate $D_{it}$, ruling out contemporaneous general-equilibrium feedback through other channels. Finally, the construction is linear in the shares: nonlinear exposure-response generates bias unless modeled directly.
 
 #### Equivalence to Shock-Level IV
 
@@ -141,7 +141,7 @@ reveals a mechanical component $\mu S_i$ proportional to total exposure. If $S_i
 
 #### Large-K Asymptotics and Inference
 
-The composite nature of $Z_{it}$ induces cross-sectional dependence: units with similar share vectors load similarly on the same shocks, so their instruments are mechanically correlated. If shock-level shocks also enter the residual through $u_i = \sum_n s_{in}\nu_n + \tilde u_i$, the standard CLT for $\hat\beta$ fails because $z_i$ and $u_i$ are correlated across units with similar exposure profiles. @adao2019shift call this *exposure clustering*.
+The composite nature of $Z_{it}$ induces cross-sectional dependence: units with similar share vectors load similarly on the same shocks, so their instruments are mechanically correlated. If shock-level shocks also enter the residual through $u_i = \sum_n s_{in}\nu_n + \tilde u_i$, the standard CLT for $\hat\beta$ fails because $z_i$ and $u_i$ are correlated across units with similar exposure profiles. This problem, documented by @adao2019shift, is often called *exposure clustering*.
 
 Three procedures recover valid inference:
 
@@ -157,7 +157,7 @@ A robust empirical workflow combines the following:
 
 - *First-stage F.* Use a weak-instrument test that respects the effective degrees of freedom of $Z_{it}$ rather than a naive count of regressors.
 - *Shock-level balance tests.* Regress $g_n$ on shock-level covariates $q_n$ (lagged outcomes, sector FEs, year FEs). Under shock exogeneity these should be uncorrelated.
-- *Leave-one-out instruments.* Recompute $Z_i^{(-i)} = \sum_n s_{in}^{(-i)} g_n$ where the unit's own share is excluded to reduce mechanical correlation, particularly when shocks are estimated in sample. This is the SSIV analog of jackknife IV.
+- *Leave-one-out instruments.* Recompute $Z_i^{LOO} = \sum_n s_{in}\, g_n^{(-i)}$, where the shock $g_n^{(-i)}$ is estimated without unit $i$'s own data, to reduce mechanical correlation, particularly when shocks are estimated in sample. This is the SSIV analog of jackknife IV.
 - *Pre-trend tests.* Regress pre-treatment outcomes on $Z_{it}$ to probe the exclusion restriction along the time dimension. Failure here is consistent with omitted local trends correlated with exposure.
 - *Rotemberg-weight sensitivity.* Identify the top-weight shares and re-estimate after dropping each, or after dropping the top five jointly. Large swings flag designs whose conclusion rides on one or two sectors.
 - *Rotated-shock placebo.* Replace $g_{kt}$ with shocks drawn from a pre-period or a randomly permuted assignment and confirm that the estimated effect collapses. A nonzero placebo signals that the identifying variation is not what you think it is.
@@ -197,8 +197,8 @@ A representative call to `ShiftShareSE` on the bundled @autor2013china replicati
 
 ```{r, message=FALSE, warning=FALSE}
 library(ShiftShareSE)
-adh_fit <- ivreg_ss(d_sh_empl ~ 1 | shock, X = IV, data = ADH$reg, W = ADH$W,
-                     method = c("ehw", "akm", "akm0"))
+adh_fit <- ivreg_ss(d_sh_empl_mfg ~ 1 | shock, X = IV, data = ADH$reg,
+                     W = ADH$W, method = c("ehw", "akm", "akm0"))
 ```
 
 Table \@ref(tab:bartik-adh-se) sets the three standard errors side by side on the same point estimate.
@@ -217,7 +217,7 @@ knitr::kable(
   adh_table,
   digits = 3,
   row.names = FALSE,
-  caption = "Shift-share IV estimate of the effect of Chinese import exposure on manufacturing employment shares, from the Autor-Dorn-Hanson replication data bundled with `ShiftShareSE`, with EHW, AKM, and AKM0 standard errors."
+  caption = "Shift-share IV estimate of the effect of Chinese import exposure on manufacturing employment shares, from the Autor-Dorn-Hanson replication data bundled with `ShiftShareSE`, with EHW, AKM, and AKM0 standard errors. The regression has no controls and no weights, so it illustrates the standard errors and does not replicate the published estimate."
 )
 ```
 
@@ -225,7 +225,7 @@ knitr::kable(
 
 The trade application has hundreds of shocks. Many designs in marketing and information systems have exactly one, a launch or a policy date, and borrow all of their cross-sectional variation from a share chosen because it governs how hard the shock lands. These designs sit entirely on the share-exogeneity path, and @han2026mobile is a clean modern example of one.
 
-The setting is a mobile location-based recommendation service run by a large South Korean search engine (the paper calls it *SmartAround*). After a beta period it launched nationwide on 3 April 2019. The authors observe daily data on 16,720 restaurants in ten neighbourhoods (*dongs*) of Seoul, Busan, and Incheon, and follow each restaurant down a funnel: how often the algorithm shows it (exposure), how often users click into its listing (clicks), and how often they then call, save, or navigate to it (visit intentions). The question is how much algorithmic exposure moves engagement. Regressing clicks on exposure answers a different question, because the algorithm ranks partly on popularity among similar users, so restaurants that would have drawn clicks anyway are the ones it shows.
+The setting is a mobile location-based recommendation service run by a large South Korean search engine (the paper calls it *SmartAround*). After a beta period it launched nationwide on 3 April 2019. The authors observe daily data on 16,720 restaurants in ten neighborhoods (*dongs*) of Seoul, Busan, and Incheon, and follow each restaurant down a funnel: how often the algorithm shows it (exposure), how often users click into its listing (clicks), and how often they then call, save, or navigate to it (visit intentions). The question is how much algorithmic exposure moves engagement. Regressing clicks on exposure answers a different question, because the algorithm ranks partly on popularity among similar users, so restaurants that would have drawn clicks anyway are the ones it shows.
 
 The instrument exploits a fixed rule of the algorithm: it draws its candidate set from places within 400 metres of the user. A restaurant surrounded by many rivals shares that pool with more of them, so the launch raised its exposure by less. With $N_i$ the number of other restaurants within 400 metres, measured before the launch, the instrument is
 
@@ -246,15 +246,15 @@ The headline estimates come from a two-stage funnel. Instrumenting exposure with
 The paper's online appendix is a good template for how a single-shock share design should be defended, because each check targets a named threat:
 
 1.  *Is relevance switched on by the launch?* Exposure by competitor-density quartile is flat before 3 April and splits sharply after, with the sparsest quartile gaining most. Re-running the first stage on the pre-launch period with each of 43 placebo launch dates gives coefficients clustered around zero, and the true coefficient ($-0.000394$ per rival) falls far in the left tail of that distribution. This is the rotated-shock placebo from the diagnostics list above, applied to a single date.
-2.  *Does the instrument proxy for neighbourhood demand?* The authors control for rival counts in rings outside the 400 metre pool, interacted with Post. A ring from 800 to 1,200 metres cannot share a candidate set with the focal restaurant for any user, so it carries neighbourhood density without carrying the mechanism. The estimate is unchanged with the far ring (0.077 to 0.078) and falls to 0.062 to 0.071 with rings starting at 400 metres, which the authors read as partly absorbing the mechanism itself, since the 400 metre radius is centred on the user rather than the restaurant.
-3.  *Did dense areas simply adopt the app faster?* Neighbourhood daily active users do not respond differentially to density after the launch, and controlling for daily active users interacted with Post, or for telecom foot-traffic counts in Seoul, leaves the estimate near 0.07.
-4.  *Can fixed effects settle it?* No, and the paper says so. Adding neighbourhood-by-day fixed effects drops the first-stage $F$ to 15.5 and turns the estimate negative and insignificant ($-0.10$). The rival count varies mostly between neighbourhoods, so those fixed effects remove the identifying variation along with any neighbourhood confounder. When the instrument and the confounder live at the same geographic level, fixed effects cannot tell them apart, which is why the outer rings carry the argument.
+2.  *Does the instrument proxy for neighborhood demand?* The authors control for rival counts in rings outside the 400 metre pool, interacted with Post. A ring from 800 to 1,200 metres cannot share a candidate set with the focal restaurant for any user, so it carries neighborhood density without carrying the mechanism. The estimate is unchanged with the far ring (0.077 to 0.078) and falls to 0.062 to 0.071 with rings starting at 400 metres, which the authors read as partly absorbing the mechanism itself, since the 400 metre radius is centered on the user rather than the restaurant.
+3.  *Did dense areas simply adopt the app faster?* Neighborhood daily active users do not respond differentially to density after the launch, and controlling for daily active users interacted with Post, or for telecom foot-traffic counts in Seoul, leaves the estimate near 0.07.
+4.  *Can fixed effects settle it?* No, and the paper says so. Adding neighborhood-by-day fixed effects drops the first-stage $F$ to 15.5 and turns the estimate negative and insignificant ($-0.10$). The rival count varies mostly between neighborhoods, so those fixed effects remove the identifying variation along with any neighborhood confounder. When the instrument and the confounder live at the same geographic level, fixed effects cannot tell them apart, which is why the outer rings carry the argument.
 5.  *Monotonicity.* A larger pool can only dilute a restaurant's chance of being shown, and binned means of the post-launch exposure gain are positive at every level of density and decline with it.
-6.  *Observable imbalance.* Dichotomising the instrument at the median and matching high- and low-density restaurants on pre-launch exposure, reviews, photos, and listing features returns 0.078 with coarsened exact matching and 0.089 with 1:3 propensity-score matching.
+6.  *Observable imbalance.* Dichotomizing the instrument at the median and matching high- and low-density restaurants on pre-launch exposure, reviews, photos, and listing features returns 0.078 with coarsened exact matching and 0.089 with 1:3 propensity-score matching.
 
-A careful reader should still press on three points. First, the pre-trend evidence is weaker than the summary suggests. In the densest quartile the pre-launch exposure coefficients are positive in seven of the eight weeks before the launch and significant in six, and a linear pre-trend test finds a significant differential slope for that quartile. The authors respond by dropping the quartile, which leaves the estimate at 0.076 with a first-stage $F$ of 45, and that robustness check deserves more weight than the event-study plot. Second, inference treats restaurants as the independent units, but the instrument is a spatial count that is mechanically shared by neighbours. With ten neighbourhoods, clustering at the neighbourhood level is itself unreliable, so spatial standard errors [@conley1999gmm] or randomization inference over launch dates applied to the second stage would be the natural complements. Third, the variables enter in logs and the median restaurant received 1.6 exposures a day before the launch, so many observations sit at or near zero and the elasticity reading carries the caveats of Section \@ref(sec-iv-zero-outcomes) [@chen2024logs].
+A careful reader should still press on three points. First, the pre-trend evidence is weaker than the summary suggests. In the densest quartile the pre-launch exposure coefficients are positive in seven of the eight weeks before the launch and significant in six, and a linear pre-trend test finds a significant differential slope for that quartile. The authors respond by dropping the quartile, which leaves the estimate at 0.076 with a first-stage $F$ of 45, and that robustness check deserves more weight than the event-study plot. Second, inference treats restaurants as the independent units, but the instrument is a spatial count that is mechanically shared by neighbors. With ten neighborhoods, clustering at the neighborhood level is itself unreliable, so spatial standard errors [@conley1999gmm] or randomization inference over launch dates applied to the second stage would be the natural complements. Third, the variables enter in logs and the median restaurant received 1.6 exposures a day before the launch, so many observations sit at or near zero and the elasticity reading carries the caveats of Section \@ref(sec-iv-zero-outcomes) [@chen2024logs].
 
-The data belong to the partner company, so the study cannot be replicated. The simulation below reproduces its geometry and asks the question that matters for the outer-ring check: when an unobserved post-launch demand shift is tied to how busy the surrounding district is, which of the paper's specifications recover the truth? Restaurants are scattered over ten neighbourhoods of varying density, exposure rises at launch by less where the 400 metre pool is crowded, the algorithm rewards a popularity term that also drives clicks, and the true elasticity is 0.08. In the confounded world, clicks also shift after the launch in proportion to the number of restaurants within one kilometre.
+The data belong to the partner company, so the study cannot be replicated. The simulation below reproduces its geometry and asks the question that matters for the outer-ring check: when an unobserved post-launch demand shift is tied to how busy the surrounding district is, which of the paper's specifications recover the truth? Restaurants are scattered over ten neighborhoods of varying density, exposure rises at launch by less where the 400 metre pool is crowded, the algorithm rewards a popularity term that also drives clicks, and the true elasticity is 0.08. In the confounded world, clicks also shift after the launch in proportion to the number of restaurants within one kilometer.
 
 ```{r shift-share-recommender-sim, message=FALSE, warning=FALSE}
 library(fixest)
@@ -325,15 +325,15 @@ knitr::kable(
 )
 ```
 
-Table \@ref(tab:shift-share-recommender-table) separates three lessons. In the clean world every 2SLS specification is centred on 0.08 while OLS is more than four times too large, and each added control or fixed effect costs precision because it soaks up some of the rival-count variation. In the confounded world the uncontrolled 2SLS estimate has the wrong sign, even though the demand shift is small: in the simulation the first stage moves exposure by only 0.006 log points per rival, so a modest correlation between rival counts and district demand is magnified when divided by it. A strong first-stage $F$ gives no warning.
+Table \@ref(tab:shift-share-recommender-table) separates three lessons. In the clean world every 2SLS specification is centered on 0.08 while OLS is more than four times too large, and each added control or fixed effect costs precision because it soaks up some of the rival-count variation. In the confounded world the uncontrolled 2SLS estimate has the wrong sign, even though the demand shift is small: in the simulation the first stage moves exposure by only 0.006 log points per rival, so a modest correlation between rival counts and district demand is magnified when divided by it. A strong first-stage $F$ gives no warning.
 
-The rings are not interchangeable. The 400 to 1,000 metre ring is almost collinear with the one kilometre count that drives the confounder and removes most of the bias. The 800 to 1,200 metre ring, the one the paper treats as cleanly disconnected from the algorithm, is a weaker proxy and leaves the estimate negative. Neighbourhood-by-post fixed effects do least, because the confounder follows density across neighbourhood boundaries rather than stepping at them. Read back into the paper, a stable estimate under the far ring is weak evidence on its own; the near-ring result, which moved the estimate by 10 to 20 percent, is the more informative check, and its interpretation hinges on how much of the mechanism it also absorbs. The ring check is only as good as the match between the ring's scale and the scale of the confounder one fears.
+The rings are not interchangeable. The 400 to 1,000 metre ring is almost collinear with the one kilometer count that drives the confounder and removes most of the bias. The 800 to 1,200 metre ring, the one the paper treats as cleanly disconnected from the algorithm, is a weaker proxy and leaves the estimate negative. Neighborhood-by-post fixed effects do least, because the confounder follows density across neighborhood boundaries rather than stepping at them. Read back into the paper, a stable estimate under the far ring is weak evidence on its own; the near-ring result, which moved the estimate by 10 to 20 percent, is the more informative check, and its interpretation hinges on how much of the mechanism it also absorbs. The ring check is only as good as the match between the ring's scale and the scale of the confounder one fears.
 
 The construction travels well beyond restaurants. Any platform rule with a known boundary, such as a search radius, a cap on the number of listings shown, or a ranking cutoff, interacted with the date the rule took effect, produces a dose-by-timing instrument for visibility. The same structure shows up in disputes over platform ranking, where a seller claims lost sales from demotion or a regulator asks how much self-preferencing shifts demand, and an expert has to put a number on what visibility is worth. The rule also supplies the opposing expert's first question: what else changed at the scale of the rule's boundary? Answering it with a control set at that scale, and showing which scales the estimate is sensitive to, is the part of @han2026mobile worth copying.
 
 #### Extensions
 
-- *Heterogeneous effects.* Interact $D_{it}$ with baseline covariates to test for heterogeneity. Under first-stage monotonicity, SSIV identifies a convex average of unit-specific effects in the same sense as LATE [@goldsmith2020bartik].
+- *Heterogeneous effects.* Interact $D_{it}$ with baseline covariates to test for heterogeneity. Under shock exogeneity and first-stage monotonicity, SSIV identifies a convex average of unit-specific effects in the same sense as LATE [@borusyak2022quasi]. Under share exogeneity this can fail, because Rotemberg weights can be negative [@goldsmith2020bartik].
 - *Dynamic Bartik.* Include leads and lags of $D_{it}$ to produce an event-study-style response (see [Event Studies](#sec-event-studies) for the broader pre-trend diagnostic toolkit).
 - *Multi-dimensional shocks.* Replace the scalar $g_{kt}$ with a vector (e.g., trade shocks by partner and industry), stacking them into a higher-order exposure matrix.
 - *Shift-share DiD hybrid.* Use Bartik as the first stage within a staggered-adoption DiD when treatment is partially driven by differential exposure to common shocks.
@@ -344,7 +344,7 @@ The construction travels well beyond restaurants. Any platform rule with a known
 | Issue | Guidance |
 |----|----|
 | Over-reliance on a single dominant shock | Compute Rotemberg weights; report results after dropping top-weight sectors. |
-| Persistent unobservables correlated with shares | Use rolling share-shift with sufficient lag $L$; include pre-trend controls. |
+| Persistent unobservables correlated with shares | Fix shares at a baseline well before the shocks, or lag rolling shares far enough that earlier shocks have not moved them; include pre-trend controls. |
 | Generic shares predicting many shocks | Prefer the shock-exogeneity path; run @borusyak2022quasi shock-level balance tests. |
 | General-equilibrium feedback | Build the instrument at the labor-market level; instrument only for first-round effects. |
 | Spatial spillovers | Cluster at aggregated geography; include spatial-lag controls. |
@@ -356,7 +356,7 @@ The construction travels well beyond restaurants. Any platform rule with a known
 The checklist above catalogs what can go wrong. In practice the construction follows a fixed order, and each step has a natural diagnostic.
 
 1. Start from a shock you can defend as as-good-as-random at the aggregate level, whether that is industry, origin country, or commodity. The credibility of the design rests on this argument, not on the mechanics of the weighting.
-2. Lock in the exposure shares at a baseline that predates the shocks, and do not update them over the sample. Rolling or contemporaneous shares reintroduce the endogeneity the instrument is meant to remove.
+2. Lock in the exposure shares at a baseline that predates the shocks, and do not update them over the sample unless they are lagged far enough to be unaffected by earlier shocks. Contemporaneous shares, or rolling shares with too short a lag, reintroduce the endogeneity the instrument is meant to remove.
 3. Document which shares dominate the instrument. Compute Rotemberg weights [@goldsmith2020bartik] and discuss the plausibility of the handful of sectors or origins that carry most of the identifying variation.
 4. Run the robustness variants reviewers expect: leave-one-out shocks, alternative baseline years, baseline covariates interacted with time, and placebo periods that should show no effect.
 5. Report first-stage strength and standard errors that respect the exposure structure, using AKM, AKM0, or shock-level clustering [@adao2019shift; @borusyak2022quasi].
@@ -426,7 +426,7 @@ By construction $\mathbb{E}[\tilde z_i \mid w] = 0$, and under shock exogeneity,
 
 $$\mathbb{E}\!\left[\frac{1}{N}\sum_i \tilde z_i \varepsilon_i\right] = 0,$$
 
-so $\tilde z_i$ is a valid instrument for identifying $\beta$. An algebraically equivalent procedure is to control for $\mu_i$ directly in the second stage and use the original $z_i$ as the instrument, by Frisch-Waugh-Lovell. The control-function variant can be more efficient when treatment effects are heterogeneous.
+so $\tilde z_i$ is a valid instrument for identifying $\beta$. An alternative that is valid under the same assumptions is to keep $z_i$ as the instrument and control for $\mu_i$ in both stages. The two estimates are not numerically equal, because recentering fixes the coefficient on $\mu_i$ at one while the regression estimates it. Controlling for $\mu_i$ can be more efficient when $\mu_i$ predicts the outcome.
 
 For the linear SSIV special case, the expected instrument simplifies. If $g_k$ is exogenous conditional on shares, $\mathbb{E}[g_k \mid \mathbf{s}] = \gamma$, then $\mu_i = \gamma S_i$ where $S_i = \sum_k s_{ik}$. Controlling for the *sum of shares* $S_i$ is then sufficient. If $g_k$ is exogenous only conditional on shock-level covariates $q_k$, with $\mathbb{E}[g_k \mid \mathbf{s}, \mathbf{q}] = q_k'\gamma$, then $\mu_i = \gamma'\sum_k s_{ik} q_k$, and controlling for the share-weighted average of $q_k$ suffices. This recovers, from a single recentering identity, the leave-one-out and exposure-weighted control structure that the recent SSIV literature has converged on.
 
@@ -506,7 +506,7 @@ The recentered IV estimator delivers standard errors roughly three times smaller
 The main costs and design choices:
 
 - *Computational burden.* Simulating $\mu_i$ requires repeated evaluation of $f_i$ across counterfactual shocks. This is parallelizable and rarely the binding constraint.
-- *Choice of counterfactual distribution.* The credibility of $G(g \mid w)$ is the design's load-bearing assumption. Permutation distributions are transparent; structural distributions can be more powerful but require their own defense. Report sensitivity to the choice.
+- *Choice of counterfactual distribution.* The credibility of $G(g \mid w)$ is the assumption the design depends on. Permutation distributions are transparent; structural distributions can be more powerful but require their own defense. Report sensitivity to the choice.
 - *Falsification.* Test balance of $\tilde z_i$ against predetermined covariates and inspect pre-trends. Report results under alternative reshuffling strategies as robustness checks.
 - *Layered controls.* Including predetermined controls after recentering can improve efficiency without compromising identification. Using both the control-function form and the recentered instrument is a form of double robustness.
 

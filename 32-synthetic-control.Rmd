@@ -1,5 +1,11 @@
 # Synthetic Control {#sec-synthetic-control}
 
+::: {.chapter-abstract}
+**Abstract.** When a policy affects a single state, firm or country, no individual comparison unit may be adequate. The synthetic control method replaces the choice of a comparison with a construction, a weighted average of untreated units that reproduces the treated unit before the intervention. This chapter explains why the method exists, what it assumes and how the weights are estimated, with and without a penalty. Inference relies on placebo permutations, including one-sided tests. The chapter then covers the main extensions: augmented synthetic control, which corrects for imperfect pre-treatment fit, partially pooled estimators for staggered adoption, generalized synthetic control based on interactive fixed effects, Bayesian versions, and the use of several outcomes to reduce bias, illustrated with the Flint water crisis. Applications in R include a simulated panel, the economic cost of conflict in the Basque Country, and synthetic control for data at the level of individuals or small areas.
+
+**Keywords:** Synthetic control, Comparative case studies, Donor pool, Placebo inference, Augmented synthetic control, Interactive fixed effects
+:::
+
 The synthetic control method (SCM) estimates the effect of an intervention on a single treated unit, such as one state, firm, or country, by comparing it with a weighted average of untreated donor units that reproduces the treated unit's outcomes before the intervention; it applies when one unit (or a few) is treated at a known date and a pool of untreated units is observed over a long pre-treatment period. Introduced by @abadie2003economic and later extended by @abadie2010synthetic, SCM has become a widely used method in policy evaluation and business analytics. See @abadie2021using for a review of the method.
 
 ## Why the method exists
@@ -12,9 +18,9 @@ The setting where this approach is most valuable is one in which (i) a clear and
 
 The distinctive feature of SCM is not just that it provides an answer in this awkward setting, but *what kind* of answer it provides. Three properties are worth highlighting because they help explain the method's appeal.
 
-First, the weights are data-driven rather than hand-picked. They are chosen by an optimization that minimizes pre-treatment fit, so once the inputs are fixed the analyst cannot nudge an individual weight toward a preferred answer. The inputs themselves are still choices, a point taken up below. As @arkhangelsky2023large show, when the pre-treatment period is long enough, the resulting estimator delivers asymptotically normal parameters in linear panel models, putting it on the same theoretical footing as DiD.
+First, the weights are data-driven rather than hand-picked. They are chosen by an optimization that minimizes the pre-treatment discrepancy between the treated unit and the weighted donors, so once the inputs are fixed the analyst cannot nudge an individual weight toward a preferred answer. The inputs themselves are still choices, a point taken up below. As @arkhangelsky2023large show, with many units and a long enough pre-treatment period the estimator is asymptotically normal in a large class of linear panel models, putting it on the same theoretical footing as DiD.
 
-Second, SCM matches on something stronger than covariates: it matches on pre-treatment *outcomes*. This is what distinguishes it from ordinary [matching methods](#sec-matching-methods), which align units on $X$ and rely on the unobservables to balance implicitly. By forcing the synthetic unit to track the treated unit's outcome trajectory before treatment, SCM absorbs whatever combination of observed and unobserved factors generated that trajectory, at least to the extent they were operating in the donor pool. A Bayesian variant ([Bayesian Synthetic Control]) avoids the restrictive priors of the original formulation [@kim2020bayesian].
+Second, SCM matches on something stronger than covariates: it matches on pre-treatment *outcomes*. This is what distinguishes it from ordinary [matching methods](#sec-matching-methods), which align units on $X$ and rely on the unobservables to balance implicitly. By forcing the synthetic unit to track the treated unit's outcome trajectory before treatment, SCM absorbs whatever combination of observed and unobserved factors generated that trajectory, at least to the extent they were operating in the donor pool. A Bayesian variant ([Bayesian Synthetic Control]) avoids the restrictive constraints of the original formulation [@kim2020bayesian].
 
 Third, the weights are transparent. Every unit of the synthetic comparison comes from an identifiable donor, and the weights themselves carry economic content: they identify which units the algorithm found most useful for reconstructing the treated unit's pre-period. Compared with DiD, this maximizes similarity between treated and control on both observables and (implicitly) unobservables, and replaces the hand selection of a single comparison group with an explicit rule. Compared with a regression-based counterfactual, the convex-combination structure rules out extrapolation: weights live in $[0,1]$ and sum to one, so the synthetic unit cannot exceed the donor pool's convex hull. And because post-intervention outcomes of the donors are never used in constructing the weights, the optimization itself never sees the answer.
 
@@ -64,7 +70,7 @@ The `Synth` package provides an algorithm to determine the optimal weight for ea
 
 ## Estimation
 
-The estimation problem boils down to one idea: build a weighted average of untreated units that tracks the treated unit's pre-treatment trajectory, then read the post-treatment gap as the treatment effect. The notation that follows formalises that recipe.
+The estimation problem boils down to one idea: build a weighted average of untreated units that tracks the treated unit's pre-treatment trajectory, then read the post-treatment gap as the treatment effect. The notation that follows formalizes that recipe.
 
 We observe $J + 1$ units over $T$ time periods.
 
@@ -116,7 +122,7 @@ $$
 
 where:
 
--   $v_h$ represents the predictive power of each $k$-dimensional pre-treatment characteristic on $Y_{1t}^N$.
+-   $v_h$ represents the predictive power of the $h$-th of the $k$ pre-treatment characteristics for $Y_{1t}^N$.
 -   The weights $v_h$ can be chosen either:
     -   Explicitly by the researcher, or
     -   Data-driven via optimization.
@@ -155,16 +161,18 @@ where $Y_{jt}$ is the outcome for unit $j$ at time $t$.
 The assumptions in the previous section can feel like a checklist, but they are tied together by a single underlying data-generating story. SCM assumes that the counterfactual outcome follows a factor model [@abadie2010synthetic]:
 
 $$
-Y_{it}^N = \boldsymbol{\theta}_t \mathbf{Z}_i + \boldsymbol{\lambda}_t \boldsymbol{\mu}_i + \epsilon_{it}
+Y_{it}^N = \delta_t + \boldsymbol{\theta}_t \mathbf{Z}_i + \boldsymbol{\lambda}_t \boldsymbol{\mu}_i + \epsilon_{it}
 $$
 
 where:
 
+-   $\delta_t$ = Time effect common to all units.
 -   $\mathbf{Z}_i$ = Observed characteristics.
--   $\boldsymbol{\mu}_i$ = Unobserved factors.
+-   $\boldsymbol{\lambda}_t$ = Unobserved common factors.
+-   $\boldsymbol{\mu}_i$ = Unknown factor loadings of unit $i$.
 -   $\epsilon_{it}$ = Transitory shocks (random noise).
 
-The factor structure is doing most of the conceptual work here. The term $\boldsymbol{\theta}_t \mathbf{Z}_i$ collects time-varying returns to observed characteristics, while $\boldsymbol{\lambda}_t \boldsymbol{\mu}_i$ encodes the kind of unobserved heterogeneity that ordinarily wrecks comparisons of trends. SCM's appeal relative to [difference-in-differences](#sec-difference-in-differences) flows from this representation: rather than insisting on parallel trends (a constant $\boldsymbol{\lambda}_t \boldsymbol{\mu}_i$ differential between treated and control), the method allows time-varying loadings and recovers the counterfactual by matching enough pre-treatment outcomes that the implied $\boldsymbol{\mu}_i$ of the treated unit equals a weighted average of the donors' loadings. This is why SCM is sometimes positioned as a strict generalization of DiD when the latent-factor representation holds.
+The factor structure is doing most of the conceptual work here. The term $\boldsymbol{\theta}_t \mathbf{Z}_i$ collects time-varying returns to observed characteristics, while $\boldsymbol{\lambda}_t \boldsymbol{\mu}_i$ encodes the kind of unobserved heterogeneity that ordinarily wrecks comparisons of trends. SCM's appeal relative to [difference-in-differences](#sec-difference-in-differences) flows from this representation: rather than insisting on parallel trends (a constant $\boldsymbol{\lambda}_t \boldsymbol{\mu}_i$ differential between treated and control), the method allows the effect of the unobserved loadings to vary over time and recovers the counterfactual by matching enough pre-treatment outcomes that the implied $\boldsymbol{\mu}_i$ of the treated unit equals a weighted average of the donors' loadings. This is why SCM is sometimes positioned as a strict generalization of DiD when the latent-factor representation holds.
 
 To ensure a valid synthetic control, the weights $\mathbf{W}^*$ must satisfy:
 
@@ -182,7 +190,7 @@ Bias Considerations:
 
 -   The accuracy of SCM depends on the ratio of transitory shocks ($\epsilon_{it}$) to pre-treatment periods ($T_0$). In other words, you should have good fit for $Y_{1t}$ for pre-treatment period (i.e., $T_0$ should be large while small variance in $\epsilon_{it}$)
 -   Good fit in pre-treatment periods (large $T_0$) is crucial.
--   If the pre-treatment fit is poor, bias correction methods are required [@arkhangelsky2021synthetic; @abadie2021using; @ben2020varying].
+-   If the pre-treatment fit is poor, bias correction methods are required [@arkhangelsky2021synthetic; @abadie2021using; @ben2021augmented].
 
 The intuition behind the bias bound is that with finite $T_0$ the estimated weights are themselves random, and noisy pre-treatment outcomes can be matched by a noisy combination of donors that does not in fact equate the latent loadings $\boldsymbol{\mu}_i$. As $T_0$ grows and the noise variance shrinks, the probability of such a spurious match falls, which is why long pre-periods are not merely desirable but structural to identification. This is also where the connection to other modern panel-data tools becomes most visible: when pre-treatment fit is poor, the [augmented synthetic control](#sec-augmented-synthetic-control) method bolts on an outcome model to absorb the residual bias, the [matrix completion estimator](#sec-matrix-completion-estimator) imputes the entire treated path under a low-rank restriction, and [synthetic difference-in-differences](#sec-synthetic-difference-in-differences) blends weighting with two-way fixed effects to obtain a doubly robust estimator. Each of these can be read as a different answer to the same question: what should one do when the factor model is right in spirit but the standard SCM weights cannot find a clean match?
 
@@ -236,7 +244,7 @@ ASCM builds on SCM but relaxes its strong convex hull assumption. Key assumption
 
 -   No Interference: Treatment affects only the treated unit.
 
--   No Unobserved Time-Varying Confounders: Changes over time should not be correlated with treatment assignment.
+-   No Unmodeled Confounding: Conditional on pre-treatment outcomes and the factor structure, treatment assignment is unrelated to the remaining shocks.
 
 -   Regularization Controls Extrapolation Bias: Ridge penalty prevents overfitting.
 
@@ -264,7 +272,9 @@ Let:
 
 -   $J + 1$ units be observed over $T$ time periods.
 
--   The first unit ($i=1$) is treated in periods $T_0 + 1, \dots, T$. - The remaining $J$ units are the donor pool (potential controls).
+-   The first unit ($i=1$) is treated in periods $T_0 + 1, \dots, T$.
+
+-   The remaining $J$ units are the donor pool (potential controls).
 
 -   Define:
 
@@ -329,7 +339,7 @@ In staggered adoption designs, policy implementation occurs over multiple time p
     -   Aggregate imbalance for the average treated unit.
 2.  Optimization framework:
     -   Weights are chosen to minimize a weighted sum of these two imbalance measures.
-    -   This method reduces bias compared to estimating separate SCM models for each unit​.
+    -   This method reduces bias compared to estimating separate SCM models for each unit.
 
 Mathematically, let:
 
@@ -341,17 +351,28 @@ Mathematically, let:
 
 Then, for treated unit $j$, the estimated counterfactual is:
 
-$$ \hat{Y}_{jT_j+k} = \sum_{i=1}^{N} \hat{W}_{ij} Y_{iT_j+k} $$
+$$ \hat{Y}_{jT_j+k} = \sum_{i \in \mathcal{D}_{jk}} \hat{W}_{ij} Y_{iT_j+k} $$
+
+where $\mathcal{D}_{jk}$ is the set of units not yet treated at time $T_j+k$.
 
 The objective function combines both individual and aggregate balance constraints:
 
 $$ \min_W \lambda \sum_{j} ||Y_{j,\text{pre}} - \sum_i W_{ij} Y_{i,\text{pre}}||^2 + (1-\lambda) ||Y_{\text{treated, pre}} - \sum_i W_i Y_{i,\text{pre}}||^2 $$
 
-where $\lambda$ is a tuning parameter that controls the trade-off between individual and pooled balance​.
+where $\lambda$ is a tuning parameter that controls the trade-off between individual and pooled balance.
 
 ```{r, eval = FALSE}
 # Load necessary library
 library(augsynth)
+
+# `panel` is a long-format panel. `treated` equals 1 from the adoption
+# time of a unit onward and 0 otherwise.
+ppool <- multisynth(y ~ treated, unit, time, panel)
+
+# nu sets the weight on the pooled fit (0 = separate, 1 = fully pooled), so it
+# plays the role of 1 - lambda in the formula above.
+# By default it is chosen from the data.
+summary(ppool)
 ```
 
 ------------------------------------------------------------------------
@@ -364,9 +385,8 @@ The Generalized Synthetic Control (GSC) Method extends the synthetic control app
 
 Traditional causal inference methods such as [DID](#sec-difference-in-differences) require the [parallel trends assumption](#prior-parallel-trends-test): $$
 E[Y_{it}(0) | D_i = 1] - E[Y_{it}(0) | D_i = 0] = \text{constant}
-$$ which states that in the absence of treatment, the difference in outcomes between treated and control units would have remained constant over time. However, this assumption often fails due to:
+$$ which states that in the absence of treatment, the difference in outcomes between treated and control units would have remained constant over time. However, this assumption fails when unobserved confounders vary over time and affect both treatment assignment and outcomes. Two further problems bias the usual two-way fixed effects estimator even when the assumption holds:
 
--   Time-varying unobserved confounders affecting both treatment assignment and outcomes.
 -   Heterogeneous treatment effects across units and over time.
 -   Multiple treatment periods where different units adopt the treatment at different times.
 
@@ -375,7 +395,7 @@ To address these limitations, GSC builds on the interactive fixed effects model,
 ### Generalized Synthetic Control Model
 
 Let $Y_{it}$ represent the observed outcome of unit $i$ at time $t$, and define the potential outcomes framework: $$
-Y_{it}(d) = \mu_{it} + \delta_{it} d + \varepsilon_{it}, \quad d \in {0,1}
+Y_{it}(d) = \mu_{it} + \delta_{it} d + \varepsilon_{it}, \quad d \in \{0,1\}
 $$ where:
 
 -   $\mu_{it}$ represents the latent factor structure of untreated outcomes.
@@ -396,6 +416,8 @@ $$ where:
 
 -   $f_t$ represents time-specific factors.
 
+These are the loadings $\boldsymbol{\mu}_i$ and the factors $\boldsymbol{\lambda}_t$ of the synthetic control model above, in the notation of @xu2017generalized.
+
 The presence of $\lambda_i' f_t$ allows GSC to control for unobserved confounders that vary across time and units, a key advantage over [DID](#sec-difference-in-differences) and traditional [SCM](#sec-synthetic-control).
 
 ### Identification and Estimation
@@ -410,7 +432,7 @@ Using only control units, we estimate the latent factors and factor loadings: $$
 Y_{it} = X_{it} \beta + \lambda_i' f_t + \varepsilon_{it}, \quad i \in C
 $$ which can be rewritten in matrix form: $$
 Y_C = X_C \beta + \Lambda_C F' + E_C.
-$$ The key assumption is that factor loadings and latent factors apply to both treated and control units, ensuring valid counterfactual estimation.
+$$ The key assumption is that the same latent factors drive treated and control units, while each unit has its own loadings. The loadings of the treated units are estimated in Step 2.
 
 #### Step 2: Imputing Counterfactual Outcomes
 
@@ -424,9 +446,9 @@ $$
 
 ### Bootstrap Procedure for Standard Errors
 
-A key issue in statistical inference with GSC is the estimation of uncertainty. The standard nonparametric bootstrap is biased due to dependent structures in panel data, so we adopt the parametric bootstrap from [@li2023statistical] to correct for bias.
+A key issue in statistical inference with GSC is the estimation of uncertainty. With few treated units, resampling them cannot approximate their distribution, so the standard nonparametric bootstrap is unreliable and we use the parametric bootstrap of @xu2017generalized. It requires equal error variances in the treated and control groups. @li2023statistical show that its confidence intervals have the wrong coverage when this fails, and derive a formal inference theory as an alternative.
 
-Corrected Bootstrap Algorithm:
+Parametric Bootstrap Algorithm:
 
 1.  Estimate the IFE Model using control units.
 2.  Resample residuals $\hat{\varepsilon}_{it}$ from the fitted model.
@@ -435,9 +457,10 @@ Corrected Bootstrap Algorithm:
     $$
 4.  Re-estimate the model on resampled data and compute bootstrap confidence intervals.
 
-This approach ensures correct coverage probabilities and avoids bias in standard error estimation. Figure \@ref(fig:sc-gsynth-simdata) shows the GSC fit on the bundled `simdata` example.
+This approach gives valid coverage only when treated and control errors have the same variance. Figure \@ref(fig:sc-gsynth-simdata) shows the GSC fit on the bundled `simdata` example.
 
-```{r sc-gsynth-simdata, fig.cap="Generalized synthetic control fit on the bundled gsynth simdata, with two-way fixed effects, cross-validated factor count, and parametric bootstrap standard errors."}
+```{r sc-gsynth-simdata, fig.cap="Generalized synthetic control fit on the bundled gsynth simdata, with two-way fixed effects, cross-validated factor count, and parametric bootstrap standard errors.", fig.alt="Line chart of the estimated average effect against time relative to treatment, with a shaded confidence band. The estimate moves between about minus 1 and 0.6 before treatment, then rises almost steadily to about 9.6 ten periods after treatment. The band lies above zero from the second period onward."}
+set.seed(123)
 # Load required package
 library(gsynth)
 
@@ -454,7 +477,8 @@ gsc_model <-
         force = "two-way",
         CV = TRUE,
         r = c(0, 5),
-        se = T
+        se = T,
+        inference = "parametric"
     )
 
 # Summary of results
@@ -468,7 +492,7 @@ plot(gsc_model)
 
 ## Bayesian Synthetic Control
 
-The Bayesian Synthetic Control (BSC) approach introduces a probabilistic alternative to traditional synthetic control methods. Unlike the standard SCM, which estimates a single point estimate of treatment effects using a convex combination of control units, BSC incorporates posterior predictive distributions, allowing for proper uncertainty quantification and probabilistic inference​.
+The Bayesian Synthetic Control (BSC) approach introduces a probabilistic alternative to traditional synthetic control methods. Unlike the standard SCM, which estimates a single point estimate of treatment effects using a convex combination of control units, BSC incorporates posterior predictive distributions, allowing for proper uncertainty quantification and probabilistic inference.
 
 Bayesian methods offer several advantages over frequentist SCM:
 
@@ -476,7 +500,7 @@ Bayesian methods offer several advantages over frequentist SCM:
 
 -   Regularization via Priors: Bayesian approaches allow for the incorporation of shrinkage priors to improve estimation stability in high-dimensional settings.
 
--   Flexibility: The Bayesian framework can accommodate dynamic latent factor models, addressing issues like time-varying heterogeneity​.
+-   Flexibility: The Bayesian framework can accommodate dynamic latent factor models, addressing issues like time-varying heterogeneity.
 
 Two major Bayesian approaches to SCM:
 
@@ -494,7 +518,7 @@ $$
 However, this deterministic approach does not quantify uncertainty in the estimation. The Bayesian SCM instead models the counterfactual outcome as a posterior predictive distribution:
 
 $$
-P(Y_{it}(0) | Y_{\text{obs}}, \theta),
+P(Y_{it}(0) | Y_{\text{obs}}) = \int P(Y_{it}(0) | \theta, Y_{\text{obs}}) \, P(\theta | Y_{\text{obs}}) \, d\theta,
 $$
 
 where $\theta$ represents the parameters of the model (e.g., factor loadings, regression coefficients, latent variables). The Bayesian approach estimates full posterior distributions, allowing us to compute credible intervals instead of relying solely on point estimates.
@@ -532,16 +556,16 @@ $$
 Under latent ignorability, we assume:
 
 $$
-P(T_i | X_i, U_i) = P(T_i | X_i),
+P(T_i | X_i, U_i, Y_i(0)) = P(T_i | X_i, U_i),
 $$
 
-where $U_i$ are latent variables extracted from the outcome data​.
+where $U_i$ are latent variables extracted from the outcome data.
 
 #### Bayesian Inference Procedure
 
 To estimate treatment effects, we follow these steps:
 
-1.  Estimate $\lambda_i$ and $f_t$ using control units.
+1.  Estimate $\beta$, $f_t$ and $\lambda_i$ jointly from all untreated observations, that is, the control units and the pre-treatment periods of the treated units.
 2.  Predict counterfactuals for treated units: $$
     \hat{Y}_{it}(0) = X_{it} \hat{\beta} + \hat{\lambda}_i' \hat{f}_t.
     $$
@@ -551,7 +575,7 @@ This Bayesian approach enables proper credible intervals for causal effects.
 
 ### Bayesian Sparse Synthetic Control
 
-@kim2020bayesian propose an alternative Bayesian framework that removes restrictive constraints imposed by standard SCM​.
+@kim2020bayesian propose an alternative Bayesian framework that removes restrictive constraints imposed by standard SCM.
 
 #### Relaxing SCM Constraints
 
@@ -573,8 +597,8 @@ where $\tau^2$ is a regularization parameter. This allows flexible weight select
 BSCM incorporates horseshoe priors and spike-and-slab priors to select relevant control units:
 
 -   Horseshoe Prior: $$
-      w_j \sim \mathcal{N}(0, \lambda_j^2), \quad \lambda_j \sim C^+(0,1).
-      $$
+      w_j \sim \mathcal{N}(0, \lambda_j^2 \tau^2), \quad \lambda_j \sim C^+(0,1), \quad \tau \sim C^+(0,1).
+      $$ Here $\lambda_j$ is the local scale of donor $j$, not a factor loading, and $\tau$ is the global scale.
 
 -   Spike-and-Slab Prior: $$
       w_j \sim \gamma_j \mathcal{N}(0, \sigma_1^2) + (1-\gamma_j) \mathcal{N}(0, \sigma_0^2),
@@ -598,14 +622,14 @@ Common MCMC techniques used:
 
 -   Hamiltonian Monte Carlo (HMC) for high-dimensional posteriors.
 
-> Build note: the Bayesian SCM example below uses `rstan`, which requires a working C++ toolchain. On Windows install [Rtools](https://cran.r-project.org/bin/windows/Rtools/); on macOS install the Xcode command-line tools. First-time compilation can take 5-10 minutes. The chunk is set to `eval = FALSE` for exactly this reason, run it manually if you want to reproduce the output.
+The example below uses `rstan`, which requires a working C++ toolchain. Its output is not shown. It fits only the building block of the methods above, a one-factor model, to a matrix of simulated noise. It has no treated unit, donor weights or counterfactual, so it shows the syntax and is not a full Bayesian synthetic control.
 
 ```{r, eval = FALSE}
 # Load necessary libraries
 library(rstan)
 library(bayesplot)
 
-# Define Bayesian SCM model in Stan
+# Define a one-factor model in Stan
 scm_model <- "
 data {
   int<lower=0> N;  // Number of observations
@@ -615,7 +639,7 @@ data {
 parameters {
   vector[T] f;  // Latent factors
   vector[N] lambda; // Factor loadings
-  real<lower=0> sigma; // Noise variance
+  real<lower=0> sigma; // Noise standard deviation
 }
 model {
   // Priors
@@ -654,7 +678,7 @@ In their work, @sun2023using propose a novel extension of SCM that leverages mul
 Let $Y_{itk}$ denote the observed outcome for unit $i$ at time $t$ for outcome $k$, where $i = 1, \dots, N$, $t = 1, \dots, T$, and $k = 1, \dots, K$. The potential outcomes framework assumes:
 
 $$
-Y_{itk}(d) = \mu_{itk} + \delta_{itk} d + \varepsilon_{itk}, \quad d \in {0,1}
+Y_{itk}(d) = \mu_{itk} + \delta_{itk} d + \varepsilon_{itk}, \quad d \in \{0,1\}
 $$
 
 where:
@@ -703,7 +727,7 @@ where:
 
 -   $f_{tk}$ are time-and-outcome-specific latent factors.
 
-If all outcomes share the same latent factor structure, then the bias in synthetic control estimation can be reduced by a factor of $1 / \sqrt{K}$ as the number of outcomes $K$ increases.
+If all outcomes share the same latent factor structure, then using one set of weights for all $K$ outcomes shrinks the part of the bias bound that comes from overfitting to noise by a factor of $1 / \sqrt{K}$, relative to separate weights for each outcome. Averaging the outcomes also shrinks the part that comes from imperfect pre-treatment fit by the same factor [@sun2023using].
 
 ### Estimation Methods
 
@@ -736,18 +760,28 @@ Four key educational outcomes were studied:
 
 By applying common weights across these outcomes, their SCM results showed:
 
--   Reduced bias and improved robustness compared to separate SCM fits.
+-   A pre-treatment fit that is reasonably good but not perfect. The separate weights fit almost perfectly, which suggests overfitting to noise.
 
--   Better pre-treatment fit for educational outcomes.
+-   A deterioration of math scores after the crisis, with little change in reading scores and attendance.
 
--   Stronger evidence of educational impacts following the crisis.
+-   An increase in the share of students with special needs, which is smaller under the averaged weights.
 
 ```{r, eval = FALSE}
 # Load necessary libraries
 library(augsynth)
 
+# `flint` stands for a district-by-year panel with one column per outcome.
+# `treated` equals 1 for Flint after the water switch of April 2014.
 # Fit SCM using a common set of weights across multiple outcomes
-synth_model <- augsynth_multiout()
+synth_model <- augsynth_multiout(
+    math + reading + special_needs + attendance ~ treated,
+    unit = district,
+    time = year,
+    t_int = 2015,             # first post-treatment year
+    data = flint,
+    progfunc = "None",        # no outcome model, weights only
+    combine_method = "avg"    # or "concat"
+)
 ```
 
 ------------------------------------------------------------------------
@@ -756,10 +790,10 @@ synth_model <- augsynth_multiout()
 
 ### Synthetic Control Estimation
 
-This example simulates data for 10 states over 30 years, where State A receives treatment after year 15. We implement two approaches:
+This example simulates data for 10 states over 30 years, where State A receives treatment from year 15 onward. We implement two approaches:
 
 1.  Standard Synthetic Control using `Synth`.
-2.  [Generalized Synthetic Control] using `gsynth`, which incorporates iterative fixed effects and multiple treated units.
+2.  [Generalized Synthetic Control] using `gsynth`, which incorporates interactive fixed effects and multiple treated units.
 
 Load Required Libraries
 
@@ -770,7 +804,7 @@ library("Synth")
 library("gsynth")
 ```
 
-We construct a panel dataset where the outcome variable $Y$ is influenced by two covariates ($X_1, X_2$). Treatment ($T$) is applied to State A from year 15 onwards, with an artificial treatment effect of +20.
+We construct a panel dataset where the outcome variable $Y$ depends on the covariate $X_1$, while a second covariate $X_2$ is irrelevant. Treatment ($T$) is applied to State A from year 15 onward, with an artificial treatment effect of +20.
 
 ```{r}
 # Simulate panel data
@@ -800,7 +834,7 @@ str(df)
 
 #### Step 1: Estimating Synthetic Control with `Synth`
 
-The `Synth` package creates a synthetic control by matching pre-treatment trends of the treated unit (`State A`) with a weighted combination of donor states.
+The `Synth` package creates a synthetic control by matching the pre-treatment averages of the chosen predictors for the treated unit (`State A`) with a weighted combination of donor states. In this simulation $Y$ has no persistent state component, so the synthetic unit cannot track year-to-year movements and the pre-treatment fit is poor. The effect is visible only because it is large.
 
 We specify predictors, dependent variable, and donor pool.
 
@@ -833,7 +867,7 @@ print(synth.tab(dataprep.res = dataprep.out, synth.res = synth.out))
 
 Plot: Observed vs. Synthetic State A. Figure \@ref(fig:sc-stateA-path) overlays the actual outcome trajectory of State A with its synthetic counterfactual.
 
-```{r sc-stateA-path, fig.cap="Path plot comparing the observed outcome of treated State A with its synthetic-control counterfactual; the dashed vertical line marks the treatment start at year 15."}
+```{r sc-stateA-path, fig.cap="Path plot comparing the observed outcome of treated State A with its synthetic-control counterfactual; the dashed vertical line marks the treatment start at year 15.", fig.alt="Line chart over 30 years. State A, the solid line, moves between about 1 and 9 until year 14, jumps to about 27 in year 15, and stays between about 22 and 28 afterward. Synthetic State A, the dashed line, stays between about 3 and 7 throughout."}
 path.plot(
   synth.out,
   dataprep.out,
@@ -852,7 +886,7 @@ Plot: Treatment Effect (Gaps Plot)
 
 The gaps plot shows the difference between `State A` and its synthetic control over time. Figure \@ref(fig:sc-stateA-gaps) plots this treatment-effect path.
 
-```{r sc-stateA-gaps, fig.cap="Gaps plot showing the period-by-period difference between the observed outcome of State A and its synthetic counterfactual; the post-1975 deviation indicates the estimated treatment effect."}
+```{r sc-stateA-gaps, fig.cap="Gaps plot showing the period-by-period difference between the observed outcome of State A and its synthetic counterfactual. The deviation from year 15 onward indicates the estimated treatment effect.", fig.alt="Line chart of the gap over 30 years, with a dashed horizontal line at zero. The gap moves between about minus 4 and 4 until year 14, jumps to about 23 in year 15, and stays between about 17 and 23 afterward."}
 gaps.plot(synth.res    = synth.out,
           dataprep.res = dataprep.out,
           Ylab         = c("Gap"),
@@ -880,14 +914,14 @@ library(tidysynth)
 library(dplyr)
 
 # `df` is a long-format panel with state, year, Y, X1, X2;
-# state == "State A" is treated, intervention at year 15.
+# state == "A" is treated, intervention at year 15.
 sc_out <- df %>%
     synthetic_control(
         outcome      = Y,
         unit         = state,
         time         = year,
-        i_unit       = "State A",
-        i_time       = 15,
+        i_unit       = "A",
+        i_time       = 14,   # last pre-treatment year
         generate_placebos = TRUE
     ) %>%
     generate_predictor(
@@ -917,7 +951,7 @@ The conceptual model is identical to `Synth`, a convex combination of donor unit
 
 Unlike `Synth`, the `gsynth` package supports:
 
--   Iterative Fixed Effects (IFE) for unobserved heterogeneity.
+-   Interactive Fixed Effects (IFE) for unobserved heterogeneity.
 
 -   Multiple Treated Units and Staggered Adoption.
 
@@ -928,6 +962,7 @@ Fit Generalized Synthetic Control Model
 We use two-way fixed effects, cross-validation (`CV = TRUE`), and bootstrapped standard errors.
 
 ```{r}
+set.seed(123)
 gsynth.out <- gsynth(
   Y ~ T + X1 + X2,
   data = df,
@@ -944,29 +979,29 @@ gsynth.out <- gsynth(
 
 Figure \@ref(fig:sc-gsynth-effects), Figure \@ref(fig:sc-gsynth-counterfactual), and Figure \@ref(fig:sc-gsynth-controls) render the GSC treatment-effect, counterfactual, and control-case panels for the simulated State A example.
 
-```{r sc-gsynth-effects, fig.cap="Estimated treatment effects over time from the generalized synthetic control fit for State A, with the pre-treatment periods serving as the fit check and the post-treatment periods carrying the estimate."}
+```{r sc-gsynth-effects, fig.cap="Estimated treatment effects over time from the generalized synthetic control fit for State A, with the pre-treatment periods serving as the fit check and the post-treatment periods carrying the estimate.", fig.alt="Line chart of the estimated effect against years relative to treatment, with a shaded confidence band. The effect stays between about minus 1 and 2 before treatment, jumps to about 21 in the first treated year, and remains between about 18 and 23 for the rest of the period. The band never approaches zero after treatment."}
 # Plot Estimated Treatment Effects
 plot(gsynth.out)
 ```
 
-```{r sc-gsynth-counterfactual, fig.cap="Observed outcome for the treated unit against its estimated counterfactual. The gap after treatment is the effect; the gap before it is fitting error, and a visible pre-treatment gap is the warning that the factor model has not captured the series."}
+```{r sc-gsynth-counterfactual, fig.cap="Observed outcome for the treated unit against its estimated counterfactual. The gap after treatment is the effect; the gap before it is fitting error, and a visible pre-treatment gap is the warning that the factor model has not captured the series.", fig.alt="Line chart over 30 years. The treated series and its dashed counterfactual move closely together through year 14, both between about 0 and 10. From year 15 the treated series jumps to about 27 and stays above 22, while the counterfactual continues between about 1 and 7."}
 # Plot Counterfactual Trends
 plot(gsynth.out, type = "counterfactual")
 ```
 
-```{r sc-gsynth-controls, fig.cap="The same counterfactual comparison with every raw control series drawn behind it, which shows whether the treated unit sits inside the range the controls span or is being extrapolated beyond it."}
+```{r sc-gsynth-controls, fig.cap="The same counterfactual comparison with every raw control series drawn behind it, which shows whether the treated unit sits inside the range the controls span or is being extrapolated beyond it.", fig.alt="Line chart over 30 years with faint lines for the control units, which range from about minus 1 to 11. The treated series and its dashed counterfactual both lie within that range through year 14. Afterward the counterfactual stays within the range, while the treated series jumps to between about 22 and 28, far above every control."}
 # Show Estimations for Control Cases
 plot(gsynth.out, type = "counterfactual", raw = "all")
 ```
 
-### The Basque Country Policy Change
+### The Economic Cost of Conflict in the Basque Country
 
-The Basque Country in Spain implemented a major policy change in 1975, impacting its GDP per capita growth. This example uses SCM to estimate the counterfactual economic performance had the policy not been implemented.
+The Basque Country in Spain suffered a terrorist conflict that intensified in the mid 1970s. This example uses SCM to estimate how its GDP per capita would have developed without the conflict, following @abadie2003economic.
 
 We will:
 
 1.  Construct a synthetic control using economic predictors.
-2.  Evaluate the policy's impact by comparing the real and synthetic Basque GDP.
+2.  Evaluate the cost of the conflict by comparing the real and synthetic Basque GDP.
 
 ```{r}
 library(Synth)
@@ -1025,7 +1060,7 @@ dataprep.out <- dataprep(
 
 #### Step 2: Estimating the Synthetic Control
 
-We now estimate the synthetic control weights using `synth()`. This solves for weights that best match the pre-treatment economic indicators of the Basque Country.
+We now estimate the synthetic control weights using `synth()`. This solves for weights that match the predictors the V weights favor, here mainly population density and the industry and agriculture shares. The schooling variables are counts of persons, so a combination of larger regions cannot match them. Convert them to shares if education should count in the match.
 
 ```{r}
 synth.out = synth(data.prep.obj = dataprep.out, method = "BFGS")
@@ -1064,7 +1099,7 @@ synth.tables$tab.w[8:14, ]
 
 Plot Real vs. Synthetic GDP Per Capita. Figure \@ref(fig:sc-basque-path) overlays the actual Basque GDP trajectory with its synthetic counterfactual.
 
-```{r sc-basque-path, fig.cap="Path plot comparing real per-capita GDP for the Basque Country with its synthetic counterfactual constructed from a weighted combination of donor Spanish regions, 1955 to 1997."}
+```{r sc-basque-path, fig.cap="Path plot comparing real per-capita GDP for the Basque Country with its synthetic counterfactual constructed from a weighted combination of donor Spanish regions, 1955 to 1997.", fig.alt="Line chart of real per-capita GDP in thousands of 1986 US dollars. The Basque Country and its synthetic counterpart rise together from about 4 in 1955 to about 7.3 in 1975. The actual series then dips to about 6.5 around 1981, while the synthetic series stays near 7 and rises. By 1997 the actual series is about 10.2 and the synthetic series about 11."}
 path.plot(
     synth.res = synth.out,
     dataprep.res = dataprep.out,
@@ -1079,7 +1114,7 @@ path.plot(
 
 Plot the Treatment Effect (GDP Gap). Figure \@ref(fig:sc-basque-gaps) plots the period-by-period gap between actual and synthetic Basque GDP.
 
-```{r sc-basque-gaps, fig.cap="Gaps plot showing the difference between actual Basque per-capita GDP and its synthetic counterfactual; the large post-1975 deviation indicates the estimated impact of the policy change."}
+```{r sc-basque-gaps, fig.cap="Gaps plot showing the difference between actual Basque per-capita GDP and its synthetic counterfactual; the large deviation after 1975 is the estimated cost of the conflict.", fig.alt="Line chart of the gap in thousands of 1986 US dollars, with a dashed line at zero. The gap stays within about 0.15 of zero from 1955 to 1975, then falls to about minus 0.8 in the early 1980s and minus 1.0 around 1989. It narrows only slightly to about minus 0.8 by 1997."}
 gaps.plot(
     synth.res = synth.out,
     dataprep.res = dataprep.out,
@@ -1091,14 +1126,14 @@ gaps.plot(
 
 ```
 
-The gap plot shows the difference between actual Basque GDP and its synthetic control over time. A large post-treatment deviation suggests a policy impact.
+The gap plot shows the difference between actual Basque GDP and its synthetic control over time. The gap reaches about one thousand 1986 US dollars per person around 1989, which is the estimated cost of the conflict. A placebo test on the other regions would be needed to judge whether a gap of this size is unusual.
 
 ### Micro-Synthetic Control with `microsynth`
 
 The `microsynth` package extends standard SCM by allowing:
 
 1.  Matching on both predictors and time-variant outcomes.
-2.  Permutation tests and jackknife resampling for placebo tests.
+2.  Permutation tests for placebo inference and jackknife resampling for standard errors.
 3.  Multiple follow-up periods to track long-term treatment effects.
 4.  Omnibus test statistics for multiple outcome variables.
 
@@ -1119,7 +1154,7 @@ We specify:
 
 -   Predictors (time-invariant): Population, race distribution, household data.
 
--   Outcomes (time-variant): Crime rates across different offense categories.
+-   Outcomes (time-variant): Counts of reported crimes across different offense categories.
 
 ```{r, eval = FALSE}
 cov.var <- c(
@@ -1155,7 +1190,7 @@ sea1 <- microsynth(
     result.var  = match.out,     # Variables for treatment effect estimates
     omnibus.var = match.out,     # Variables for omnibus p-values
     test        = "lower",       # One-sided test (decrease in crime)
-    n.cores     = min(parallel::detectCores() - 4, 2) # Parallel processing
+    n.cores     = max(1, min(parallel::detectCores() - 4, 2)) # Parallel processing
 )
 
 ```
@@ -1172,7 +1207,7 @@ This output provides:
 
 -   Treatment effect estimates and confidence intervals.
 
--   p-values from permutation tests.
+-   p-values based on a linear approximation. Permutation p-values need `perm`, as in Step 6.
 
 #### Step 5: Visualize the Treatment Effect
 
@@ -1202,13 +1237,13 @@ sea2 <- microsynth(
     test        = "lower",
     perm        = 250, # Permutation placebo tests
     jack        = TRUE, # Jackknife resampling
-    n.cores     = min(parallel::detectCores() - 4, 2)
+    n.cores     = max(1, min(parallel::detectCores() - 4, 2))
 )
 ```
 
 #### Step 7: Placebo Testing and Robustness Checks
 
-Permutation and jackknife tests assess whether observed treatment effects are statistically significant or due to random fluctuations.
+Tests based on permutation and the jackknife assess whether observed treatment effects are statistically significant or due to random fluctuations.
 
 Key robustness checks:
 
@@ -1216,8 +1251,7 @@ Key robustness checks:
     -   Reassigns treatment randomly and estimates placebo effects.
     -   If true effects exceed most placebo effects, the sharp null of no effect is rejected. This is a statement about statistical significance under exchangeable assignment, not about causality: if the treated areas were chosen because of their outcome trends, the permutation test cannot tell a treatment effect from that selection (Section \@ref(sec-did-random-reassignment)).
 2.  Jackknife Resampling (`jack = TRUE`)
-    -   Removes one control unit at a time and re-estimates effects.
-    -   Ensures no single control dominates the synthetic match.
+    -   Splits the units into groups, leaves out one group at a time and re-estimates the effects to obtain standard errors.
 
 ```{r, eval = FALSE}
 summary(sea2)  # Compare estimates with multiple follow-up periods

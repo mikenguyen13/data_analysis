@@ -9,7 +9,7 @@ That reflex imports an assumption almost nobody writes down. In a cross section,
 @karim2024good give this condition a name and a formal treatment. Their common causal covariates assumption is the panel analogue of the good control condition, and their intersection difference-in-differences estimator is a way to do without it. The material below develops the argument from first principles, checks it against published estimators whose assumptions are known, and works through the diagnostics on two canonical datasets.
 
 ::: {.rmdnote}
-The intersection estimator is drawn from a working paper [@karim2024good], as is the closely related treatment of time-varying covariates in @caetano2024difference. Everything in Sections \@ref(sec-didcov-why) through \@ref(sec-didcov-assumptions), and the whole of Section \@ref(sec-didcov-bad-controls), rests on published results. Treat the intersection estimator as a diagnostic and a robustness check rather than as a headline specification until the underlying paper clears peer review.
+The intersection estimator is drawn from a working paper [@karim2024good], as is the closely related treatment of time-varying covariates in @caetano2024difference. The common causal covariates terminology and the ladder in Section \@ref(sec-didcov-ccc) come from the first of these papers. The argument in Section \@ref(sec-didcov-why) is elementary algebra, the implications for published estimators in Section \@ref(sec-didcov-assumptions) can be checked directly, and the bad control problem in Section \@ref(sec-didcov-bad-controls) is long established. Treat the intersection estimator as a diagnostic and a robustness check rather than as a headline specification until the underlying paper clears peer review.
 :::
 
 ### Why Covariate Adjustment Is Different in a Panel {#sec-didcov-why}
@@ -59,7 +59,7 @@ Two objects have to be chosen by the researcher. The first is $f(\cdot)$, the fu
 
 ### The Common Causal Covariates Ladder {#sec-didcov-ccc}
 
-There is a natural ladder of restrictions, from the strongest to the weakest.
+There is a natural ladder of restrictions. The strongest is at the top and the weakest at the bottom, and the two in the middle are alternatives that cannot be ranked against each other.
 
 | Restriction | Formal statement | What it permits |
 |:---|:---|:---|
@@ -68,7 +68,7 @@ There is a natural ladder of restrictions, from the strongest to the weakest.
 | Time invariant | $\gamma_{s,t} = \gamma_s$ | Groups have different covariate effects, stable over time |
 | Unrestricted | $\gamma_{s,t}$ free | Every group by period cell has its own covariate effect |
 
-Table: (\#tab:didcov-ccc-ladder) The common causal covariates ladder. Each row is implied by the row above it, so a violation at one level is also a violation at every weaker level below.
+Table: (\#tab:didcov-ccc-ladder) The common causal covariates ladder. The first row implies each of the others, and every row implies the last. Group invariance and time invariance do not imply each other. A violation of a weaker restriction is also a violation of any stronger restriction that implies it, but not the reverse.
 
 The substantive content is easier to see with an example. Suppose $X$ is a college degree indicator and $Y$ is log earnings. Two-way common causal covariates says the college wage premium is the same number in Ontario and Quebec, in 2008 and in 2019. Nobody believes that. Group invariance says the premium can rise over the decade but must rise identically in every province. Time invariance says provinces can have permanently different premia but each province's premium is frozen. The motivating exercise in @karim2024good estimates these premia province by province and year by year in the Canadian Labour Force Survey and finds that both dimensions move.
 
@@ -80,13 +80,13 @@ Where each estimator sits on the ladder follows from how it uses $X$.
 
 Two-way fixed effects with an additive covariate, $Y_{it} = \tau D_{it} + \beta X_{it} + \alpha_i + \delta_t + \varepsilon_{it}$, has one $\beta$ and therefore requires the top rung.
 
-The semiparametric and doubly robust estimators [@abadie2005semiparametric; @sant2020doubly] and the group-time estimator built on them [@callaway2021difference] model the conditional expectation of the *change* in the outcome given covariates, using the comparison group, and extrapolate that mapping to the treated group. The mapping they estimate in the comparison group is governed by $\gamma_{0,t} - \gamma_{0,t-1}$. Applying it to the treated group is valid when $\gamma_{1,t} - \gamma_{1,t-1}$ equals it, which is the group invariance rung. These estimators therefore buy robustness to time drift in the covariate effect, which the additive specification does not have, but they still rely on the covariate effect being common across groups.
+The semiparametric and doubly robust estimators [@abadie2005semiparametric; @sant2020doubly] and the group-time estimator built on them [@callaway2021difference] model the conditional expectation of the *change* in the outcome given covariates, using the comparison group, and extrapolate that mapping to the treated group. The mapping they estimate in the comparison group is governed by $\gamma_{0,t} - \gamma_{0,t-1}$. Applying it to the treated group is valid when $\gamma_{1,t} - \gamma_{1,t-1}$ equals it. Group invariance is sufficient for this, and so is time invariance when the covariate itself does not vary over time. These estimators therefore buy robustness to time drift in the covariate effect, which the additive specification does not have, but they still rely on the covariate effect changing by the same amount in every group.
 
 Imputation estimators [@borusyak2024revisiting] fit the untreated outcome model on untreated observations and predict the counterfactual for treated ones. With a covariate entering additively the fitted model again carries one coefficient, so the top rung is required unless the specification is deliberately enriched.
 
 A separate and equally important caveat applies to all of them. When covariates are time-varying, the packaged implementations typically condition on the covariate measured in a fixed base period. That is a sensible default, because a contemporaneous covariate might itself respond to treatment, but it means the adjustment cannot remove confounding that arrives through the covariate's own subsequent path. Section \@ref(sec-didcov-monte-carlo) shows what that costs, and @caetano2024difference develop the point at length.
 
-| Estimator | Covariate enters as | Rung required |
+| Estimator | Covariate enters as | Sufficient rung |
 |:---|:---|:---|
 | Two-way fixed effects, additive $X$ | One coefficient | Two-way |
 | Two-way fixed effects, $X$ interacted with period | One coefficient per period | Group invariant |
@@ -95,7 +95,7 @@ A separate and equally important caveat applies to all of them. When covariates 
 | Imputation | Untreated outcome model, additive $X$ | Two-way |
 | Intersection estimator | One coefficient per group by period cell | Unrestricted |
 
-Table: (\#tab:didcov-estimator-rungs) Where each estimator sits on the ladder of Table \@ref(tab:didcov-ccc-ladder). The last column is the weakest restriction under which the estimator recovers the average treatment effect on the treated.
+Table: (\#tab:didcov-estimator-rungs) Where each estimator sits on the ladder of Table \@ref(tab:didcov-ccc-ladder). The last column names a restriction that is sufficient, though not always necessary, for the covariate adjustment to be correct. The doubly robust row assumes a covariate that does not vary over time.
 
 ### The Intersection Estimator {#sec-didcov-didint}
 
@@ -329,7 +329,7 @@ Five things are worth reading off Table \@ref(tab:didcov-mc-table).
 
 Without covariates the estimator is badly biased in every column, because the covariate trends differently in the two groups. This is the situation in which adding controls is obviously the right instinct.
 
-The additive specification is essentially unbiased when the truth is homogeneous and biased everywhere else, and the bias grows as you move down the ladder. Interacting the covariate with period fixes the group-invariant column and does nothing for the other two, exactly as Table \@ref(tab:didcov-estimator-rungs) predicts.
+The additive specification is essentially unbiased when the truth is homogeneous and biased everywhere else, most of all when the covariate effect varies in both dimensions. Interacting the covariate with period removes the bias in the group-invariant column, as Table \@ref(tab:didcov-estimator-rungs) predicts. It leaves the cohort column almost unchanged and only reduces the bias in the two-way column.
 
 The doubly robust estimator conditioning on the base period covariate is biased in every column, including the homogeneous one where the covariate effect is a single constant. That is not a failure of double robustness. It is the time-varying covariate problem: the confounding here arrives through the covariate's post-baseline path, and conditioning on its period 3 value cannot remove it. Anyone passing a genuinely time-varying control through `xformla` should read this row carefully.
 
@@ -337,7 +337,7 @@ The two-way intersection specification is close to unbiased in all four columns,
 
 The final row is the catch, and Section \@ref(sec-didcov-price) is about it.
 
-```{r didcov-mc-sd, fig.width=7, fig.height=4.2, fig.cap="Bias against standard deviation across 200 replications. Robustness to covariate effect heterogeneity is bought with variance, and the purchase is not small."}
+```{r didcov-mc-sd, fig.width=7, fig.height=4.2, fig.cap="Bias against standard deviation across 200 replications. Robustness to covariate effect heterogeneity is bought with variance, and the purchase is not small.", fig.alt="Four scatter panels of bias against standard deviation, for covariate effects that are homogeneous, vary by time, vary by cohort, or vary in both ways. Each panel shows seven estimators. The two-way intersection estimator has no bias in any panel but a standard deviation near 0.29. The estimators with a standard deviation near or below 0.1 have their largest bias in the last panel, reaching about 4.7 for the version without covariates in the last panel. The doubly robust estimator with base-period covariates has both a large standard deviation and a large bias, about 5.1 in the last panel."}
 ggplot(mc, aes(x = sd, y = bias, colour = estimator, shape = estimator)) +
     geom_hline(yintercept = 0, linetype = 2, colour = "grey50") +
     geom_point(size = 2.4) +
@@ -349,15 +349,15 @@ ggplot(mc, aes(x = sd, y = bias, colour = estimator, shape = estimator)) +
 
 ### The Price of Flexibility {#sec-didcov-price}
 
-The purged cell mean $\lambda_{s,t}$ is an intercept, so it is the fitted outcome at a particular covariate value. Nothing in the algebra forces that value to be zero, and the choice is not innocuous. Recentre the covariate at some $x_0$ and every purged mean shifts by $\gamma_{s,t} x_0$, so the group-time effect shifts by
+The purged cell mean $\lambda_{s,t}$ is an intercept, so it is the fitted outcome at a particular covariate value. Nothing in the algebra forces that value to be zero, and the choice is not innocuous. Recenter the covariate at some $x_0$ and every purged mean shifts by $\gamma_{s,t} x_0$, so the group-time effect shifts by
 
 $$
 \left[ (\gamma_{s,t} - \gamma_{s,t^{-s}}) - (\gamma_{s',t} - \gamma_{s',t^{-s}}) \right] x_0 .
 $$
 
-That expression is zero precisely when the group invariance rung holds. In other words, the reference point is irrelevant exactly when you did not need the flexible specification in the first place, and it matters exactly when you did. The last two rows of the Monte Carlo table are the same estimator evaluated at two reference points, and they agree in three columns and disagree by a wide margin in the fourth.
+That expression is zero whenever the covariate effect changes by the same amount in both groups, which covers the group invariance and time invariance rungs. The reference point matters when the covariate effect moves differently over time in different groups, which is the case the fully flexible specification is built for. The last two rows of the Monte Carlo table are the same estimator evaluated at two reference points, and they agree in three columns and disagree by a wide margin in the fourth.
 
-```{r didcov-xref-sensitivity, fig.width=6.5, fig.height=3.6, fig.cap="Estimated effect from the two-way intersection specification as the covariate reference point moves across the support of X. The dashed line is the true effect of 2."}
+```{r didcov-xref-sensitivity, fig.width=6.5, fig.height=3.6, fig.cap="Estimated effect from the two-way intersection specification as the covariate reference point moves across the support of X. The dashed line is the true effect of 2.", fig.alt="Line chart of the estimated effect against the covariate reference point from 0 to 3. Both lines start near 2.25. The two-way specification rises in a straight line to about 3.26, while the homogeneous specification drifts down to about 2.05, close to the true effect of 2."}
 grid <- seq(0, 3, by = 0.25)
 sens <- do.call(rbind, lapply(c("homogeneous", "two-way"), function(r) {
     d <- sim_did_cov(regime = r)
@@ -386,7 +386,7 @@ Pin the reference point somewhere interpretable and say so. The treated group's 
 
 Report the sensitivity curve above, not a point. If the estimate is flat over the region of covariate support that matters, the extra flexibility cost you nothing and the reader learns that. If it slopes, the reader has learned something important that a single specification would have hidden.
 
-Watch the variance. The scatter in Figure \@ref(fig:didcov-mc-sd) shows the flexible specification with several times the standard deviation of the additive one, and the uncentred version is worse than the centred one because it extrapolates each cell regression to a covariate value outside the data. In a panel with many cohorts and periods the flexible specification burns a covariate coefficient per cell, and cells can run out of data long before the researcher notices.
+Watch the variance. The scatter in Figure \@ref(fig:didcov-mc-sd) shows the flexible specification with several times the standard deviation of the additive one, and the uncentered version is worse than the centered one because it extrapolates each cell regression to a covariate value outside the data. In a panel with many cohorts and periods the flexible specification burns a covariate coefficient per cell, and cells can run out of data long before the researcher notices.
 
 ### Diagnosing the Assumption {#sec-didcov-diagnostic}
 
@@ -439,7 +439,7 @@ The `mpdta` data shipped with the `did` package is the county-level panel behind
 
 Start with the diagnostic.
 
-```{r didcov-mpdta-slopes, fig.width=6.5, fig.height=3.8, fig.cap="Cell by cell slope of log teen employment on log county population in the mpdta panel, with 95 percent confidence intervals. The covariate effect is close to one everywhere."}
+```{r didcov-mpdta-slopes, fig.width=6.5, fig.height=3.8, fig.cap="Cell by cell slope of log teen employment on log county population in the mpdta panel, with 95 percent confidence intervals. The covariate effect is close to one everywhere.", fig.alt="Line chart of slopes for the years 2003 to 2007, with one line for each treatment cohort, 2004, 2006 and 2007, and one for never-treated counties. All slopes lie between about 1.02 and 1.18. The 2004 cohort is highest from 2004 on, the 2006 cohort is lowest in nearly every year, and the shaded confidence bands overlap throughout."}
 library(did)
 data(mpdta)
 
@@ -496,7 +496,7 @@ In Table \@ref(tab:didcov-mpdta-ladder) the intersection estimator with no covar
 
 The group-time estimates in Figure \@ref(fig:didcov-mpdta-gt) carry the same message with more detail.
 
-```{r didcov-mpdta-gt, fig.width=6.5, fig.height=4, fig.cap="Group-time average treatment effects from the intersection estimator with and without flexible covariate adjustment, by cohort and event time."}
+```{r didcov-mpdta-gt, fig.width=6.5, fig.height=4, fig.cap="Group-time average treatment effects from the intersection estimator with and without flexible covariate adjustment, by cohort and event time.", fig.alt="Three panels of point estimates with confidence intervals, for the 2004, 2006 and 2007 cohorts. For the 2004 cohort the effect on log teen employment moves from about minus 0.01 at event time 0 to about minus 0.14 at event time 2 and minus 0.10 at event time 3. The 2006 cohort reaches about minus 0.04 at event time 1, and the 2007 cohort shows about minus 0.03 at event time 0. Estimates with and without covariate adjustment are nearly identical, with the adjusted ones slightly more negative."}
 gt_flex <- didint(mpdta, "lemp", "year", "countyreal", "g", "lpop",
                   flex = "two-way", xref = "treated_pre",
                   cluster = "countyreal")$gt
@@ -531,7 +531,7 @@ ca <- ca[complete.cases(ca), ]
 table(cohort = ca$g[!duplicated(ca$sid)])
 ```
 
-A cohort with one state has one observation per cell, so a within-cell covariate slope does not exist. `fixest` drops the collinear terms rather than failing, which is exactly the behaviour that lets a researcher run the specification without noticing that most of it was never estimated.
+A cohort with one state has one observation per cell, so a within-cell covariate slope does not exist. `fixest` drops the collinear terms rather than failing, which is exactly the behavior that lets a researcher run the specification without noticing that most of it was never estimated.
 
 ```{r didcov-castle-ladder, warning=TRUE}
 X <- c("l_police", "l_income", "unemployrt", "poverty")
@@ -585,7 +585,7 @@ This is where the panel setting is genuinely harder than the cross section. A co
 
 Three signs that a covariate is on the wrong side of this line: it is measured after treatment begins, its own event study shows a jump at treatment, and the treatment effect changes materially when it is dropped. The second is worth running as a matter of routine.
 
-```{r didcov-covariate-event-study, fig.width=6, fig.height=3.4, fig.cap="Event study with the covariate as the outcome. A jump at the treatment date means the covariate is affected by treatment and cannot be conditioned on without changing the estimand."}
+```{r didcov-covariate-event-study, fig.width=6, fig.height=3.4, fig.cap="Event study with the covariate as the outcome. A jump at the treatment date means the covariate is affected by treatment and cannot be conditioned on without changing the estimand.", fig.alt="Coefficient plot over periods 1 to 6, with period 3 as the reference at zero. The estimates for periods 1 and 2 are slightly below zero with intervals that include it. From period 4 onward the estimates jump to about 0.6 and stay there, with intervals well above zero."}
 d_med <- sim_mediator()
 es <- feols(X ~ i(t, treated, ref = 3) | id + t, d_med, cluster = ~id)
 iplot(es, main = "", xlab = "Period",
@@ -596,11 +596,11 @@ iplot(es, main = "", xlab = "Period",
 
 Covariates in difference-in-differences deserve the same scrutiny as the parallel trends assumption itself, and the following sequence is what that scrutiny looks like in practice.
 
-Ask first whether the covariate can be affected by treatment. If it can, its post-treatment values are off limits, and the choice between adjusting on base period values and not adjusting at all is a choice between estimands, not between a careful and a careless specification.
+Ask first whether the covariate can be affected by treatment. If it can, its post-treatment values are off limits, and the choice between adjusting on base period values and not adjusting at all is a choice between conditional and unconditional parallel trends, and it should be argued as such.
 
 Plot the covariate effect cell by cell before choosing a specification. The plot in Figure \@ref(fig:didcov-mpdta-slopes) takes one function call and answers a question that no balance table addresses. Look at the spread relative to the confidence intervals, not at the p-value.
 
-Report the ladder rather than a rung. Running the additive, period-interacted, group-interacted, and fully flexible specifications side by side costs four lines of code and converts an untestable assumption into a visible sensitivity range. Stability across the ladder is real evidence; a single flexible estimate is not.
+Report the ladder rather than a rung. Running the additive, period-interacted, group-interacted, and fully flexible specifications side by side costs four lines of code and converts an assumption that is usually left implicit into a visible sensitivity range. Stability across the ladder is real evidence; a single flexible estimate is not.
 
 Count your cells before reaching for flexibility. The saturated specification needs a covariate coefficient per cohort by period cell. If a cohort has one unit, that coefficient does not exist, and silently dropped collinear terms will not tell you so.
 

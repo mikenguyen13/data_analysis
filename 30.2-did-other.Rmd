@@ -2,7 +2,7 @@
 
 The Panel Match estimator is the natural choice when treatment is genuinely a switch rather than an absorbing event: countries democratize and then revert, firms adopt and later abandon a marketing channel, regulators turn a policy on and then off. Estimators built for [staggered adoption](#sec-staggered-difference-in-differences), such as the cohort approach in Section \@ref(sec-cohort-average-treatment-effects-sun2021estimating) and the group-time framework in Section \@ref(sec-group-time-average-treatment-effects-callaway2021difference), assume treatment is monotone (once on, always on), an assumption that quietly fails in many political-economy and managerial panels. Panel Match relaxes monotonicity, accommodates carryover, and replaces functional-form discipline with explicit matching on treatment history. The cost, as we will see, is statistical efficiency and analyst effort: matched sets shrink quickly as the lag window grows, so every assumption relaxed has to be paid for in variance.
 
-As noted in @imai2021use, the [TWFE](#sec-two-way-fixed-effects) regression model is widely used but fundamentally relies on strong modeling assumptions, particularly **linearity** and **additivity**. It does not constitute a fully nonparametric estimation method and may yield biased results under model misspecification. Section \@ref(sec-modern-concerns-in-did) catalogues the failure modes that motivate a [design-based](#sec-design-based) alternative.
+As noted in @imai2021use, the [TWFE](#sec-two-way-fixed-effects) regression model is widely used but fundamentally relies on strong modeling assumptions, particularly **linearity** and **additivity**. It does not constitute a fully nonparametric estimation method and may yield biased results under model misspecification. Section \@ref(sec-modern-concerns-in-did) catalogs the failure modes that motivate a [design-based](#sec-design-based) alternative.
 
 Researchers often prefer [TWFE](#sec-two-way-fixed-effects) due to its ability to control for both unit- and time-specific unobserved confounders:
 
@@ -47,7 +47,7 @@ This setting generalizes [staggered adoption](#sec-staggered-difference-in-diffe
 
 -   Input data must be in `data.frame` format.
 
-The method is well suited to long-running political-economy panels in which units repeatedly enter and exit treatment regimes. @scheve2012democracy's study of democratization and its effect on top-income taxation, and @acemoglu2019democracy's panel analysis of democracy and economic growth, are two influential examples of exactly this structure: a binary treatment switching on and off across countries over a long horizon, with a research question that demands a credible counterfactual for each treated country at each treated moment.
+The method is well suited to long-running political-economy panels in which units repeatedly enter and exit treatment regimes. @scheve2012democracy's study of war, democracy, and inheritance taxation, and @acemoglu2019democracy's panel analysis of democracy and economic growth, are two influential examples of exactly this structure: a binary treatment (war in the first case, democracy in the second) switching on and off across countries over a long horizon, with a research question that demands a credible counterfactual for each treated country at each treated moment.
 
 In choosing among modern estimators surveyed in Section \@ref(sec-modern-estimators-for-staggered-adoption), the practical question is rarely "which is correct?" but rather "which assumptions are tolerable in this dataset?" Panel Match dominates the alternatives when several conditions co-occur: the treatment switches on and off, the analyst suspects nonlinear or nonadditive confounding, and the panel is long enough that requiring identical histories over $L$ lags still leaves a workable matched set. When treatment is monotone and cohorts are well populated, the [Callaway and Sant'Anna group-time estimator](#sec-group-time-average-treatment-effects-callaway2021difference) or [Sun and Abraham cohort estimator](#sec-cohort-average-treatment-effects-sun2021estimating) typically deliver tighter inference. When matching across unit-time pairs is too thin to support a credible matched set, [counterfactual estimators](#sec-counterfactual-estimators) such as the matrix completion approach in Section \@ref(sec-matrix-completion-estimator) borrow strength from the full control panel and may be preferable. In short, Panel Match is the right tool for treatment patterns that other estimators were not built to accommodate, but the price is paid in efficiency and in a heavier diagnostic burden.
 
@@ -92,8 +92,10 @@ The estimation procedure can be read as a sequence of four conceptual moves. Fir
 Let $F$ be the number of **leads** (future periods) and $L$ be the number of **lags** (past treatment periods). Define the average treatment effect as:
 
 $$
-\delta(F, L) = \mathbb{E}\left[Y_{i, t+F}(1) - Y_{i, t+F}(0) \mid \text{treatment history from } t-L \text{ to } t\right]
+\delta(F, L) = \mathbb{E}\left[Y_{i, t+F}(1) - Y_{i, t+F}(0) \mid X_{i,t} = 1, X_{i,t-1} = 0\right]
 $$
+
+where $X_{i,t}$ is the treatment status of unit $i$ in period $t$, and both potential outcomes hold the treatment history from $t-L$ to $t-2$ at its observed value.
 
 -   $F = 0$: contemporaneous effect (short-run ATT)
 -   $F > 0$: future outcomes (long-run ATT)
@@ -125,7 +127,7 @@ The assumption ledger looks lighter than TWFE's, but each item carries a practic
 
     Unlike standard [TWFE](#sec-simple-difference-in-differences), strong ignorability (Section \@ref(sec-conditional-ignorability-assumption)) is not required, and the [overlap](#sec-overlap-positivity-assumption) requirement is satisfied automatically by the matched-set construction whenever a match exists.
 
-The cost of trading parametric structure for matching is straightforward but easily underestimated. Each additional lag in $L$ multiplies the number of distinct treatment histories that must be matched exactly, so matched sets shrink geometrically with the lag window. In the empirical illustrations below, a four-year history requirement already eliminates a sizeable share of treated observations from the analysis. Carryover and parallel-trends violations beyond the chosen $L$ are absorbed silently into the estimator. In return, the analyst is freed from the linearity and additivity assumptions that drive [TWFE](#sec-two-way-fixed-effects) bias under heterogeneous effects.
+The cost of trading parametric structure for matching is straightforward but easily underestimated. Each additional lag in $L$ multiplies the number of distinct treatment histories that must be matched exactly, so matched sets shrink geometrically with the lag window. In the empirical illustration below, every democratization finds a match when histories must agree for one year, but 9 of 105 are left without any match when they must agree for four. Carryover and parallel-trends violations beyond the chosen $L$ are absorbed silently into the estimator. In return, the analyst is freed from the linearity and additivity assumptions that drive [TWFE](#sec-two-way-fixed-effects) bias under heterogeneous effects.
 
 ------------------------------------------------------------------------
 
@@ -151,7 +153,7 @@ library(PanelMatch)
 
 Visualizing the variation of treatment across space and time is essential to assess whether the treatment has sufficient heterogeneity to support credible causal identification (Figure \@ref(fig:treatment-distribution-heatmap)).
 
-```{r treatment-distribution-heatmap, fig.cap="Treatment distribution across units and time.", fig.alt="A heatmap showing treatment status over time for different countries. The x-axis represents years from 1960 to 2010, and the y-axis lists country codes. Blue indicates control periods, and red indicates treated periods."}
+```{r treatment-distribution-heatmap, fig.cap="Treatment distribution across units and time.", fig.alt="A heatmap showing treatment status over time for different countries. The x-axis represents years from 1960 to 2010, and each row is one country. Blue indicates control periods, and red indicates treated periods."}
 DisplayTreatment(
   panel.data = PanelData(
     panel.data = dem,
@@ -161,8 +163,11 @@ DisplayTreatment(
     outcome = "y"
   ),
   legend.position = "none",
-  xlab = "year",
-  ylab = "Country Code"
+  xlab = "Year, 1960 to 2010",
+  ylab = "Country",
+  hide.x.tick.label = TRUE,
+  hide.y.tick.label = TRUE,
+  dense.plot = TRUE
 )
 ```
 
@@ -172,7 +177,7 @@ DisplayTreatment(
 
 ##### Setting Parameters $F$ and $L$
 
-The two tuning parameters $F$ and $L$ encode the substantive question. $F$ asks how far after treatment the analyst wants to look, which is a question about post-treatment dynamics. $L$ asks how much of the past should be allowed to differ between treated and control units before the comparison becomes uninterpretable, which is a question about pretreatment confounding. In practice analysts try several pairs and report results under each, the same sensitivity philosophy used elsewhere in the [robustness checks](#sec-robustness-checks-quasi-exp) literature.
+The two tuning parameters $F$ and $L$ encode the substantive question. $F$ asks how far after treatment the analyst wants to look, which is a question about post-treatment dynamics. $L$ asks how far back the treatment histories of treated and control units must agree before the comparison is credible, which is a question about pretreatment confounding. In practice analysts try several pairs and report results under each, the same sensitivity philosophy used elsewhere in the [robustness checks](#sec-robustness-checks-quasi-exp) literature.
 
 1.  **Select** $F$: the number of leads, or time periods after treatment, for which the effect is measured.
 
@@ -193,8 +198,10 @@ The two tuning parameters $F$ and $L$ encode the substantive question. $F$ asks 
 The [ATT](#sec-average-treatment-effect-on-the-treated) is defined as:
 
 $$
-\delta(F, L) = \mathbb{E} \left[ Y_{i,t+F}(1) - Y_{i,t+F}(0) \mid X_{i,t} = 1, \text{History}_{i,t-L:t-1} \right]
+\delta(F, L) = \mathbb{E} \left[ Y_{i,t+F}(1) - Y_{i,t+F}(0) \mid X_{i,t} = 1, X_{i,t-1} = 0 \right]
 $$
+
+The average runs over units that switch into treatment at $t$. As above, the potential outcomes hold the treatment history from $t-L$ to $t-2$ at its observed value.
 
 -   This estimator accounts for carryover history (via $L$) and post-treatment dynamics (via $F$).
 
@@ -264,15 +271,15 @@ Purpose
 
 Once matched sets are constructed, the rest of the estimator is the simple two-period [DiD](#sec-simple-difference-in-differences) applied separately to each treated unit-period and then averaged. The aggregation step echoes the logic of the [Callaway and Sant'Anna group-time framework](#sec-group-time-average-treatment-effects-callaway2021difference), with the difference that here each "group" is a single matched set rather than a treatment cohort.
 
--   The counterfactual for each treated unit is a weighted average of outcomes from its matched control set.
+-   The counterfactual change for each treated unit is a weighted average of the outcome changes in its matched control set, both measured from the last period before treatment, $t-1$.
 
 -   The DiD estimate of ATT is:
 
 $$
-\widehat{\delta}_{\text{ATT}} = \frac{1}{|T_1|} \sum_{(i,t) \in T_1} \left[ Y_{i,t+F} - \sum_{j \in \mathcal{C}_{it}} w_{ijt} Y_{j,t+F} \right]
+\widehat{\delta}_{\text{ATT}} = \frac{1}{|T_1|} \sum_{(i,t) \in T_1} \left[ \left(Y_{i,t+F} - Y_{i,t-1}\right) - \sum_{j \in \mathcal{C}_{it}} w_{ijt} \left(Y_{j,t+F} - Y_{j,t-1}\right) \right]
 $$
 
-where $T_1$ is the set of treated observations, $\mathcal{C}_{it}$ is the matched control set, and $w_{ijt}$ are normalized weights.
+where $T_1$ is the set of treated observations with at least one matched control, $\mathcal{C}_{it}$ is the matched control set, and $w_{ijt}$ are normalized weights.
 
 Considerations when $F > 0$:
 
@@ -356,13 +363,15 @@ PM.results.none <-
     )
 ```
 
-```{r treatment-distribution-plot, fig.cap = "Treatment by country and year.", fig.alt = "A heatmap visualizing treatment assignment across countries and years. Each row represents a country identified by a numeric code, and each column corresponds to a year from 1980 to 2019. Blue cells indicate treated periods, red marks the initial year of treatment, and pink or light gray cells represent untreated years. This visualization highlights variation in treatment timing and duration across units."}
+```{r treatment-distribution-plot, fig.cap = "Treatment by country and year.", fig.alt = "A heatmap of treatment status with one row per country and one column per year from 1960 to 2010. Blue cells are control periods and red cells are treated periods. A dark vertical band marks 1988 to 1992 for the matched set. Every country in the band is blue from 1988 to 1991, and in 1992 only the treated country turns red. All other years are drawn in pale blue and pale red."}
 
 # visualize the treated unit and matched controls
 DisplayTreatment(
     legend.position = "none",
-    xlab = "year",
-    ylab = "Country Code",
+    xlab = "Year, 1960 to 2010",
+    ylab = "Country",
+    hide.x.tick.label = TRUE,
+    hide.y.tick.label = TRUE,
     panel.data = PanelData(panel.data = dem, 
               unit.id = "wbcode2", 
               time.id = "year", 
@@ -376,11 +385,12 @@ DisplayTreatment(
 
 Control units and the treated unit have identical treatment histories over the lag window (1988-1991) (Figure \@ref(fig:treatment-distribution-plot))
 
-```{r treatment-distribution-zoomed, fig.cap = "Focused treatment visualization.", fig.alt = "Zoomed-in heatmap of treatment distribution for a small subset of countries across years. Each row corresponds to a country code, and each column represents a year. The plot highlights a narrow band of treatment events in red, indicating the treatment start year, followed by blue for continued treatment, with surrounding periods shown in light gray or pink as untreated. This allows inspection of temporal alignment and treatment patterns across countries with synchronized or clustered interventions."}
+```{r treatment-distribution-zoomed, fig.cap = "Focused treatment visualization.", fig.alt = "A heatmap of treatment status with rows for countries 7, 4 and 133 and one column per year from 1960 to 2010. Blue cells are control periods and red cells are treated periods. The dark band covers 1993 to 1997. All three countries are red from 1993 to 1995 and blue in 1996. In 1997 country 4 turns red and the other two stay blue. All other years are drawn in pale colors."}
 
 DisplayTreatment(
     legend.position = "none",
-    xlab = "year",
+    xlab = "Year, 1960 to 2010",
+    hide.x.tick.label = TRUE,
     ylab = "Country Code",
     panel.data = PanelData(panel.data = dem, 
               unit.id = "wbcode2", 
@@ -515,13 +525,11 @@ msets.maha |> head()
 
 **Visualizing Matched Sets with the plot method**
 
--   Users can visualize the distribution of the matched set sizes (Figure \@ref(fig:weight-distribution-plot)).
+-   The plot method shows, for each treated observation (row), the weight on each control unit (column) (Figure \@ref(fig:weight-distribution-plot)). Without refinement, every control in a matched set gets the same weight, so a small set shows up as a few large weights.
 
--   A red line, by default, indicates the count of matched sets where treated units had no matching control units (i.e., empty matched sets).
+-   The method returns a `ggplot2` object, so the figure can be adjusted by adding layers.
 
--   Plot adjustments can be made using **`graphics::plot`**.
-
-```{r weight-distribution-plot, fig.cap = "Weight distribution across donor units used to construct synthetic control matches.", fig.alt = "A matrix heatmap displaying the weights assigned to control units used for estimating treatment effects. Each row corresponds to a treated observation, and each column to a donor unit. Color intensity indicates the weight magnitude, ranging from blue for low weight to red for high weight. Most weights are concentrated in blue shades, suggesting relatively low contribution from most control units, with a few sparse red cells representing key contributors. This visualization helps assess the distribution and sparsity of synthetic control weights across units."}
+```{r weight-distribution-plot, fig.cap = "Weights on matched control units for each treated observation, without refinement.", fig.alt = "A heatmap with one row per treated observation and one column per country. Cells are colored from blue for small weights to red for weights near one, and gray where the country is not in the matched set. Most colored cells are blue, because most matched sets hold many controls that share the weight equally. The right part of the plot is almost entirely gray, since those countries are rarely or never used as controls."}
 
 plot(
   msets.none,
@@ -532,7 +540,11 @@ plot(
     treatment = "dem",
     outcome = "y"
   )
-)
+) +
+  ggplot2::theme(
+    axis.text  = ggplot2::element_blank(),
+    axis.ticks = ggplot2::element_blank()
+  )
 ```
 
 **Comparing Methods of Refinement**
@@ -660,7 +672,7 @@ get_covariate_balance(
 
 ```{r}
 # Compare covariate balance to refined sets
-# See large improvement in balance
+# Balance improves at most lags, but y at t-1 is slightly worse than before
 get_covariate_balance(
     PM.results.ps.weight,
      panel.data = PanelData(panel.data = dem, 
@@ -689,6 +701,7 @@ get_covariate_balance(
         -   You can use analytical methods for calculating standard errors, which include both "conditional" and "unconditional" methods.
 
 ```{r}
+set.seed(123)
 PE.results <- PanelEstimate(
     sets              = PM.results.ps.weight,
     panel.data = PanelData(panel.data = dem, 
@@ -702,7 +715,7 @@ PE.results <- PanelEstimate(
 )
 
 # point estimates
-PE.results[["estimates"]]
+PE.results[["estimate"]]
 
 # standard errors
 PE.results[["standard.error"]]
@@ -721,7 +734,7 @@ PE.results <- PanelEstimate(
 )
 
 # point estimates
-PE.results[["estimates"]]
+PE.results[["estimate"]]
 
 # standard errors
 PE.results[["standard.error"]]
@@ -731,7 +744,7 @@ summary(PE.results)
 
 Figure \@ref(fig:treatment-effects-over-time) shows the estimated treatment effects over time.
 
-```{r treatment-effects-over-time, fig.cap = "Post-treatment effects over time.", fig.alt = "A line plot showing estimated treatment effects over five time periods after treatment, labeled t+0 through t+4. Each point represents the estimated effect of treatment at a given time, with vertical lines indicating confidence intervals. The effects appear positive and relatively stable over time, with growing uncertainty further from the treatment period. The horizontal dashed line at zero marks the baseline for comparison, emphasizing the statistical range and potential significance of the estimates."}
+```{r treatment-effects-over-time, fig.cap = "Post-treatment effects over time.", fig.alt = "A line plot showing estimated treatment effects over five time periods after treatment, labeled t+0 through t+4. Each point represents the estimated effect of treatment at a given time, with vertical lines indicating confidence intervals. The estimates are positive, rising from about 0.3 in the year of treatment to about 1.7 three years later, but the intervals widen over time and all of them include the dashed line at zero."}
 plot(PE.results)
 ```
 
@@ -779,18 +792,18 @@ PE.results <-
 
 Figure \@ref(fig:fig-treatment-effect-time) shows the estimated treatment effects over time by a moderating variable.
 
-```{r fig-treatment-effect-time, fig.cap="Estimated effects of treatment over time.", fig.alt="Error bar plot of treatment effects from t+0 to t+4 with increasing uncertainty.", out.width="100%", fig.align="center"}
+```{r fig-treatment-effect-time, fig.cap="Estimated effects of treatment over time.", fig.alt="Point estimates with confidence intervals from t+0 to t+4 for one level of the moderator. The estimates start slightly below zero and end slightly above it. The intervals widen over time and all of them include zero.", out.width="100%", fig.align="center"}
 # Each element in the list corresponds to a level in the moderator
 plot(PE.results[[1]])
 
 # plot(PE.results[[2]])
 ```
 
-<!--#To write up for journal submission, you can follow the following report:  -->
+**Reporting a Panel Match Analysis**
 
-In this study, aligned with the research by @acemoglu2019democracy, two key effects of democracy on economic growth are estimated: the impact of democratization and that of authoritarian reversal. The treatment variable, $X_{it}$, is defined to be one if country $i$ is democratic in year $t$, and zero otherwise.
+The rest of this section works through what a complete report of a Panel Match analysis contains, from the estimand to the estimates. The design, the notation, and the formulas are those of @imai2021matching, who reanalyze the democracy and growth data of @acemoglu2019democracy. The example here adjusts only for trade and lagged log GDP per capita, a smaller covariate set than theirs, so its numbers differ from the published ones.
 
-The Average Treatment Effect for the Treated (ATT) under democratization is formulated as follows:
+*Estimands.* Let $X_{it}$ equal one when country $i$ is a democracy in year $t$ and zero when it is an autocracy. Countries move in both directions in these data, so there are two effects to report. The first is the effect of democratization, averaged over countries that were autocracies in year $t-1$ and democracies in year $t$:
 
 $$
 \begin{aligned}
@@ -799,63 +812,62 @@ $$
 \end{aligned}
 $$
 
-In this framework, the treated observations are countries that transition from an authoritarian regime $X_{it-1} = 0$ to a democratic one $X_{it} = 1$. The variable $F$ represents the number of leads, denoting the time periods following the treatment, and $L$ signifies the number of lags, indicating the time periods preceding the treatment.
-
-The ATT under authoritarian reversal is given by:
+The second is the effect of a reversal, averaged over countries that were democracies in year $t-1$ and autocracies in year $t$:
 
 $$
 \begin{aligned}
 &\mathbb{E} \left[ Y_{i, t + F} (X_{it} = 0, X_{i, t - 1} = 1, \{ X_{i, t - l}\}_{l=2}^L ) \right. \\
-&\left. - Y_{i, t + F} (X_{it} = 1, X_{it-1} = 1, \{X_{i, t - l} \}_{l=2}^L ) | X_{it} = 0, X_{i, t - 1} = 1 \right]
+&\left. - Y_{i, t + F} (X_{it} = 1, X_{i, t-1} = 1, \{X_{i, t - l} \}_{l=2}^L ) | X_{it} = 0, X_{i, t - 1} = 1 \right]
 \end{aligned}
 $$
 
-The ATT is calculated conditioning on 4 years of lags ($L = 4$) and up to 4 years following the policy change $F = 1, 2, 3, 4$. Matched sets for each treated observation are constructed based on its treatment history, with the number of matched control units generally decreasing when considering a 4-year treatment history as compared to a 1-year history.
+In each case the two potential outcomes differ only in the regime at year $t$. They share the same regime history over the $L$ years before, and nothing is fixed about the regime after year $t$, so a country may switch back before the outcome is measured $F$ years later.
 
-To enhance the quality of matched sets, methods such as Mahalanobis distance matching, propensity score matching, and propensity score weighting are utilized. These approaches enable us to evaluate the effectiveness of each refinement method. In the process of matching, we employ both up-to-five and up-to-ten matching to investigate how sensitive our empirical results are to the maximum number of allowed matches. For more information on the refinement process, please see the Web Appendix.
+*Matched sets.* The covariates enter with four annual lags, the lag length @acemoglu2019democracy use in their regressions, and effects are reported for $F = 0, 1, \dots, 4$. Treatment histories are matched over either one year or four. The choice matters for who has a comparison. With a one-year history every transition has at least one match. With a four-year history, 9 of 105 democratizations and 4 of 54 reversals have none and drop out.
 
-> The Mahalanobis distance is expressed through a specific formula. We aim to pair each treated unit with a maximum of $J$ control units, permitting replacement, denoted as $| \mathcal{M}_{it} \le J|$. The average Mahalanobis distance between a treated and each control unit over time is computed as:
->
-> $$ S_{it} (i') = \frac{1}{L} \sum_{l = 1}^L \sqrt{(\mathbf{V}_{i, t - l} - \mathbf{V}_{i', t -l})^T \boldsymbol{\Sigma}_{i, t - l}^{-1} (\mathbf{V}_{i, t - l} - \mathbf{V}_{i', t -l})} $$
->
-> For a matched control unit $i' \in \mathcal{M}_{it}$, $\mathbf{V}_{it'}$ represents the time-varying covariates to adjust for, and $\boldsymbol{\Sigma}_{it'}$ is the sample covariance matrix for $\mathbf{V}_{it'}$. Essentially, we calculate a standardized distance using time-varying covariates and average this across different time intervals.
->
-> In the context of propensity score matching, we employ a logistic regression model with balanced covariates to derive the propensity score. Defined as the conditional likelihood of treatment given pre-treatment covariates [@rosenbaum1983central], the propensity score is estimated by first creating a data subset comprised of all treated and their matched control units from the same year. This logistic regression model is then fitted as follows:
->
-> $$ \begin{aligned} & e_{it} (\{\mathbf{U}_{i, t - l} \}^L_{l = 1}) \\ &= Pr(X_{it} = 1| \mathbf{U}_{i, t -1}, \ldots, \mathbf{U}_{i, t - L}) \\ &= \frac{1}{1 = \exp(- \sum_{l = 1}^L \beta_l^T \mathbf{U}_{i, t - l})} \end{aligned} $$
->
-> where $\mathbf{U}_{it'} = (X_{it'}, \mathbf{V}_{it'}^T)^T$. Given this model, the estimated propensity score for all treated and matched control units is then computed. This enables the adjustment for lagged covariates via matching on the calculated propensity score, resulting in the following distance measure:
->
-> $$ S_{it} (i') = | \text{logit} \{ \hat{e}_{it} (\{ \mathbf{U}_{i, t - l}\}^L_{l = 1})\} - \text{logit} \{ \hat{e}_{i't}( \{ \mathbf{U}_{i', t - l} \}^L_{l = 1})\} | $$
->
-> Here, $\hat{e}_{i't} (\{ \mathbf{U}_{i, t - l}\}^L_{l = 1})$ represents the estimated propensity score for each matched control unit $i' \in \mathcal{M}_{it}$.
->
-> Once the distance measure $S_{it} (i')$ has been determined for all control units in the original matched set, we fine-tune this set by selecting up to $J$ closest control units, which meet a researcher-defined caliper constraint $C$. All other control units receive zero weight. This results in a refined matched set for each treated unit $(i, t)$:
->
-> $$ \mathcal{M}_{it}^* = \{i' : i' \in \mathcal{M}_{it}, S_{it} (i') < C, S_{it} \le S_{it}^{(J)}\} $$
->
-> $S_{it}^{(J)}$ is the $J$th smallest distance among the control units in the original set $\mathcal{M}_{it}$.
->
-> For further refinement using weighting, a weight is assigned to each control unit $i'$ in a matched set corresponding to a treated unit $(i, t)$, with greater weight accorded to more similar units. We utilize inverse propensity score weighting, based on the propensity score model mentioned earlier:
->
-> $$ w_{it}^{i'} \propto \frac{\hat{e}_{i't} (\{ \mathbf{U}_{i, t-l} \}^L_{l = 1} )}{1 - \hat{e}_{i't} (\{ \mathbf{U}_{i, t-l} \}^L_{l = 1} )} $$
->
-> In this model, $\sum_{i' \in \mathcal{M}_{it}} w_{it}^{i'} = 1$ and $w_{it}^{i'} = 0$ for $i' \notin \mathcal{M}_{it}$. The model is fitted to the complete sample of treated and matched control units.
+*Refinement.* A shared treatment history does not make countries alike in trade or in past income, so each matched set $\mathcal{M}_{it}$ is refined in one of three ways: Mahalanobis matching, propensity score matching, or propensity score weighting. The two matching methods keep at most $J$ controls, and controls can be reused across matched sets. Setting $J$ to 5 and then to 10 shows whether the results depend on that limit.
 
-> Checking Covariate Balance A distinct advantage of the proposed methodology over regression methods is the ability it offers researchers to inspect the covariate balance between treated and matched control observations. This facilitates the evaluation of whether treated and matched control observations are comparable regarding observed confounders. To investigate the mean difference of each covariate (e.g., $V_{it'j}$, representing the $j$-th variable in $\mathbf{V}_{it'}$) between the treated observation and its matched control observation at each pre-treatment time period (i.e., $t' < t$), we further standardize this difference. For any given pretreatment time period, we adjust by the standard deviation of each covariate across all treated observations in the dataset. Thus, the mean difference is quantified in terms of standard deviation units. Formally, for each treated observation $(i,t)$ where $D_{it} = 1$, we define the covariate balance for variable $j$ at the pretreatment time period $t - l$ as: \begin{equation}
-> B_{it}(j, l) = \frac{V_{i, t- l,j}- \sum_{i' \in \mathcal{M}_{it}}w_{it}^{i'}V_{i', t-l,j}}{\sqrt{\frac{1}{N_1 - 1} \sum_{i'=1}^N \sum_{t' = L+1}^{T-F}D_{i't'}(V_{i', t'-l, j} - \bar{V}_{t' - l, j})^2}}
-> \label{eq:covbalance}
-> \end{equation} where $N_1 = \sum_{i'= 1}^N \sum_{t' = L+1}^{T-F} D_{i't'}$ denotes the total number of treated observations and $\bar{V}_{t-l,j} = \sum_{i=1}^N D_{i,t-l,j}/N$. We then aggregate this covariate balance measure across all treated observations for each covariate and pre-treatment time period:
+Mahalanobis matching scores each control $i' \in \mathcal{M}_{it}$ by its standardized covariate distance from the treated unit, averaged over the $L$ years before treatment:
 
-```{=tex}
-\begin{equation}
+$$ S_{it} (i') = \frac{1}{L} \sum_{l = 1}^L \sqrt{(\mathbf{V}_{i, t - l} - \mathbf{V}_{i', t -l})^T \boldsymbol{\Sigma}_{i, t - l}^{-1} (\mathbf{V}_{i, t - l} - \mathbf{V}_{i', t -l})} $$
+
+Here $\mathbf{V}_{it}$ collects the time-varying covariates and $\boldsymbol{\Sigma}_{it}$ is their sample covariance matrix.
+
+Propensity score matching replaces this distance with one based on the probability of entering treatment given the past [@rosenbaum1983central]. A logistic regression is fitted to the treated observations pooled with their matched controls:
+
+$$ \begin{aligned} & e_{it} (\{\mathbf{U}_{i, t - l} \}^L_{l = 1}) \\ &= Pr(X_{it} = 1| \mathbf{U}_{i, t -1}, \ldots, \mathbf{U}_{i, t - L}) \\ &= \frac{1}{1 + \exp(- \sum_{l = 1}^L \boldsymbol{\beta}_l^T \mathbf{U}_{i, t - l})} \end{aligned} $$
+
+where $\mathbf{U}_{it} = (X_{it}, \mathbf{V}_{it}^T)^T$ stacks treatment status and covariates. The distance between a treated unit and a control is the gap between their fitted scores on the logit scale:
+
+$$ S_{it} (i') = | \text{logit} \{ \hat{e}_{it} (\{ \mathbf{U}_{i, t - l}\}^L_{l = 1})\} - \text{logit} \{ \hat{e}_{i't}( \{ \mathbf{U}_{i', t - l} \}^L_{l = 1})\} | $$
+
+Under either distance, the refined set keeps the $J$ nearest controls, provided they also fall within a caliper $C$ chosen by the analyst:
+
+$$ \mathcal{M}_{it}^* = \{i' : i' \in \mathcal{M}_{it}, S_{it} (i') < C, S_{it}(i') \le S_{it}^{(J)}\} $$
+
+where $S_{it}^{(J)}$ is the $J$th smallest distance in the original set, so that $|\mathcal{M}_{it}^*| \le J$ when there are no ties. Controls in the refined set share the weight equally, and the others get none.
+
+Propensity score weighting discards no one. It gives each control a weight that rises with its estimated odds of treatment:
+
+$$ w_{it}^{i'} \propto \frac{\hat{e}_{i't} (\{ \mathbf{U}_{i', t-l} \}^L_{l = 1} )}{1 - \hat{e}_{i't} (\{ \mathbf{U}_{i', t-l} \}^L_{l = 1} )} $$
+
+The weights are scaled so that $\sum_{i' \in \mathcal{M}_{it}} w_{it}^{i'} = 1$, and units outside the matched set have weight zero.
+
+*Balance.* Unlike a regression coefficient, a matched set can be inspected before any outcome is analyzed. Let $D_{it} = 1$ if unit $i$ switches into treatment at $t$ and has at least one matched control, and let $N_1 = \sum_{i=1}^N \sum_{t = L+1}^{T-F} D_{it}$ count these observations. For covariate $j$ measured $l$ years before treatment, the imbalance of one matched set is the gap between the treated unit and its weighted controls, in standard deviation units:
+
+$$
+B_{it}(j, l) = \frac{V_{i, t- l,j}- \sum_{i' \in \mathcal{M}_{it}}w_{it}^{i'}V_{i', t-l,j}}{\sqrt{\frac{1}{N_1 - 1} \sum_{i'=1}^N \sum_{t' = L+1}^{T-F} D_{i't'}(V_{i', t'-l, j} - \bar{V}_{t' - l, j})^2}}
+$$
+
+The standard deviation in the denominator is computed over treated observations, with $\bar{V}_{t-l,j} = \sum_{i=1}^N V_{i,t-l,j}/N$. Averaging over matched sets gives one number for each covariate and lag:
+
+$$
 \bar{B}(j, l) = \frac{1}{N_1} \sum_{i=1}^N \sum_{t = L+ 1}^{T-F}D_{it} B_{it}(j,l)
-\label{eq:aggbalance}
-\end{equation}
-```
-> Lastly, we evaluate the balance of lagged outcome variables over several pre-treatment periods and that of time-varying covariates. This examination aids in assessing the validity of the parallel trend assumption integral to the DiD estimator justification.
+$$
 
-In the balance scatter figure, we demonstrate the enhancement of covariate balance thanks to the refinement of matched sets. Each scatter plot contrasts the absolute standardized mean difference between before (horizontal axis) and after (vertical axis) this refinement. Points below the 45-degree line indicate an improved standardized mean balance for certain time-varying covariates post-refinement. The majority of variables benefit from this refinement process. Notably, the propensity score weighting (bottom panel) shows the most significant improvement, whereas Mahalanobis matching (top panel) yields a more modest improvement.
+The lagged outcome deserves the same check as the covariates. A gap that stays constant over the pre-treatment years is differenced out by the DiD step, whereas a gap that widens or narrows is a warning about parallel trends.
+
+Figure \@ref(fig:fig-matching-comparison) plots this measure before and after refinement. Points below the 45-degree line are covariates whose balance improved. The gains are largest where the initial imbalance was largest, and propensity score weighting leaves the least imbalance overall. Mahalanobis matching does the least, and some covariates that were nearly balanced to begin with end up slightly worse. The code that follows builds the matched sets for every combination of method, history length, and set size.
 
 ```{r, collapse=TRUE}
 library(PanelMatch)
@@ -898,6 +910,15 @@ runPanelMatch <- function(method, lag, size.match=NULL, qoi="att") {
 methods <- c("mahalanobis", "ps.match", "ps.weight")
 lags <- c(1, 4)
 sizes <- c(5, 10)
+
+# Panel structure declared once for the estimation steps below
+dem_panel <- PanelData(
+    panel.data = dem,
+    unit.id    = "wbcode2",
+    time.id    = "year",
+    treatment  = "dem",
+    outcome    = "y"
+)
 ```
 
 You can either do it sequentially
@@ -993,7 +1014,7 @@ for (name in names(results_rev)) {
 stopImplicitCluster()
 ```
 
-The export script below assembles the per-method balance scatter plots (Mahalanobis, PS matching, PS weighting at 1- and 4-year lags) into a single PNG that is rendered above.
+The export script below assembles the per-method balance scatter plots (Mahalanobis, PS matching, PS weighting at 1- and 4-year lags) into the composite shown in Figure \@ref(fig:fig-matching-comparison).
 
 ```{r did2-balance-scatter-export, collapse=TRUE, eval = FALSE}
 library(gridExtra)
@@ -1015,10 +1036,10 @@ create_balance_plot <- function(method, lag, sizes, res_pm, dem) {
             x.axis.label = "",
             y.axis.label = "",
             main = "",
-            data = dem,
+            panel.data = dem_panel,
             dot.size = 5,
             # show.legend = F,
-            them_use = causalverse::ama_theme(base_size = 32),
+            theme_use = causalverse::ama_theme(base_size = 32),
             covariates = c("y", "tradewb")
         )
     )
@@ -1049,7 +1070,7 @@ library(grid)
 
 # Create column and row labels using textGrob
 col_labels <- c("1-year Lag", "4-year Lag")
-row_labels <- c("Maha Matching", "PS Matching", "PS Weigthing")
+row_labels <- c("Maha Matching", "PS Matching", "PS Weighting")
 
 major.axes.fontsize = 40
 minor.axes.fontsize = 30
@@ -1116,11 +1137,11 @@ dev.off()
 
 Figure \@ref(fig:fig-matching-comparison) compares covariate balance across refinement methods and lag lengths.
 
-```{r fig-matching-comparison, fig.cap="Variable balance after matched-set refinement.", fig.alt="Six panel plot comparing covariate balance using different matching methods and time lags", out.width="100%", fig.align="center"}
+```{r fig-matching-comparison, fig.cap="Variable balance after matched-set refinement.", out.width="100%", fig.align="center", fig.alt="Six scatter panels of standardized mean differences after refinement against those before it, with rows for Mahalanobis matching, propensity score matching and propensity score weighting and columns for 1-year and 4-year lags. Most points lie below the dashed 45-degree line and close to zero on the vertical axis, so refinement improves balance. The improvement is largest for propensity score weighting with a 4-year lag, where initial differences above 0.5 fall to almost zero."}
 knitr::include_graphics(file.path(getwd(), "images", "did_balance_scatter.png"))
 ```
 
-Note: Scatter plots display the standardized mean difference of each covariate $j$ and lag year $l$ before (x-axis) and after (y-axis) matched set refinement. Each plot includes varying numbers of possible matches for each matching method. Rows represent different matching/weighting methods, while columns indicate adjustments for various lag lengths. Figure \@ref(fig:fig-balance-by-method) below repeats the exercise for the pre-treatment period under a richer set of refinement configurations.
+Note: Each point is one covariate in one pre-treatment year. Its horizontal position is the absolute standardized mean difference before refinement, and its vertical position is the same quantity after refinement. The marker shape gives the maximum number of matches. Rows are refinement methods, and columns are the number of years over which treatment histories must agree. Figure \@ref(fig:fig-balance-by-method) below follows the same measure year by year, for democratization and for reversal.
 
 ```{r balancepretreat-code, collapse=TRUE, eval = FALSE}
 # Step 1: Define configurations
@@ -1157,20 +1178,20 @@ results <- lapply(configurations, function(config) {
 
 # Step 3: Get covariate balance and plot
 plots <- mapply(function(result, config) {
-    df <- get_covariate_balance(
-        if (config$qoi == "att")
-            result$att
-        else
-            result$art,
+    balance <- get_covariate_balance(
+        result,
         panel.data = PanelData(panel.data = dem, 
               unit.id = "wbcode2", 
               time.id = "year", 
               treatment = "dem", 
               outcome = "y"),
-        covariates = c("tradewb", "y"),
-        plot = F
+        covariates = c("tradewb", "y")
     )
-    causalverse::plot_covariate_balance_pretrend(df, main = "", show_legend = F)
+    # keep the four pre-treatment years, t-4 to t-1
+    df <- balance[[1]][[config$qoi]][1:4, ]
+    causalverse::plot_covariate_balance_pretrend(
+        df, main = "", show_legend = F, y_limits = c(-1.5, 1.5)
+    )
 }, results, configurations, SIMPLIFY = FALSE)
 
 # Set names for plots
@@ -1179,7 +1200,7 @@ names(plots) <- sapply(configurations, function(config) {
 })
 ```
 
-The script below assembles the per-method, per-estimand pre-treatment balance plots into a single composite PNG used by the rendered figure above.
+The script below assembles the per-method, per-estimand pre-treatment balance plots into the composite shown in Figure \@ref(fig:fig-balance-by-method).
 
 ```{r did2-balance-by-method-export, eval = FALSE}
 library(gridExtra)
@@ -1264,21 +1285,25 @@ grid.text(
 dev.off()
 ```
 
-```{r fig-balance-by-method, fig.cap="Covariate balance over time by refinement method and estimand.", fig.alt="Line plots showing covariate balance from time minus 4 to minus 1 for different methods and estimands", out.width="100%", fig.align="center"}
+```{r fig-balance-by-method, fig.cap="Covariate balance over time by refinement method and estimand.", out.width="100%", fig.align="center", fig.alt="Eight line charts of covariate balance over the four years before the transition, with rows for democratization and reversal and columns for no refinement and three refinement methods. For democratization, imbalances of up to about 0.3 shrink to within 0.1 of zero under every method. For reversal, the lagged outcome falls from about 1.15 to 1.44 below zero without refinement, stays about 0.8 below zero under Mahalanobis matching and about 0.4 below zero under propensity score matching, and is close to zero only under weighting."}
 knitr::include_graphics(file.path(getwd(), "images", "p_covariate_balance.png"))
 ```
 
-Note: Each graph displays the standardized mean difference plotted on the vertical axis across a pre-treatment duration of four years represented on the horizontal axis. The leftmost column illustrates the balance prior to refinement, while the subsequent three columns depict the covariate balance post the application of distinct refinement techniques. Each individual line signifies the balance of a specific variable during the pre-treatment phase. The red line is tradewb and blue line is the lagged outcome variable.
+Note: The vertical axis is the standardized mean difference, and the horizontal axis covers the four years before the transition. The first column shows matched sets that share a treatment history but have not been refined. The other three columns show the refined sets. The red line is trade (`tradewb`) and the blue line is the lagged outcome (`y`).
 
-In Figure \@ref(fig:fig-balance-by-method), we observe a marked improvement in covariate balance due to the implemented matching procedures during the pre-treatment period. Our analysis prioritizes methods that adjust for time-varying covariates over a span of four years preceding the treatment initiation. The two rows delineate the standardized mean balance for both treatment modalities, with individual lines representing the balance for each covariate.
+Figure \@ref(fig:fig-balance-by-method) separates the two directions of change, and they look quite different. For democratization, every refinement brings both covariates within about 0.1 standard deviations of zero. For reversal the picture is mixed. Without refinement, countries that lose democracy have far lower past income than their matched controls, by 1.15 to 1.44 standard deviations. The gap is still about 0.8 standard deviations under Mahalanobis matching and about 0.4 under propensity score matching. Only propensity score weighting removes it, at the price of a small imbalance in trade of up to about 0.17.
 
-Across all scenarios, the refinement attributed to matched sets significantly enhances balance. Notably, using propensity score weighting considerably mitigates imbalances in confounders. While some degree of imbalance remains evident in the Mahalanobis distance and propensity score matching techniques, the standardized mean difference for the lagged outcome remains stable throughout the pre-treatment phase. This consistency lends credence to the validity of the proposed DiD estimator.
+The remaining income gaps under the two matching methods are nearly flat over the four years. A flat gap is less worrying for a DiD estimator than a moving one, since the estimator removes constant differences. It still means that the reversal estimates from matching compare countries at different income levels, so they should be read next to the weighting estimates.
 
 **Estimation Results**
 
-We now detail the estimated ATTs derived from the matching techniques. Figure below offers visual representations of the impacts of treatment initiation (upper panel) and treatment reversal (lower panel) on the outcome variable for a duration of 5 years post-transition, specifically, ($F = 0, 1, …, 4$). Across the five methods (columns), it becomes evident that the point estimates of effects associated with treatment initiation consistently approximate zero over the 5-year window. In contrast, the estimated outcomes of treatment reversal are notably negative and maintain statistical significance through all refinement techniques during the initial year of transition and the 1 to 4 years that follow, provided treatment reversal is permissible. These effects are notably pronounced, pointing to an estimated reduction of roughly X% in the outcome variable.
+Figure \@ref(fig:did2-panel-estimate) reports the estimated effects from the year of the transition ($F = 0$) to four years later ($F = 4$), with treatment histories matched over one year. The upper row is democratization and the lower row is reversal. The democratization estimates lie between about -1 and 2.5, and every interval includes zero. The reversal estimates are negative throughout. They are statistically significant under all five specifications in the year of the transition and in the three years that follow. By the fourth year they are similar in size but remain significant only under Mahalanobis matching, the method that leaves the most imbalance in past income. Because the outcome is log GDP per capita multiplied by 100, the estimates point to GDP per capita about 4 percent lower in the year of the reversal and about 6 percent lower in the years that follow. The weighting estimates are close to the matching estimates, so the pattern does not depend on the income gap that matching leaves behind.
 
-Collectively, these findings indicate that the transition into the treated state from its absence doesn't invariably lead to a heightened outcome. Instead, the transition from the treated state back to its absence exerts a considerable negative effect on the outcome variable in both the short and intermediate terms. Hence, the positive effect of the treatment (if we were to use traditional DiD) is actually driven by the negative effect of treatment reversal.
+```{r did2-panel-estimate, echo=FALSE, fig.cap="Estimated effects of democratization and of its reversal on log GDP per capita, multiplied by 100, under five matched-set refinements, with 95 percent bootstrap confidence intervals. The number after each method is the maximum size of the matched set.", fig.alt="Ten panels of point estimates with confidence intervals for the year of the transition and the four years after it, with five refinement methods in columns. In the top row, for democratization, every estimate is between about minus 1 and 2.5 and every interval includes zero. In the bottom row, for reversal, the estimates are about minus 4 in the first year and about minus 5 to minus 7 afterward, and most intervals exclude zero.", out.width="100%", fig.align="center"}
+knitr::include_graphics(file.path(getwd(), "images", "p_did_est_in_n_out.png"))
+```
+
+Splitting the two directions of change is what makes this result visible. A regression with a single democracy coefficient averages gains from entering democracy with losses from leaving it. Here the first are too small to detect and the second are large, so a positive coefficient would owe more to reversals than to democratizations. @imai2021matching reach the same conclusion with a fuller set of covariates.
 
 ```{r, eval = FALSE, collapse=TRUE}
 # sequential
@@ -1291,7 +1316,7 @@ res_est <- vector("list", length(res_pm))
 for (i in 1:length(res_pm)) {
   res_est[[i]] <- PanelEstimate(
     res_pm[[i]],
-    data = dem,
+    panel.data = dem_panel,
     se.method = "bootstrap",
     number.iterations = 1000,
     confidence.level = .95
@@ -1328,7 +1353,7 @@ res_est_rev <- vector("list", length(res_pm_rev))
 for (i in 1:length(res_pm_rev)) {
   res_est_rev[[i]] <- PanelEstimate(
     res_pm_rev[[i]],
-    data = dem,
+    panel.data = dem_panel,
     se.method = "bootstrap",
     number.iterations = 1000,
     confidence.level = .95
@@ -1370,7 +1395,7 @@ res_est <-
     foreach(i = 1:length(res_pm), .packages = "PanelMatch") %dopar% {
         PanelEstimate(
             res_pm[[i]],
-            data = dem,
+            panel.data = dem_panel,
             se.method = "bootstrap",
             number.iterations = 1000,
             confidence.level = .95
@@ -1401,7 +1426,7 @@ res_est_rev <-
     foreach(i = 1:length(res_pm_rev), .packages = "PanelMatch") %dopar% {
         PanelEstimate(
             res_pm_rev[[i]],
-            data = dem,
+            panel.data = dem_panel,
             se.method = "bootstrap",
             number.iterations = 1000,
             confidence.level = .95
@@ -1429,89 +1454,45 @@ names(res_est_plot_rev) <- names(res_est_rev)
 stopCluster(cl)
 ```
 
-The export script below assembles the ATT and ART event-study estimates from PanelMatch under five refinement-by-match-size combinations into a composite PNG.
+The script below draws Figure \@ref(fig:did2-panel-estimate) from the ATT and ART estimates of the five refinement-by-match-size combinations.
 
 ```{r did2-panel-estimate-export, collapse=TRUE, eval = FALSE}
-library(gridExtra)
-library(grid)
+library(ggplot2)
 
-# Column and row labels
-col_labels <- c("Mahalanobis 5m",
-                "Mahalanobis 10m",
-                "PS Matching 5m",
-                "PS Matching 10m",
-                "PS Weighting 5m")
-
-row_labels <- c("ATT", "ART")
-
-# Specify your desired fontsize for labels
-minor.axes.fontsize <- 16
-major.axes.fontsize <- 20
-
-png(file.path(getwd(), "images", "p_did_est_in_n_out.png"), width=1200, height=1000)
-
-# Create a list-of-lists, where each inner list represents a row
-grid_list <- list(
-  list(
-    nullGrob(),
-    textGrob(col_labels[1], gp = gpar(fontsize = minor.axes.fontsize)),
-    textGrob(col_labels[2], gp = gpar(fontsize = minor.axes.fontsize)),
-    textGrob(col_labels[3], gp = gpar(fontsize = minor.axes.fontsize)),
-    textGrob(col_labels[4], gp = gpar(fontsize = minor.axes.fontsize)),
-    textGrob(col_labels[5], gp = gpar(fontsize = minor.axes.fontsize))
-  ),
-  
-  list(
-    textGrob(row_labels[1], gp = gpar(fontsize = minor.axes.fontsize), rot = 90),
-    res_est_plot$mahalanobis.1lag.5m,
-    res_est_plot$mahalanobis.1lag.10m,
-    res_est_plot$ps.match.1lag.5m,
-    res_est_plot$ps.match.1lag.10m,
-    res_est_plot$ps.weight.1lag.5m
-  ),
-  
-  list(
-    textGrob(row_labels[2], gp = gpar(fontsize = minor.axes.fontsize), rot = 90),
-    res_est_plot_rev$mahalanobis.1lag.5m,
-    res_est_plot_rev$mahalanobis.1lag.10m,
-    res_est_plot_rev$ps.match.1lag.5m,
-    res_est_plot_rev$ps.match.1lag.10m,
-    res_est_plot_rev$ps.weight.1lag.5m
-  )
+specs <- c(
+    "mahalanobis.1lag.5m"  = "Mahalanobis, 5",
+    "mahalanobis.1lag.10m" = "Mahalanobis, 10",
+    "ps.match.1lag.5m"     = "PS matching, 5",
+    "ps.match.1lag.10m"    = "PS matching, 10",
+    "ps.weight.1lag.5m"    = "PS weighting, 5"
 )
 
-# "Flatten" the list-of-lists into a single list of grobs
-grobs <- do.call(c, grid_list)
+# One row per specification and lead: estimate, standard error, 95 percent limits
+collect <- function(res, qoi) {
+    do.call(rbind, lapply(names(specs), function(s) {
+        est <- summary(res[[s]])
+        data.frame(spec = specs[[s]], qoi = qoi, lead = 0:4,
+                   estimate = est[, 1], lower = est[, 3], upper = est[, 4])
+    }))
+}
 
-# Arrange your plots with text labels
-grid.arrange(
-  grobs   = grobs,
-  ncol    = 6,
-  nrow    = 3,
-  widths  = c(0.1, 0.18, 0.18, 0.18, 0.18, 0.18),
-  heights = c(0.1, 0.45, 0.45)
+est_df <- rbind(
+    collect(res_est, "Democratization (ATT)"),
+    collect(res_est_rev, "Reversal (ART)")
 )
+est_df$spec <- factor(est_df$spec, levels = specs)
 
-# Add main x and y axis titles
-grid.text(
-  "Methods",
-  x  = 0.5,
-  y  = 0.02,
-  gp = gpar(fontsize = major.axes.fontsize)
-)
-grid.text(
-  "",
-  x   = 0.02,
-  y   = 0.5,
-  rot = 90,
-  gp  = gpar(fontsize = major.axes.fontsize)
-)
+p <- ggplot(est_df, aes(lead, estimate, ymin = lower, ymax = upper)) +
+    geom_hline(yintercept = 0, linetype = "dashed") +
+    geom_pointrange(size = 0.3) +
+    facet_grid(qoi ~ spec) +
+    scale_x_continuous(labels = function(x) paste0("t+", x)) +
+    labs(x = "Years since the transition",
+         y = "Effect on log GDP per capita (x 100)") +
+    theme_bw(base_size = 11)
 
-dev.off()
-```
-
-```{r did2-panel-estimate-include, eval = FALSE, include=FALSE}
-knitr::include_graphics(file.path(getwd(), "images", "p_did_est_in_n_out.png"))
+ggsave(file.path("images", "p_did_est_in_n_out.png"), p,
+       width = 9, height = 5, dpi = 300)
 ```
 
 ------------------------------------------------------------------------
@@ -1530,22 +1511,23 @@ Why use counterfactual estimators?
 
 -   Avoid negative weights: unlike some TWFE specifications that generate undesirable extrapolation weights, imputation uses only control data when building the prediction model and (typically) applies equal weights in post-treatment periods.
 
--   Model flexibility: analysts may combine rich time-series structure, non-linear regressions, or machine-learning learners while relaxing the *strict exogeneity* assumption that plagues [TWFE](#sec-two-way-fixed-effects).
+-   Model flexibility: analysts may combine rich time-series structure, non-linear regressions, or machine-learning learners while weakening the parallel trends form of *strict exogeneity* required by [TWFE](#sec-two-way-fixed-effects).
 
 -   Transparent diagnostics: pre-treatment prediction error (e.g. $\text{RMSE}_{\text{pre}}$) offers a concrete check of model fit, something ordinary DiD lacks.
 
-The main families of counterfactual estimators are summarised in Table \@ref(tab:did-counterfactual-estimators).
+The main families of counterfactual estimators are summarized in Table \@ref(tab:did-counterfactual-estimators).
 
 +----------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+-------------------------------------------------------+
 | Method                                                         | Core idea                                                                                                                               | Typical assumptions                                                                 | R implementation                                      |
 +================================================================+=========================================================================================================================================+=====================================================================================+=======================================================+
-| **Fixed-effects counterfactual estimator (FEct)**              | Predict $Y_{it}(0)$ with two-way additive FEs; compare each treated $\hat{Y}_{it}(0)$ with $Y_{it}(1)$                                  | Linearity; unit and time additive unobservables; no time-varying confounders        | `fect::fect()` or `gsynth::gsynth(type = "fe")`       |
+| **Fixed-effects counterfactual estimator (FEct)**              | Predict $Y_{it}(0)$ with two-way additive FEs; compare each treated $\hat{Y}_{it}(0)$ with $Y_{it}(1)$                                  | Linearity; unit and time additive unobservables; no time-varying confounders        | `fect` (`method = "fe"`)                              |
 +----------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+-------------------------------------------------------+
-| **Interactive Fixed Effects counterfactual estimator (IFEct)** | Augment FEct with low-rank latent factors: $Y_{it}(0)=\alpha_i+\gamma_t+\lambda_i^\top f_t+\varepsilon_{it}$                            | Low-rank factor structure; factors capture all time-varying confounders             | `gsynth` (default), `fixest::feols()` with `sunab()`  |
+| **Interactive Fixed Effects counterfactual estimator (IFEct)** | Augment FEct with low-rank latent factors: $Y_{it}(0)=\alpha_i+\gamma_t+\lambda_i^\top f_t+\varepsilon_{it}$                            | Low-rank factor structure; factors capture all time-varying confounders             | `gsynth` (default), `fect` (`method = "ife"`)         |
 |                                                                |                                                                                                                                         |                                                                                     |                                                       |
-| [@gobillon2016regional, @xu2017generalized]                    |                                                                                                                                         |                                                                                     |                                                       |
+| [@gobillon2016regional; @xu2017generalized]                    |                                                                                                                                         |                                                                                     |                                                       |
 +----------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+-------------------------------------------------------+
-| [Matrix Completion](#sec-matrix-completion-estimator) **(MC)** | Solve a *soft-impute* nuclear-norm regularization $$\min_{\widehat Y(0)} \|M\odot(Y-\widehat Y(0))\|_F^2 + \lambda\|\widehat Y(0)\|_*$$ | Same as IFE but allows dense weak factors; tuning via cross-validation              | `softImpute`, `synthdid::mc()`, `gsynth(type = "mc")` |
+| [Matrix Completion](#sec-matrix-completion-estimator) **(MC)** | Solve a *soft-impute* nuclear-norm regularization $$\min_{\widehat Y(0)} \|M\odot(Y-\widehat Y(0))\|_F^2 + \lambda\|\widehat Y(0)\|_*$$ | Same as IFE but allows dense weak factors; tuning via cross-validation              | `softImpute`, `fect` (`method = "mc"`),               |
+|                                                                |                                                                                                                                         |                                                                                     | `gsynth` (`estimator = "mc"`)                         |
 +----------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+-------------------------------------------------------+
 | **Synthetic Control (SC)**                                     | Choose non-negative weights that make the *weighted* control path mimic a treated path pre-treatment                                    | No interference; convex hull captures counterfactual; no return to pre-treat status | `Synth`, `synthdid`, `tidysynth`, `augsynth`          |
 +----------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------+-------------------------------------------------------------------------------------+-------------------------------------------------------+
@@ -1563,7 +1545,7 @@ $$
   = \hat{\alpha}_i + \hat{\gamma}_t
 $$
 
-using **only** control units when fitting $(\hat{\alpha}_i,\hat{\gamma}_t)$. The ATT is then
+using **only** untreated observations when fitting $(\hat{\alpha}_i,\hat{\gamma}_t)$. The ATT is then
 
 $$
 \widehat{\tau}_{FEct}
@@ -1584,15 +1566,15 @@ Y_{it}(0)
   = \alpha_i + \gamma_t + \sum_{r=1}^R \lambda_{ir} f_{tr} + \varepsilon_{it},
 $$
 
-estimated via iterative principal components [@gobillon2016regional, @xu2017generalized]. When we suspect unobserved time-varying confounder, FEct fails. Instead, IFEct uses the factor-augmented models to relax the strict exogeneity assumption where the effects of unobservables can be decomposed to unit FE + time FE + unit x time FE.
+estimated via iterative principal components [@gobillon2016regional; @xu2017generalized]. When we suspect unobserved time-varying confounders, FEct fails. IFEct uses the factor-augmented model instead, so that strict exogeneity needs to hold only conditional on unit effects, time effects, and a low-rank set of interactions between unit loadings and time factors.
 
-Setting $R=0$ recovers FEct. **Generalized Synthetic Control** (GSC) [@xu2017generalized] is an IFEct implementation with ridge penalization when $R>0$ (This estimator assumes treatments don't revert).
+Setting $R=0$ recovers FEct. **Generalized Synthetic Control** (GSC) [@xu2017generalized] fits the same model but learns the factors from never-treated units only. It then obtains each treated unit's loadings from its own pre-treatment periods, with $R$ chosen by cross-validation. This estimator assumes treatments do not revert.
 
 ------------------------------------------------------------------------
 
 3.  [**Matrix Completion**](#sec-matrix-completion-estimator)
 
-This is a generalization of factor-augmented models. Rather than fixing $R$, MC solves a convex optimization where the nuclear-norm penalty $|\widehat Y(0)|_*$ shrinks *all* singular values. Different from IFEct which uses hard impute, MC uses soft impute to regularize the singular values when decomposing the residual matrix.
+This is a generalization of factor-augmented models. Rather than fixing $R$, MC solves a convex optimization where the nuclear-norm penalty $\|\widehat Y(0)\|_*$ shrinks *all* singular values. Different from IFEct which uses hard impute, MC uses soft impute to regularize the singular values when decomposing the residual matrix.
 
 IFEct can outperform MC when the latent factors (of unobservables) are indeed low-rank/sparse and strong; MC prevails when unobservables are *dense and weak.*
 
@@ -1634,7 +1616,7 @@ Other imputation estimators include
 
 -   [Two-stage DiD Estimator] [@gardner2022two; @borusyak2024revisiting]
 
--   [@brown2023simple]
+-   A fixed-$T$ estimator that allows interactive fixed effects when only a few time periods are observed [@brown2023simple]
 
 The code below fits the FECT model and reports pre-treatment F-test diagnostics for the democracy-and-trade panel under a two-way fixed-effects specification.
 
@@ -1690,16 +1672,19 @@ out.fect.p <-
         se = TRUE,
         placeboTest = TRUE,
         # using 3 periods
-        placebo.period = c(-2, 0)
+        placebo.period = c(-2, 0),
+        seed = 1
     )
 plot(out.fect.p, proportion = 0.1, stats = "placebo.p")
 ```
 
+In this panel the average placebo effect is about -5.8 with a p-value of about 0.13, so the test does not reject.
+
 ##### (No) Carryover Effects Test
 
-The placebo test can be adapted to assess carryover effects by masking several post-treatment periods instead of pre-treatment ones. If no carryover effects are present, the average prediction error should approximate zero. For the carryover test, set `carryoverTest = TRUE`. Specify a post-treatment period range in carryover.period to exclude observations for model fitting, then evaluate if the estimated ATT significantly deviates from zero.
+The placebo test can be adapted to assess carryover effects by masking the first few periods after treatment ends, instead of periods before it starts. If no carryover effects are present, the average prediction error should approximate zero. For the carryover test, set `carryoverTest = TRUE`. Use `carryover.period` to give the range of periods after treatment ends that are left out of model fitting, then check whether the average prediction error in that range differs significantly from zero.
 
-Even if we have carryover effects, in most cases of the staggered adoption setting, researchers are interested in the cumulative effects, or aggregated treatment effects, so it's okay. The code below runs the FECT carryover test that masks the first three post-treatment periods and reports whether the masked-period average prediction error differs significantly from zero.
+Even if we have carryover effects, in most cases of the staggered adoption setting, researchers are interested in the cumulative effects, or aggregated treatment effects, so it's okay. The code below runs the FECT carryover test that masks the first three periods after treatment ends and reports whether the masked-period average prediction error differs significantly from zero.
 
 ```{r did2-fect-carryover, eval = FALSE}
 out.fect.c <-
@@ -1713,12 +1698,13 @@ out.fect.c <-
         se = TRUE,
         carryoverTest = TRUE,
         # how many periods of carryover
-        carryover.period = c(1, 3)
+        carryover.period = c(1, 3),
+        seed = 1
     )
 plot(out.fect.c,  stats = "carryover.p")
 ```
 
-We have evidence of carryover effects.
+In this panel the average prediction error over the three years after democracy ends is about -9.3 with a p-value of about 0.03. Because the outcome is log GDP per capita multiplied by 100, GDP per capita in those years is about 9 percent below what the model predicts for untreated years. This is evidence of carryover effects, so counting the years right after a reversal as clean controls would be a mistake.
 
 ------------------------------------------------------------------------
 
@@ -1726,7 +1712,7 @@ We have evidence of carryover effects.
 
 Matrix completion methods have become increasingly influential in causal inference for panel data, particularly when estimating [average treatment effects](#sec-average-treatment-effect) in business settings such as marketing experiments, customer behavior modeling, and pricing interventions. These settings often feature [staggered adoption](#sec-staggered-difference-in-differences) of treatments across units and time, leading to **structured missing data**. @athey2021matrix develop a matrix completion framework that subsumes methods based on **unconfoundedness** and [**synthetic controls**](#sec-synthetic-control), by leveraging the low-rank structure of potential outcomes matrices.
 
-An important empirical context is consumer choice data in marketing, where missing outcomes can arise due to **intermittent treatment**, e.g., promotional campaigns delivered at varying times across different stores or consumer segments. One illustrative application is provided by @bronnenberg2020consumer, who investigates **consumer response to targeted marketing campaigns** using panel data that naturally contains missing counterfactual outcomes for treated units.
+An important empirical context is consumer choice data in marketing, where missing outcomes can arise due to **intermittent treatment**, e.g., promotional campaigns delivered at varying times across different stores or consumer segments.
 
 Two key literatures have historically addressed the problem of imputing missing potential outcomes:
 
@@ -1767,7 +1753,7 @@ The matrix completion approach is built on the assumption that the complete outc
 1.  Low-rank structure: $$
     \mathbf{Y} = \mathbf{U} \mathbf{V}^T + \mathbf{E}
     $$ where $\mathbf{U} \in \mathbb{R}^{N \times R}$, $\mathbf{V} \in \mathbb{R}^{T \times R}$, and $\mathbf{E}$ is a noise matrix.
-2.  [Missing Completely At Random (MCAR)](#missing-completely-at-random-mcar): The pattern of missing data is independent of unobserved outcomes, conditional on observables.
+2.  Exogenous missingness: Conditional on the low-rank component $\mathbf{L} = \mathbf{U} \mathbf{V}^T$, the noise $\mathbf{E}$ is unrelated to which entries are missing. This is weaker than [missing completely at random](#missing-completely-at-random-mcar), because structured patterns such as staggered adoption are allowed. In the staggered case, @athey2021matrix also assume that adoption dates are independent across units given $\mathbf{L}$.
 
 Unlike prior approaches, matrix completion does not impose a specific factorization, but rather regularizes the estimator, e.g., via nuclear norm minimization.
 
@@ -1789,7 +1775,7 @@ $$
 
 Let $\mathcal{M}$ be the set of indices $(i, t)$ where $W_{it} = 1$ (treated, hence $Y_{it}(0)$ is missing), and $\mathcal{O}$ the set where $W_{it} = 0$ (control, hence $Y_{it}(0)$ is observed).
 
-We conceptualize the data as 2 $N \times T$ matrices:
+We conceptualize the data as two $N \times T$ matrices:
 
 $$
 \mathbf{Y} =
@@ -1815,9 +1801,8 @@ $$
 
 Table \@ref(tab:did-matrix-shape) maps panel-matrix shape to the missingness pattern and the corresponding methodological literature.
 
-|                        |                       |                                          |
-|------------------------|-----------------------|------------------------------------------|
 | Matrix Shape           | Pattern               | Literature / Method                      |
+|------------------------|-----------------------|------------------------------------------|
 | Thin ($N \gg T$)       | Single-treated-period | Horizontal regression (unconfoundedness) |
 | Fat ($T \gg N$)        | Single-treated-unit   | Vertical regression (synthetic control)  |
 | Square ($N \approx T$) | Varying patterns      | TWFE / Matrix Completion                 |
@@ -1841,7 +1826,7 @@ $$
 \mathbf{Y} = \mathbf{U} \mathbf{V}^T + \mathbf{E}
 $$
 
-where $R = \text{rank}(\mathbf{Y})$ is typically low relative to $N$ and $T$.
+where $R = \text{rank}(\mathbf{U} \mathbf{V}^T)$ is typically low relative to $N$ and $T$.
 
 -   **TWFE** assumes additivity: $\mathbf{Y}_{it} = \mu_i + \lambda_t + \epsilon_{it}$.
 -   **Interactive Fixed Effects** use $R$ factors: $\mathbf{Y}_{it} = \sum_{r=1}^R \alpha_{ir} \gamma_{rt} + \epsilon_{it}$. To estimate the number of factors $R$, see @bai2002determining and @moon2015linear.
@@ -1858,9 +1843,9 @@ $$
 -   $X_{ip}$: Unit covariates (a matrix of $p$ variables for unit $i$)
 -   $Z_{qt}$: Time covariates (a matrix of $q$ variables for time $t$)
 -   $V_{it}$: Time-varying covariates
--   $H$: Interaction effects. Lasso-type $l_1$ norm ($||H|| = \sum_{p = 1}^p \sum_{q = 1}^Q |H_{pq}|$) is used to shrink $H \to 0$.
+-   $H$: Interaction effects. Lasso-type $l_1$ norm ($||H|| = \sum_{p = 1}^P \sum_{q = 1}^Q |H_{pq}|$) is used to shrink $H \to 0$.
 
-There are several options to regularize $L$, summarised in Table \@ref(tab:did-matrix-completion-regularizers).
+There are several options to regularize $L$, summarized in Table \@ref(tab:did-matrix-completion-regularizers).
 
 +-----------------+------------------------------------+-------------------------------+-----------------------------------------------+
 | **Regularizer** | **Penalty**                        | **Properties**                | **Feasibility**                               |
@@ -1882,13 +1867,13 @@ Table: (\#tab:did-matrix-completion-regularizers) Regularization options for the
 
 #### Within-Transform PCA: Fixed Effects Plus Factors Under Endogenous Missingness {#sec-wi-pca}
 
-The matrix completion estimator above leans on missingness that is unrelated to the outcomes, and the pure factor estimators lean on a stationary panel. Business panels rarely give either. Weekly sales trend upward and move with the seasons, and the units that adopt a policy or a campaign first are usually the ones with different levels or different exposure to common shocks. @duan2026factor build an estimator for exactly this case, called within-transform principal component analysis (wi-PCA). Their model for the control outcome is
+The matrix completion theory above covers staggered adoption with adoption dates that may depend on the low-rank component, and the pure factor estimators lean on a stationary panel. Business panels rarely give either. Weekly sales trend upward and move with the seasons, and the units that adopt a policy or a campaign first are usually the ones with different levels or different exposure to common shocks. @duan2026factor build an estimator for exactly this case, called within-transform principal component analysis (wi-PCA). Their model for the control outcome is
 
 $$
 Y_{it}(0) = \mu + \alpha_i + \xi_t + \Lambda_i^\top F_t + \varepsilon_{it},
 $$
 
-where $\xi_t$ is a time effect that may be nonstationary (trends, seasonality), $\alpha_i$ is a unit effect, and $\Lambda_i^\top F_t$ is a $k$-factor structure that carries the interactive confounding. The observation matrix $W_{it}$ (1 when $Y_{it}(0)$ is observed) may follow a simultaneous, staggered, or on-off pattern, and it may depend on observed characteristics, on $\alpha_i$ and $\Lambda_i$, and on the time effects up to period $t$, with arbitrary dependence over time. What it may not depend on is the idiosyncratic error $\varepsilon_{it}$. So missingness is allowed to be endogenous to the latent structure, which is more than the MCAR condition in Section \@ref(sec-matrix-completion-estimator) allows.
+where $\xi_t$ is a time effect that may be nonstationary (trends, seasonality), $\alpha_i$ is a unit effect, and $\Lambda_i^\top F_t$ is a $k$-factor structure that carries the interactive confounding. The observation matrix $W_{it}$ (1 when $Y_{it}(0)$ is observed) may follow a simultaneous, staggered, or on-off pattern, and it may depend on observed characteristics, on $\alpha_i$ and $\Lambda_i$, and on the time effects up to period $t$, with arbitrary dependence over time. What it may not depend on is the idiosyncratic error $\varepsilon_{it}$. So missingness is allowed to be endogenous to the latent structure. The condition in Section \@ref(sec-matrix-completion-estimator) has the same spirit, but here it extends to on-off patterns with arbitrary dependence over time.
 
 The estimator has two steps.
 
@@ -1956,7 +1941,7 @@ att_hat <- function(Y, W, C) mean((Y - C)[W == 0])
 
 Figure \@ref(fig:did-wipca-path) shows one simulated panel. For an early adopter it plots the observed outcome against the three imputed control paths, with the true $Y_{it}(0)$ as a reference.
 
-```{r did-wipca-path, fig.cap="One early-adopting unit in a simulated panel with a trending, seasonal time effect and two latent factors. The dashed line is the true untreated path. wi-PCA tracks it after adoption; the two-way fixed effects imputation misses the factor-driven movement, and pure PCA with the same number of factors cannot absorb the fixed effects and trend."}
+```{r did-wipca-path, fig.cap="One early-adopting unit in a simulated panel with a trending, seasonal time effect and two latent factors. The dashed line is the true untreated path. wi-PCA tracks it after adoption; the two-way fixed effects imputation misses the factor-driven movement, and pure PCA with the same number of factors cannot absorb the fixed effects and trend.", fig.alt="Line chart of one unit's outcome over 120 periods, with a dotted vertical line at adoption, just after period 60. After adoption the observed series runs slightly above the dashed true untreated path. The within-transform PCA line follows the peaks and troughs of the true path at a somewhat lower level. The two-way fixed effects line is smooth and misses the swings, and the pure PCA line falls far below the true path after about period 85."}
 library(ggplot2)
 
 d <- sim_wipca_panel()
@@ -2015,7 +2000,9 @@ The pattern matches the paper's argument. Two-way fixed effects stays roughly un
 
 ### Two-stage DiD Estimator
 
--   Estimate the time and unit fixed effects separately
+-   First stage: estimate the unit and time fixed effects jointly, using only untreated observations.
+
+-   Second stage: subtract the estimated fixed effects from the outcomes of all observations, then regress the result on treatment indicators.
 
 -   Known as the imputation method [@borusyak2024revisiting] or two-stage DiD [@gardner2022two]
 
@@ -2042,7 +2029,7 @@ fixest::esttable(est)
 
 Figure \@ref(fig:did2s-iplot) and Figure \@ref(fig:did2s-coefplot) show the same second-stage estimates through the two plotting interfaces `fixest` provides.
 
-```{r did2s-iplot, warning=FALSE, message=FALSE, fig.cap="Two-stage difference-in-differences event study on the staggered example panel, drawn with the interaction plotting interface. The reference period is minus one, and the pre-treatment coefficients are the placebo test the design rests on."}
+```{r did2s-iplot, warning=FALSE, message=FALSE, fig.cap="Two-stage difference-in-differences event study on the staggered example panel, drawn with the interaction plotting interface. The reference period is minus one, and the pre-treatment coefficients are the placebo test the design rests on.", fig.alt="Coefficient plot against time to treatment from minus 9 to 8. Pre-treatment estimates are all close to zero. At treatment the estimate drops to about minus 5, then rises steadily, crosses zero between periods 3 and 4, and reaches about 6 in period 8."}
 fixest::iplot(
     est,
     main = "Event study",
@@ -2051,11 +2038,14 @@ fixest::iplot(
 )
 ```
 
-```{r did2s-coefplot, warning=FALSE, message=FALSE, fig.cap="The same two-stage estimates drawn with the generic coefficient plot, which labels the relative periods as ordinary coefficient names rather than as an event-time axis."}
+```{r did2s-coefplot, warning=FALSE, message=FALSE, fig.cap="The same two-stage estimates drawn with the generic coefficient plot, which labels the relative periods as ordinary coefficient names rather than as an event-time axis.", fig.alt="Coefficient plot with one labeled estimate for each relative period from minus 9 to 8, leaving out minus 1. The estimates before period 0 are close to zero, the estimate at period 0 is about minus 5, and later estimates rise steadily to about 6."}
 coefplot(est)
 ```
 
-```{r did2s-event-study-multi}
+Figure \@ref(fig:did2s-event-study-multi) compares the two-stage estimates with those of five other estimators on the same panel.
+
+```{r did2s-event-study-multi, fig.width=8, fig.height=5, fig.cap="Event-study estimates from six estimators on the staggered example panel, with 95 percent confidence intervals.", fig.alt="Six small event-study panels, for two-way fixed effects, Borusyak and coauthors, Callaway and Sant'Anna, Gardner, Roth and Sant'Anna, and Sun and Abraham. All show the same shape. Estimates are near zero before treatment, drop to about minus 5 at treatment, rise through zero around period 3, and reach about 6 to 8 by period 8."}
+set.seed(123)
 mult_est <- did2s::event_study(
     data = fixest::base_stagg |>
         dplyr::mutate(year_treated = dplyr::if_else(year_treated == 10000, 0, year_treated)),
@@ -2065,7 +2055,13 @@ mult_est <- did2s::event_study(
     yname = "y",
     estimator = "all"
 )
-did2s::plot_event_study(mult_est)
+did2s::plot_event_study(mult_est) +
+    ggplot2::theme(
+        legend.position = "none",
+        strip.text = ggplot2::element_text(size = 9),
+        axis.title = ggplot2::element_text(size = 11),
+        axis.text  = ggplot2::element_text(size = 9)
+    )
 ```
 
 The imputation estimator of @borusyak2024revisiting is also available directly from the `didimputation` package, which returns the overall ATT under the imputation approach.
@@ -2117,7 +2113,7 @@ Setting and Notation
 -   **Treatment assignment path** for unit $i$:
 
     $$
-    \mathbf{W}_i = (W_{i1}, \dots, W_{iT}) \in {0,1}^T
+    \mathbf{W}_i = (W_{i1}, \dots, W_{iT}) \in \{0,1\}^T
     $$
 
 -   Generalized Propensity Score (GPS): For unit $i$, the probability distribution over treatment paths:
@@ -2132,7 +2128,7 @@ Setting and Notation
 
 **Assumptions**
 
-1.  Binary Treatment: $W_{it} \in {0,1}$ for all $i$ and $t$.
+1.  Binary Treatment: $W_{it} \in \{0,1\}$ for all $i$ and $t$.
 
 2.  No Dynamic Effects: Current outcomes depend only on current treatment, not past treatments.
 
@@ -2330,7 +2326,7 @@ The RIPW estimator has a **double robustness** property:
 
 This feature is particularly valuable in [quasi-experimental designs](#sec-quasi-experimental) where the parallel trends assumption may not hold globally.
 
--   Design-Robustness: RIPW corrects for negative weighting issues identified in the TWFE literature (e.g., @goodman2021difference; @de2023two).
+-   Design-Robustness: RIPW corrects for negative weighting issues identified in the TWFE literature (e.g., @de2020two; @de2023two).
 -   Unlike conventional TWFE regressions, which can yield biased estimands under heterogeneity, RIPW explicitly targets user-specified weighted averages (DATE).
 -   In randomized experiments, RIPW ensures the **effective estimand** is interpretable as a population-level average, determined by the design $\Pi$.
 
@@ -2340,7 +2336,9 @@ This feature is particularly valuable in [quasi-experimental designs](#sec-quasi
 
 <!-- https://www.kylebutts.com/files/JMP_slides.pdf -->
 
-@brown2025dynamic
+Estimators built on interactive fixed effects, such as IFEct and generalized synthetic control in Section \@ref(sec-counterfactual-estimators), usually need many pre-treatment periods to learn the factor structure. Many business and policy panels have many units but only a handful of periods. @brown2025dynamic develop an estimator for this case. They model the untreated outcome as $Y_{it}(0) = \mathbf{F}_t^\top \boldsymbol{\lambda}_i + u_{it}$, where $\mathbf{F}_t$ are unobserved common shocks and $\boldsymbol{\lambda}_i$ is the exposure of unit $i$ to them. Units may adopt treatment at different times, and adoption may depend on $\boldsymbol{\lambda}_i$, so ordinary parallel trends can fail. What adoption may not depend on is the idiosyncratic error $u_{it}$. Two-way fixed effects is the special case in which the only common shocks are additive.
+
+The estimator has two parts, combined in one generalized method of moments problem. The first estimates the time factors from the never-treated group with a quasi-long-differencing estimator, which is consistent as the number of units grows while the number of periods stays fixed. The second uses these factors and the pre-treatment outcomes of the treated groups to impute their untreated outcomes after adoption. The average gap between observed and imputed outcomes is the ATT for each adoption group and period, and it can vary freely across both. The method needs a never-treated group and more pre-treatment periods than factors. The authors also show when two-way fixed effects survives such violations of parallel trends and how to test for it. In their application to Walmart openings and local economic conditions, the approach reduces the pre-trend violations common in that literature.
 
 ------------------------------------------------------------------------
 
@@ -2348,7 +2346,7 @@ This feature is particularly valuable in [quasi-experimental designs](#sec-quasi
 
 [TWFE](#sec-two-way-fixed-effects) hinges on restrictive assumptions (e.g., the homogeneity of treatment effects across time and groups). When this assumption is violated, TWFE can yield misleading results, including estimates with signs opposite to all underlying effects.
 
-We consider a standard panel data setup with $G$ groups and $T$ time periods. Each observation belongs to a group-period cell $(g, t)$, and treatment $D_{g,t} \in {0,1}$ is assigned at the group-time level.
+We consider a standard panel data setup with $G$ groups and $T$ time periods. Each observation belongs to a group-period cell $(g, t)$, and treatment $D_{g,t} \in \{0,1\}$ is assigned at the group-time level.
 
 Let $Y_{i,g,t}$ be the outcome of individual $i$ in group $g$ at time $t$, with potential outcomes $Y_{i,g,t}(1)$ and $Y_{i,g,t}(0)$. Observed outcomes satisfy:
 
@@ -2403,13 +2401,13 @@ All $\Delta_{g,t}$s are positive, but the TWFE estimate is **negative**.
 To assess the extent to which TWFE may be misleading, compute the **robustness ratio**:
 
 $$
-\sigma^{fe}_\_ = \frac{|\hat{\beta}^{fe}|}{\hat{\sigma}(w)}
+\underline{\sigma}_{fe} = \frac{|\hat{\beta}^{fe}|}{\hat{\sigma}(w)}
 $$
 
 Where:
 
 -   $\hat{\sigma}(w)$ is the standard deviation of the TWFE weights across treated cells.
--   A **small** $\sigma^{fe}_\_$ indicates that minor heterogeneity can reverse the sign of the estimate.
+-   A **small** $\underline{\sigma}_{fe}$ indicates that minor heterogeneity can reverse the sign of the estimate.
 
 This can be estimated directly from data and helps determine whether TWFE is reliable in your context.
 
@@ -2445,7 +2443,7 @@ These assumptions are **weaker** than those required for TWFE to be unbiased.
 # Load required packages
 library(fixest)            # For TWFE model and dataset
 library(TwoWayFEWeights)   # For decomposing TWFE weights
-library(DIDmultiplegt)     # For robust SDID estimator
+library(DIDmultiplegt)     # For the switching DiD estimator
 
 # Load the sample staggered adoption dataset
 data("base_stagg")
@@ -2483,22 +2481,28 @@ twfe_weights
 
 ##### Estimate DID_M (Switching DID Estimator) with `DIDmultiplegt`
 
-```{r}
-# Estimate robust SDID estimator (DID_M)
+The call below uses `mode = "dyn"`, the event-study extension of DID_M. With an absorbing binary treatment, as here, the first-period effect coincides with DID_M, and the later effects come from the extension. The group is the unit rather than the adoption cohort, because grouping by cohort would leave one observation per cohort and year and make the standard errors far too small. Figure \@ref(fig:did-multiplegt-dyn) plots the dynamic estimates. Neither placebo estimate differs significantly from zero, and the joint placebo test does not reject (p = 0.27).
+
+```{r did-multiplegt-dyn, fig.cap="Event-study estimates from the switching estimator, with 95 percent confidence intervals, relative to the last period before treatment changes.", fig.alt="Line chart of estimates against relative time from minus 2 to 5, with time 0 as the reference at zero. The two placebo estimates are about minus 0.7 and 0.3, and both intervals include zero. The effect falls to about minus 5 in the first treated period, then rises to about zero in period 4 and 1.3 in period 5. The intervals exclude zero in periods 1 to 3 and include it in periods 4 and 5."}
+# Event-study extension of DID_M for dynamic effects
 did_m <- did_multiplegt(
         mode = "dyn",
         df = base_stagg |>
             dplyr::mutate(treatment = dplyr::if_else(time_to_treatment < 0, 0, 1)),
         outcome = "y",
-        group = "year_treated",
+        group = "id",
         time = "year",
         treatment = "treatment",
         effects = 5,
         # controls = c("x1"),
-        placebo = 2
+        placebo = 2,
+        graph_off = TRUE
     )
 
 summary(did_m)
+
+# Smaller title so that it fits the page
+did_m$plot + ggplot2::theme(plot.title = ggplot2::element_text(size = 9))
 ```
 
 ------------------------------------------------------------------------
@@ -2546,7 +2550,7 @@ Under suitable conditions, the proposed doubly robust estimators not only exhibi
 
 -   **Two-time-period design.** We consider a setting with two time periods: $t = 0$ (pre-treatment) and $t = 1$ (post-treatment). A subset of units receives the treatment only at $t = 1$. Hence for a unit $i$:
 
-    -   $D_i = D_{i1} \in {0, 1}$ is an indicator for receiving treatment by time 1 (so $D_{i0} = 0$ for all $i$).
+    -   $D_i = D_{i1} \in \{0, 1\}$ is an indicator for receiving treatment by time 1 (so $D_{i0} = 0$ for all $i$).
     -   $Y_{it}$ is the observed outcome at time $t$.
 
 -   **Potential outcomes.** We adopt the potential outcomes framework. Let $$
@@ -2560,7 +2564,7 @@ Under suitable conditions, the proposed doubly robust estimators not only exhibi
 -   **Data structures.**
 
     1.  **Panel data.** We observe $\{(Y_{i0}, Y_{i1}, D_i, X_i)\}_{i=1}^n$, a sample of size $n$ drawn i.i.d. from an underlying population.
-    2.  **Repeated cross-sections.** In period $t$, we observe a fresh random sample of units. Let $T_i\in {0,1}$ be an indicator for whether an observation is drawn in the post-treatment period $(T_i=1)$ or the pre-treatment period $(T_i=0)$. Write $\{(Y_i, D_i, X_i, T_i)\}_{i=1}^n$. Here, if $T_i=1$, then $Y_i \equiv Y_{i1}$; if $T_i=0$, then $Y_i \equiv Y_{i0}$. We typically assume a stationarity condition, namely that the distribution of $(D, X)$ is stable across the two periods.
+    2.  **Repeated cross-sections.** In period $t$, we observe a fresh random sample of units. Let $T_i\in \{0,1\}$ be an indicator for whether an observation is drawn in the post-treatment period $(T_i=1)$ or the pre-treatment period $(T_i=0)$. Write $\{(Y_i, D_i, X_i, T_i)\}_{i=1}^n$. Here, if $T_i=1$, then $Y_i \equiv Y_{i1}$; if $T_i=0$, then $Y_i \equiv Y_{i0}$. We typically assume a stationarity condition, namely that the distribution of $(D, X)$ is stable across the two periods.
 
 Let $n_1$ and $n_0$ be the respective sample sizes for the post- and pre-treatment periods, so $n_1 + n_0 = n$. Often we let $\lambda = P(T=1)\approx n_1/n.$
 
@@ -2568,7 +2572,7 @@ The focus is on the ATT: $$
     \tau = \mathbb{E}[Y_{i1}(1) - Y_{i1}(0)\big| D_i=1].
 $$ Because we only observe $Y_{i1}(1)$ for the treated group, the central challenge is to recover $\mathbb{E}[Y_{i1}(0)\mid D_i=1]$. Under standard DID assumptions, we identify $\tau$ by comparing the treated group's evolution in outcomes to the comparison group's evolution in outcomes.
 
-We require two key assumptions:
+We assume no anticipation, so that the pre-treatment outcome of the treated group equals $Y_{i0}(0)$. Beyond that, we require two key assumptions:
 
 1.  **Conditional parallel trends**\
     For $t=0,1$, let $$
@@ -2622,7 +2626,7 @@ $$
 p(x)= P(D=1 \mid X=x),
 $$
 
-and use a Horvitz--Thompson-type reweighting [@horvitz1952generalization] to reconstruct what "would have happened" to the treated group under no treatment. In the panel-data case, @abadie2005semiparametric show that the ATT can be identified via
+and use a Horvitz--Thompson-type reweighting [@horvitz1952generalization] to reconstruct what "would have happened" to the treated group under no treatment. In the panel-data case, @abadie2005semiparametric shows that the ATT can be identified via
 
 $$
 \tau 
@@ -2696,25 +2700,29 @@ When we only have repeated cross-sections, the DR construction must account for 
     $$ where $$
       w_{1}^{\mathrm{rc}}(D,T)
       =
-      \frac{D1{T=1}}
-           {\mathbb{E}[D1{T=1}]}
+      \frac{D1\{T=1\}}
+           {\mathbb{E}[D1\{T=1\}]}
       -
-      \frac{D1{T=0}}
-           {\mathbb{E}[D1{T=0}]},
+      \frac{D1\{T=0\}}
+           {\mathbb{E}[D1\{T=0\}]},
     $$ and $$
+      \begin{aligned}
       w_{0}^{\mathrm{rc}}(D,T,X;\pi)
-      =
-      \frac{\pi(X)(1-D)1{T=1}}{(1-\pi(X))\mathbb{E}[\tfrac{\pi(X)(1-D)1{T=1}}{(1-\pi(X))}]}
-      -
-      \frac{\pi(X)(1-D)1{T=0}}{(1-\pi(X))\mathbb{E}[\tfrac{\pi(X)(1-D)1{T=0}}{(1-\pi(X))}]},
+      ={}&
+      \frac{\pi(X)(1-D)1\{T=1\}}{(1-\pi(X))\mathbb{E}[\tfrac{\pi(X)(1-D)1\{T=1\}}{(1-\pi(X))}]} \\
+      &-
+      \frac{\pi(X)(1-D)1\{T=0\}}{(1-\pi(X))\mathbb{E}[\tfrac{\pi(X)(1-D)1\{T=0\}}{(1-\pi(X))}]},
+      \end{aligned}
     $$ and $\mu_{0,Y}(T,X)=T\cdot\mu_{0,1}(X)+(1-T)\cdot\mu_{0,0}(X)$.
 
 2.  $$
     \begin{aligned}
     \tau^{\mathrm{dr,rc}}_{2}
     ={}& \tau^{\mathrm{dr,rc}}_{1} \\
-    &+ \left[\mathbb{E}(\mu_{1,1}(X) - \mu_{0,1}(X)|D=1) - \mathbb{E}(\mu_{1,1}(X) - \mu_{0,1}(X)|D=1,T=1)\right] \\
-    &- \left[\mathbb{E}(\mu_{1,0}(X) - \mu_{0,0}(X)|D=1) - \mathbb{E}(\mu_{1,0}(X) - \mu_{0,0}(X)|D=1,T=0)\right]
+    &+ \big[\mathbb{E}(\mu_{1,1}(X) - \mu_{0,1}(X)|D=1) \\
+    &\qquad - \mathbb{E}(\mu_{1,1}(X) - \mu_{0,1}(X)|D=1,T=1)\big] \\
+    &- \big[\mathbb{E}(\mu_{1,0}(X) - \mu_{0,0}(X)|D=1) \\
+    &\qquad - \mathbb{E}(\mu_{1,0}(X) - \mu_{0,0}(X)|D=1,T=0)\big]
     \end{aligned}
     $$ where $\mu_{d,t}(x)$ is a model for $m_{d,t}(x)=\mathbb{E}[Y \mid D=d,T=t,X=x]$.
 
@@ -2736,7 +2744,7 @@ $$
 \begin{aligned}
 \eta^{e,\mathrm{p}}(Y_1, Y_0, D, X) &= \frac{D}{\mathbb{E}[D]}[m_{1,\Delta}(X) - m_{0,\Delta}(X) - \tau]\\
 &\quad +\frac{D}{\mathbb{E}[D]}[\Delta Y - m_{1,\Delta}(X)]\\
-&\quad -\frac{\pi(X)(1-D)}{(1 - \pi(X))\mathbb{E}[\tfrac{\pi(X)(1-D)}{1 - \pi(X)}]}[\Delta Y - m_{0,\Delta}(X)]
+&\quad -\frac{p(X)(1-D)}{(1 - p(X))\mathbb{E}[\tfrac{p(X)(1-D)}{1 - p(X)}]}[\Delta Y - m_{0,\Delta}(X)]
 \end{aligned}
 $$
 
@@ -2753,8 +2761,10 @@ Similarly, when only repeated cross-sections are available, the EIF becomes
 $$
 \begin{aligned}
 \eta^{e,\mathrm{rc}}(Y,D,T,X) &= \frac{D}{\mathbb{E}[D]}[m_{1,\Delta}(X) - m_{0,\Delta}(X) - \tau]\\
-&\quad +\left[w_{1,1}^{\mathrm{rc}}(D,T)(Y - m_{1,1}(X)) - w_{1,0}^{\mathrm{rc}}(D,T)(Y - m_{1,0}(X))\right]\\
-&\quad -\left[w_{0,1}^{\mathrm{rc}}(D,T,X;p)(Y - m_{0,1}(X)) - w_{0,0}^{\mathrm{rc}}(D,T,X;p)(Y - m_{0,0}(X))\right]
+&\quad +\big[w_{1,1}^{\mathrm{rc}}(D,T)(Y - m_{1,1}(X)) \\
+&\qquad - w_{1,0}^{\mathrm{rc}}(D,T)(Y - m_{1,0}(X))\big]\\
+&\quad -\big[w_{0,1}^{\mathrm{rc}}(D,T,X;p)(Y - m_{0,1}(X)) \\
+&\qquad - w_{0,0}^{\mathrm{rc}}(D,T,X;p)(Y - m_{0,0}(X))\big]
 \end{aligned}
 $$
 
@@ -2788,7 +2798,10 @@ It is sometimes desirable to construct DR DID estimators that are *also* "DR for
 One then obtains:
 
 -   **For panel data:** $$
-        \hat{\tau}^{\mathrm{dr,p}}_{\mathrm{imp}} = \frac{1}{n} \sum_{i=1}^n \left[w_{1}^{\mathrm{p}}(D_i) - w_{0}^{\mathrm{p}}(D_i,X_i;\hat{\gamma}^{\mathrm{ipt}})\right] \left[(Y_{i1}-Y_{i0}) - \hat{\mu}^{\mathrm{lin,p}}_{0,\Delta}(X_i;\hat{\beta}^{\mathrm{wls,p}}_{0,\Delta})\right],
+        \begin{aligned}
+        \hat{\tau}^{\mathrm{dr,p}}_{\mathrm{imp}} = \frac{1}{n} \sum_{i=1}^n & \left[w_{1}^{\mathrm{p}}(D_i) - w_{0}^{\mathrm{p}}(D_i,X_i;\hat{\gamma}^{\mathrm{ipt}})\right] \\
+        & \times \left[(Y_{i1}-Y_{i0}) - \hat{\mu}^{\mathrm{lin,p}}_{0,\Delta}(X_i;\hat{\beta}^{\mathrm{wls,p}}_{0,\Delta})\right],
+        \end{aligned}
       $$ where $\hat{\gamma}^{\mathrm{ipt}}$ is the "inverse probability tilting" estimate for the logit propensity score, and $\hat{\beta}^{\mathrm{wls,p}}_{0,\Delta}$ is a weighted least squares estimate for the difference regressions of the comparison group. Under suitable regularity conditions, this estimator:
 
     1.  Remains consistent if either the logit model or the linear outcome model for $\Delta Y$ in the control group is correct.
@@ -2837,7 +2850,10 @@ $$ where $\hat{\eta}_i$ is the evaluator's best estimate of the influence functi
 
 ------------------------------------------------------------------------
 
-```{r}
+The `did` package applies the doubly robust estimator by default. Figure \@ref(fig:drdid-att-gt-1) aggregates the group-time effects by length of exposure, and Figure \@ref(fig:drdid-att-gt-2) aggregates them by treatment cohort.
+
+```{r drdid-att-gt, fig.cap=c("Doubly robust estimates by length of exposure, with 95 percent confidence bands.", "Doubly robust estimates by treatment cohort, with 95 percent confidence bands."), fig.alt=c("Point estimates with intervals for event times minus 8 to 8. Pre-treatment estimates are close to zero. The effect is about minus 5 at event time 0, rises through zero near event time 3, and reaches about 8 at event time 8.", "Point estimates with intervals for nine treatment cohorts, numbered 2 to 10 by year of treatment. The average effect falls from about 3 for the earliest cohort to about minus 8.4 for the latest. The intervals for cohorts 3 and 4 include zero.")}
+set.seed(123)
 data('base_stagg')
 
 library(did)

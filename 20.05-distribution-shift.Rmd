@@ -23,7 +23,10 @@ f_P \in \arg\min_{f \in \mathcal{F}} \mathbb{E}_P\left[\ell(f(X), Y)\right],
 $$
 and evaluated on the target. With 0-1 loss, target accuracy splits into source accuracy and a performance gap,
 $$
-\underbrace{1 - \mathbb{E}_Q[\ell(f_P(X), Y)]}_{\text{target accuracy}} = \underbrace{1 - \mathbb{E}_P[\ell(f_P(X), Y)]}_{\text{source accuracy}} + \underbrace{\mathbb{E}_P[\ell(f_P(X), Y)] - \mathbb{E}_Q[\ell(f_P(X), Y)]}_{\text{performance gap}}.
+\begin{aligned}
+\underbrace{1 - \mathbb{E}_Q[\ell(f_P(X), Y)]}_{\text{target accuracy}} ={}& \underbrace{1 - \mathbb{E}_P[\ell(f_P(X), Y)]}_{\text{source accuracy}} \\
+&+ \underbrace{\mathbb{E}_P[\ell(f_P(X), Y)] - \mathbb{E}_Q[\ell(f_P(X), Y)]}_{\text{performance gap}}.
+\end{aligned}
 $$
 @wang2026rethinking argue that target accuracy, not the gap, is the quantity to report, because a model can have a small gap simply by being poor everywhere. To say how much worse the source model is than what the target data would allow, they use the relative regret
 $$
@@ -53,14 +56,19 @@ s_X(x) \propto \frac{p_X(x)\, q_X(x)}{p_X(x) + q_X(x)},
 $$
 which is large only where both densities are large, and splits the drop into three terms:
 $$
-\mathbb{E}_Q[\ell] - \mathbb{E}_P[\ell] = \underbrace{\mathbb{E}_{S_X}[R_P(X)] - \mathbb{E}_P[R_P(X)]}_{\text{(I) } X\text{-shift}} + \underbrace{\mathbb{E}_{S_X}[R_Q(X) - R_P(X)]}_{\text{(II) } Y \mid X\text{-shift}} + \underbrace{\mathbb{E}_Q[R_Q(X)] - \mathbb{E}_{S_X}[R_Q(X)]}_{\text{(III) } X\text{-shift}}.
+\begin{aligned}
+\mathbb{E}_Q[\ell] - \mathbb{E}_P[\ell] ={}& \underbrace{\mathbb{E}_{S_X}[R_P(X)] - \mathbb{E}_P[R_P(X)]}_{\text{(I) } X\text{-shift}} + \underbrace{\mathbb{E}_{S_X}[R_Q(X) - R_P(X)]}_{\text{(II) } Y \mid X\text{-shift}} \\
+&+ \underbrace{\mathbb{E}_Q[R_Q(X)] - \mathbb{E}_{S_X}[R_Q(X)]}_{\text{(III) } X\text{-shift}}.
+\end{aligned}
 $$
 Terms (I) and (III) move the covariate distribution while holding the conditional law fixed; term (II) holds the covariates fixed at $S_X$ and changes the conditional law. The $Y \mid X$ ratio is (II) divided by the total drop.
 
 Everything is estimable from samples of the two populations. Pool the source and target covariates, label each row by its origin, and fit a domain classifier $\pi(x) = \Pr(\text{row is from } Q \mid X = x)$. With $\alpha$ the target share of the pooled sample, the likelihood ratios to the shared distribution are
 $$
-\frac{s_X}{p_X}(x) \propto \frac{\pi(x)}{(1 - \alpha)\pi(x) + \alpha(1 - \pi(x))}, \qquad
-\frac{s_X}{q_X}(x) \propto \frac{1 - \pi(x)}{(1 - \alpha)\pi(x) + \alpha(1 - \pi(x))}.
+\begin{aligned}
+\frac{s_X}{p_X}(x) &\propto \frac{\pi(x)}{(1 - \alpha)\pi(x) + \alpha(1 - \pi(x))}, \\
+\frac{s_X}{q_X}(x) &\propto \frac{1 - \pi(x)}{(1 - \alpha)\pi(x) + \alpha(1 - \pi(x))}.
+\end{aligned}
 $$
 Reweighting source observations by the first ratio estimates $\mathbb{E}_{S_X}[R_P]$; reweighting target observations by the second estimates $\mathbb{E}_{S_X}[R_Q]$. The WhyShift package that accompanies the paper implements exactly this with a cross-fitted gradient boosting domain classifier, and the R function below is a direct translation. Because the denominator is the total drop, the ratio is informative only when the drop is material; the paper restricts attention to pairs with a drop above five percentage points.
 

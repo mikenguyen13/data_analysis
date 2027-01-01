@@ -1,66 +1,60 @@
 # Quasi-Experimental Methods {#sec-quasi-experimental}
 
-Randomized experiments are the gold standard for causal inference. In most settings that matter to applied researchers (evaluating a national policy, a marketing campaign, a regulatory ruling, or a sweeping organizational change), running an experiment is impractical, unethical, or politically impossible. You cannot randomly assign tax rates to households, lockdowns to countries, or layoffs to factories. The methods in this part of the book exist because the world keeps refusing to cooperate with our preferred research design.
+::: {.chapter-abstract}
+**Abstract.** Quasi-experimental methods recover causal effects from variation that resembles random assignment but was not designed by the researcher. This chapter lays the foundations for the designs that follow. It describes how to state an identification strategy, how mediation and moderation analysis help establish mechanisms, and which robustness checks a credible study reports. It then examines the assumptions most designs share, the stable unit treatment value assumption, conditional ignorability and overlap, together with the main threats to validity and ways to address them. A section on natural experiments reviews well-known examples and a cautionary classic, and shows that reusing one natural experiment for many outcomes inflates false positives. Multiple testing corrections are demonstrated in R. The chapter contrasts design-based with model-based reasoning, places the methods of the volume along that spectrum, sets out the default notation and the main estimands, and ends with a decision framework that matches a research setting to a method.
 
-Quasi-experimental methods accept that constraint and ask a more modest question: when nature, history, or institutions hand us variation that *resembles* random assignment, can we recover something close to a causal effect? The answer is a qualified yes. Building on the experimental design foundations from the previous part, we will examine strategies that use observational data (typically with pre- and post-intervention measurements) and exploit naturally occurring, plausibly exogenous variation that mimics random assignment. The payoff is the ability to study real, large-scale interventions in realistic settings. The cost is a set of identifying assumptions that must be argued for rather than designed in, and a more cautious story about what the estimate generalizes to.
+**Keywords:** Quasi-experiments, Identification strategy, Natural experiments, Conditional ignorability, Multiple testing, Threats to validity
+:::
 
-A few considerations should shape how you read every chapter that follows:
+Randomized experiments are the gold standard for causal inference. In most settings that matter to applied researchers (e.g., evaluating a national policy, a marketing campaign, a regulatory ruling, or a sweeping organizational change), running an experiment is impractical, unethical, or politically impossible. You cannot randomly assign tax rates to households, lockdowns to countries, or layoffs to factories. The methods covered here exist because the world refuses to cooperate with our preferred research design.
 
-The first is **representativeness**. A quasi-experiment exploits a particular setting: a particular state's policy, a particular firm's reorganization, a particular cohort's eligibility window. The estimate is, in the first instance, an answer for that setting. Whether and how it extrapolates to other contexts is a separate question, and one that researchers often gloss over.
+Quasi-experimental methods accept that constraint and ask a more modest question: when nature, history, or institutions hand us variation that *resembles* random assignment, can we recover something close to a causal effect? The answer is sometimes yes. Building on the experimental design foundations from the previous part, we will examine strategies that use observational data and exploit naturally occurring, plausibly exogenous variation that mimics random assignment. The payoff is the ability to study real, large-scale interventions in realistic settings. The cost is a set of identifying assumptions that must be argued for rather than designed in, and a more cautious story about what the estimate generalizes to.
 
-The second is the [**limitations of the design**](#sec-limitations-of-quasi-experiments). Each method rests on an identifying assumption that cannot be tested directly: parallel trends, continuity, exclusion, unconfoundedness. Pre-trend tests, placebo tests, and sensitivity analyses can make the assumption *more* plausible, but they cannot prove it. A useful habit when reading quasi-experimental work is to ask: *if this estimate were biased, what would have to be true?*
+A few considerations should shape how you read the chapters that follow:
 
-The third is **integration with structural models**. A reduced-form quasi-experimental estimate tells you that an intervention had some effect on average, in a particular setting. It does not, by itself, tell you why, through what mechanism, or what would happen under a counterfactual policy that was not actually implemented. Combining quasi-experimental estimates with structural or theoretical models (calibrating a model to match a credible reduced-form moment, for instance) is one of the most fertile directions in modern empirical research; @anderson2015growth, @einav2010beyond, and @chung2014bonuses are useful examples to read alongside this chapter.
+The first is **representativeness**. A quasi-experiment exploits a particular setting: a particular state's policy, a particular firm's reorganization, a particular cohort's eligibility window. The estimate is an answer for that setting. Whether and how it extrapolates to other contexts is a separate question, and one that researchers often gloss over.
 
-These tools are now central to applied research across economics, marketing, political science, public health, and increasingly to internal data science teams at large firms. The conceptual machinery is the same in every domain. The art is in matching it to the right setting.
+The second is the [**limitations of the design**](#sec-limitations-of-quasi-experiments). Each method rests on identifying assumptions that cannot be tested directly: parallel trends, continuity, exclusion, unconfoundedness. Pre-trend tests, placebo tests, and sensitivity analyses can make the assumption *more* plausible, but they cannot prove it. A useful habit when reading quasi-experimental work is to ask: *if this estimate were biased, what would have to be true?*
 
-<!-- Great resources for causal inference include: -->
+The third is **integration with structural models**. A reduced-form quasi-experimental estimate tells you that an intervention had some effect on average, in a particular setting. It does not, by itself, tell you why, through what mechanism, or what would happen under a counterfactual policy that was not actually implemented. Combining quasi-experimental estimates with structural or theoretical models (calibrating a model to match a credible reduced-form moment, for instance) is one of the most fertile directions in modern empirical research. @anderson2015growth, @einav2010beyond, and @chung2014bonuses are useful examples to read alongside this chapter.
 
-<!-- -   [Causal Inference Mixtape](https://mixtape.scunning.com/introduction.html) -->
-
-<!-- -   [Recent Advances in Micro](https://christinecai.github.io/PublicGoods/applied_micro_methods.pdf) -->
-
-<!-- The following R packages are useful for implementing quasi-experimental methods: -->
-
-<!-- -   [Econometrics](https://cran.r-project.org/web/views/Econometrics.html): Covers a broad range of econometric techniques. -->
-
-<!-- -   [Causal Inference](https://cran.r-project.org/web/views/CausalInference.html): Provides tools for estimating causal effects under different identification assumptions. -->
+These tools are now central to applied research across economics, marketing, political science, public health, and increasingly to internal data science teams at large firms. The conceptual machinery is the same across domains. The art is in matching it to the right setting.
 
 ------------------------------------------------------------------------
 
 ## Identification Strategy in Quasi-Experiments
 
-Quasi-experiments lack the formal statistical proof of causality that randomization buys you. Random assignment makes the comparability of treated and untreated groups a property of the design itself; once you give up randomization, comparability has to be argued for, not assumed. The credibility of the study ultimately rests on whether the reader is persuaded that the variation being exploited is genuinely as good as random, given the assumed controls. The reader is allowed to remain skeptical, and a good study anticipates that skepticism.
+Quasi-experiments lack the formal statistical proof of causality that randomization buys you. Random assignment makes the comparability of treated and untreated groups a property of the design itself. Once you give up randomization, comparability has to be argued for, not assumed. The credibility of the study ultimately rests on whether the reader is persuaded that the variation being exploited is genuinely as good as random, given the assumed controls. The reader is allowed to remain skeptical, and a good study anticipates that skepticism.
 
 A defensible identification strategy almost always rests on three pillars. The first is a story about *where* the exogenous variation comes from, what feature of the world made some units treated and others not, in a way the units themselves did not engineer. The second is an argument that the variation affects the outcome only through the proposed channel, so we are not picking up some other consequence of the same shock. The third is a check that one unit's treatment does not contaminate another's outcome, since causal inference at the unit level breaks down when treatments leak across units.
 
-1.  Sources of Exogenous Variation. Where does the variation come from, and why is it plausibly unrelated to unobserved determinants of the outcome? This pillar lives or dies on institutional knowledge: a policy that was passed for reasons unrelated to the outcome, a lottery, a discontinuous eligibility rule, an unexpected weather shock, an administrative quirk. The author has to know the setting well enough to tell a believable story, and that story has to survive contact with reasonable counter-stories.
-2.  Exclusion Restriction. Even if the variation is exogenous, it might affect the outcome through more than one channel. The exclusion restriction is the claim that the variation reaches the outcome *only* through the treatment of interest. Ruling out alternative channels usually requires a combination of theory, falsification tests on placebo outcomes, and careful institutional argument.
-3.  [Stable Unit Treatment Value Assumption (SUTVA)](#sec-sutva). Unit $i$'s outcome depends only on unit $i$'s treatment, not on the treatment of other units. Spillovers, peer effects, and equilibrium responses all violate this. SUTVA shows up explicitly in the [next section](#sec-sutva), but it lurks in every design.
+1.  **Sources of Exogenous Variation**. Where does the variation come from, and why is it plausibly unrelated to unobserved determinants of the outcome? This pillar lives or dies on institutional knowledge: a policy that was passed for reasons unrelated to the outcome, a lottery, a discontinuous eligibility rule, an unexpected weather shock, an administrative quirk. The author has to know the setting well enough to tell a believable story, and that story has to survive contact with reasonable counter-stories.
+2.  **Exclusion Restriction**. Even if the variation is exogenous, it might affect the outcome through more than one channel. The exclusion restriction is the claim that the variation reaches the outcome *only* through the treatment of interest. Ruling out alternative channels usually requires a combination of theory, falsification tests on placebo outcomes, and careful institutional argument.
+3.  [**Stable Unit Treatment Value Assumption** (SUTVA)](#sec-sutva). Unit $i$'s outcome depends only on unit $i$'s treatment, not on the treatment of other units. Spillovers, peer effects, and equilibrium responses all violate this. SUTVA shows up explicitly in the [next section](#sec-sutva), but it lurks in all quasi-experimental designs.
 
-Every quasi-experimental method also involves a tradeoff between *statistical power* and *support for the exogeneity assumption*. The cleaner the source of variation, the narrower the slice of data that uses it: a [Regression Discontinuity](#sec-regression-discontinuity) design discards observations far from the cutoff, an [Instrumental Variables](#sec-instrumental-variables) design throws away variation in the treatment that is not driven by the instrument, a [Difference-in-Differences](#sec-difference-in-differences) design ignores levels and reads only off differences. You buy credibility by burning information. A study that uses the entire sample and claims a clean causal effect is, more often than not, leaning on assumptions it has not stated.
+Quasi-experimental methods also involve a tradeoff between *statistical power* and *support for the exogeneity assumption*. The cleaner the source of variation, the narrower the slice of data that uses it: a [Regression Discontinuity](#sec-regression-discontinuity) design discards observations far from the cutoff, an [Instrumental Variables](#sec-instrumental-variables) design throws away variation in the treatment that is not driven by the instrument, a [Difference-in-Differences](#sec-difference-in-differences) design ignores levels and reads only off differences. You buy credibility by burning information. A study that uses the entire sample and claims a clean causal effect is, more often than not, leaning on assumptions it has not stated.
 
 ### Practical Notes on Inference
 
-A handful of practical points recur across nearly every chapter that follows. Each is a small detail with a large downstream effect, and each is the kind of point that referees flag too late. The list below is not exhaustive, and additional considerations specific to particular designs will surface as we move through each method.
+A handful of practical points recur across the chapters that follow. Each is a small detail with a large downstream effect, and each is the kind of point that referees flag too late. The list below is not exhaustive, and additional considerations specific to particular designs will surface as we move through each method.
 
--   $R^2$ is not a measure of causal credibility. A regression with an $R^2$ of 0.9 can be hopelessly biased, and a regression with an $R^2$ of 0.05 can identify a clean causal effect. What matters is whether the variation in the regressor is exogenous, not how much of the outcome's variance the model explains. @ebbes2011sense is the canonical warning. Reviewers occasionally ask for higher $R^2$; this is the wrong demand.
+- $R^2$ is not a measure of causal credibility. A regression with an $R^2$ of 0.9 can be hopelessly biased, and a regression with an $R^2$ of 0.05 can identify a clean causal effect. What matters is whether the variation in the regressor is exogenous, not how much of the outcome's variance the model explains. @ebbes2011sense is the canonical warning. Reviewers occasionally ask for higher $R^2$. This is the wrong demand.
 
--   Clustering of standard errors is a design question, not a fishing expedition. The unit at which you cluster should reflect the level at which treatment was assigned, or the level at which observations are plausibly correlated by virtue of design. It should not be chosen to produce a more comfortable $p$-value. @abadie2023should make the design-based case rigorous and is required reading before you cluster anything.
+- Clustering of standard errors is a design question. It is not a fishing expedition, and it should rarely need justification through a robustness check. The unit at which you cluster should reflect the level at which treatment was assigned, or the level at which observations are plausibly correlated by virtue of design. It should not be chosen to produce a more comfortable $p$-value. @abadie2023should make the design-based case rigorous and is required reading before you cluster anything.
 
--   In small samples, the cluster-robust variance estimator is biased downward, and the wild bootstrap is the standard correction [@cameron2008bootstrap; @cai2022implementation]. "Small" here can mean fewer than 30 or so clusters, which is uncomfortably common in state-level policy studies. Use the wild bootstrap by default in such settings rather than waiting until it is requested.
+- In small samples, the cluster-robust variance estimator is biased downward, and the wild bootstrap is the standard correction [@cameron2008bootstrap; @cai2022implementation]. "Small" here can mean fewer than 30 or so clusters, which is uncomfortably common in state-level policy studies. Use the wild bootstrap by default in such settings.
 
--   Pre-specify outcomes, controls, and subgroups whenever possible. Quasi-experimental designs cannot be re-randomized, but they can be re-analyzed many times across many specifications, and the analyst's choices are not invisible to the resulting $p$-values. A pre-analysis plan, even an informal one written before looking at outcomes, is the cheapest defense against accidental specification searching, and it is what separates a credible exploratory analysis from one that has been quietly tuned for significance.
+- Pre-specify outcomes, controls, and subgroups whenever possible. Quasi-experimental designs cannot be re-randomized, but they can be re-analyzed many times across many specifications, and the analyst's choices are not invisible to the resulting $p$-values. A pre-analysis plan, even an informal one written before looking at outcomes, is the cheapest defense against accidental specification searching. It is what separates a credible exploratory analysis from one that has been quietly tuned for significance.
 
--   Report effect sizes, not just $p$-values. Statistical significance and economic significance are not the same thing, and a tiny effect estimated very precisely can be statistically significant without being practically interesting. Always present point estimates with confidence intervals in the units of the outcome (or as a percentage of a baseline mean), so that a reader can judge magnitude rather than only direction.
+- Report effect sizes, not just $p$-values. Statistical significance and economic significance are not the same thing, and a tiny effect estimated very precisely can be statistically significant without being practically interesting. Always present point estimates with confidence intervals in the units of the outcome (or as a percentage of a baseline mean), so that a reader can judge magnitude.
 
--   Beware [bad controls](#sec-controls). Adding "more controls" is not always a defensive move. Conditioning on a variable that is itself caused by treatment, on a collider, or on a mediator can introduce bias rather than remove it. The DAG-driven discipline is to derive the adjustment set from a candidate causal structure and resist the urge to add covariates outside it.
+- Beware [bad controls](#sec-controls). Adding "more controls" is not always a defensive move. Conditioning on a variable that is itself caused by treatment, on a collider, or on a mediator can introduce bias rather than remove it. The DAG-driven discipline is to derive the adjustment set from a candidate causal structure and resist the urge to add covariates outside it.
 
 ------------------------------------------------------------------------
 
 ## Establishing Mechanisms
 
-Identifying a causal effect is the start of an empirical project, not the end. Knowing that a job training program raises earnings on average is useful, but it leaves the harder questions open: did earnings rise because participants gained marketable skills, because the program signaled effort to employers, because it nudged people into denser labor markets, or because of some combination of all three? Did the effect concentrate among workers who would have struggled most without the program, or among those who needed it least? An estimate without a mechanism is hard to extrapolate, hard to improve on, and hard to defend in the policy conversation that usually follows.
+Identifying a causal effect is the start of an empirical project. Knowing that a job training program raises earnings on average is useful, but it leaves the harder questions open: did earnings rise because participants gained marketable skills, because the program signaled effort to employers, because it nudged people into denser labor markets, or because of some combination of all three? Did the effect concentrate among workers who would have struggled most without the program, or among those who needed it least? An estimate without a mechanism is hard to extrapolate, hard to improve on, and hard to defend in the policy conversation that usually follows.
 
 The two most common mechanism-oriented questions are *how* the treatment works and *for whom* it works. The first is the territory of [**mediation analysis**](#sec-mediation-analysis-explaining-the-causal-pathway), which decomposes a total effect into the part that flows through some intermediate variable and the part that does not. The second is the territory of [**moderation analysis**](#sec-moderation-analysis-for-whom-or-under-what-conditions), which asks whether the treatment's effect is uniform across subgroups or whether it concentrates somewhere identifiable. Both have their uses, and both are easy to misread. The remainder of this section walks through what each can deliver and where each tends to break down.
 
@@ -70,9 +64,9 @@ The two most common mechanism-oriented questions are *how* the treatment works a
 
 Mediation analysis tries to open the black box between treatment and outcome. Concretely, it asks whether the effect of a treatment $T$ on an outcome $Y$ travels through some intermediate variable $M$, called the *mediator*. The total effect is then decomposed into a **direct effect** that flows from $T$ to $Y$ without going through $M$, and an **indirect effect** that flows $T \to M \to Y$. Letting
 
--   $T$ = treatment,
--   $M$ = mediator,
--   $Y$ = outcome,
+- $T$ = treatment,
+- $M$ = mediator,
+- $Y$ = outcome,
 
 the conceptual decomposition is
 
@@ -119,25 +113,28 @@ $$
 Y_{it} = \alpha + \beta_1 T_{it} + \beta_2 Z_i + \beta_3 (T_{it} \times Z_i) + \varepsilon_{it},
 $$
 
-where $Z_i$ is the moderator (e.g., a high-income indicator). The coefficient $\beta_3$ is the difference in the treatment effect between the two groups, and $\beta_1$ is the effect for the reference group. The most common error here is reading $\beta_1$ as "the treatment effect", it is the treatment effect *only* when $Z_i = 0$. Always interpret main effects and interactions jointly, and plot the implied marginal effects across the relevant range of $Z_i$.
+where $Z_i$ is the moderator (e.g., a high-income indicator). The coefficient $\beta_3$ is the difference in the treatment effect between the two groups, and $\beta_1$ is the effect for the reference group. The most common error here is reading $\beta_1$ as "the treatment effect". It is the treatment effect *only* when $Z_i = 0$. Always interpret main effects and interactions jointly, and plot the implied marginal effects across the relevant range of $Z_i$.
 
 **Difference-in-Differences with moderation** scales this up to a panel setting, using a three-way interaction:
 
 $$
-Y_{it} = \alpha + \beta_1 \text{Post}_t + \beta_2 \text{Treat}_i + \beta_3 Z_i + \beta_4 (\text{Post}_t \times \text{Treat}_i) + \beta_5 (\text{Post}_t \times \text{Treat}_i \times Z_i) + \varepsilon_{it}.
+\begin{aligned}
+Y_{it} ={}& \alpha + \beta_1 \text{Post}_t + \beta_2 \text{Treat}_i + \beta_3 Z_i + \beta_4 (\text{Post}_t \times \text{Treat}_i) \\
+&+ \beta_5 (\text{Post}_t \times \text{Treat}_i \times Z_i) + \beta_6 (\text{Post}_t \times Z_i) + \beta_7 (\text{Treat}_i \times Z_i) + \varepsilon_{it}.
+\end{aligned}
 $$
 
-Now $\beta_4$ is the DiD effect for the reference moderator group and $\beta_5$ is the *difference in DiDs* between groups. As before, the parallel-trends assumption applies separately within each value of $Z_i$, a moderation analysis can collapse if pre-trends differed across the subgroups even before treatment was introduced.
+Now $\beta_4$ is the DiD effect for the reference moderator group and $\beta_5$ is the *difference in DiDs* between groups. The two-way terms with $Z_i$ must be included, because without them $\beta_5$ also absorbs differences between the moderator groups in levels and in time trends. As before, the parallel-trends assumption applies separately within each value of $Z_i$, and a moderation analysis can collapse if pre-trends differed across the subgroups even before treatment was introduced.
 
 For all three strategies, **visualization is not optional**. A marginal-effects plot showing the treatment effect across values of $Z_i$, with confidence bands, communicates moderation more honestly than any table of regression coefficients. Interaction plots, separate regression lines by group, make subgroup heterogeneity legible at a glance. Tabulating only $\beta_5$ and its $p$-value will mislead any reader who has not already done the same analysis themselves.
 
 Table \@ref(tab:quasi-exp-mech-approach) summarizes the goals, key assumptions, and common pitfalls of the three mechanism-analysis approaches discussed above (mediation, subgroup analysis, and interaction terms), so that the right tool can be matched to the question at hand.
 
-| **Approach**      | **Goal**                        | **Key Assumptions**                             | **Common Pitfalls**                        |
-|-------------------|---------------------------------|-------------------------------------------------|--------------------------------------------|
-| Mediation         | Identify intermediate variables | Sequential ignorability, no omitted confounders | Mediators may be endogenous                |
-| Subgroup Analysis | Estimate effects by group       | Sufficient sample size, balanced covariates     | Spurious differences due to imbalance      |
-| Interaction Terms | Estimate conditional effects    | Correct model specification                     | Misinterpretation of non-significant terms |
+| **Approach** | **Goal** | **Key Assumptions** | **Common Pitfalls** |
+|----|----|----|----|
+| Mediation | Identify intermediate variables | Sequential ignorability, no omitted confounders | Mediators may be endogenous |
+| Subgroup Analysis | Estimate effects by group | Sufficient sample size, balanced covariates | Spurious differences due to imbalance |
+| Interaction Terms | Estimate conditional effects | Correct model specification | Misinterpretation of non-significant terms |
 
 Table: (\#tab:quasi-exp-mech-approach) Mechanism-analysis approaches.
 
@@ -149,11 +146,11 @@ Mediation and moderation are complementary bridges between empirical estimates a
 
 ## Robustness Checks {#sec-robustness-checks-quasi-exp}
 
-A robustness check earns its name when it could plausibly *overturn* the result. Most published robustness sections do not pass that bar, they tweak a control set or a sample window in ways that would never have moved the headline estimate, and they call the unchanged number "robust". A useful robustness program does the opposite: it asks how the estimate would have to behave if the identifying assumption were wrong, then it tries to find that behavior in the data.
+A robustness check earns its name when it could plausibly *overturn* the result. Most published robustness sections do not pass that bar. They tweak a control set or a sample window in ways that would never have moved the headline estimate, and they call the unchanged number "robust". A useful robustness program does the opposite: it asks how the estimate would have to behave if the identifying assumption were wrong, then it tries to find that behavior in the data.
 
-@goldfarb2022conducting offer a well-organized review of the practice in marketing and management; the checks below collect the most common ones. Treat them as a menu, not a checklist, applying every check to every study is overkill, and applying none to any study is malpractice.
+@goldfarb2022conducting offer a well-organized review of the practice in marketing and management; the checks below collect the most common ones. Treat them as a menu, not a checklist: applying every check to every study is overkill, and applying none to any study is malpractice.
 
-The first family is **alternative control sets**. Run the regression with no controls, with the baseline controls, and with the kitchen-sink set. If the estimate moves substantially when you add a particular covariate, that covariate is doing real work and you owe the reader an explanation of why it is or is not part of the right specification. The discipline here links closely to [coefficient-stability bounds](#sec-coefficient-stability-bounds) and to [Rosenbaum bounds](#sec-rosenbaum-bounds) [@altonji2005selection]: both formalize the question of how much unobserved confounding would be needed to overturn your conclusion, expressed in units of the observed confounders. If "twice as much confounding as everything I observed combined" is enough to kill the result, the result is fragile. Marketing applications include @manchanda2015social and @shin2012fire. A complementary discipline, covered in the [bad controls](#sec-controls) chapter, is to make sure that the kitchen-sink set is not actually introducing bias by conditioning on colliders or post-treatment variables, an [overcontrol-bias](#sec-overcontrol-bias) problem that can flip the sign of the estimate.
+The first family is **alternative control sets**. Run the regression with no controls, with the baseline controls, and with the kitchen-sink set. If the estimate moves substantially when you add a particular covariate, that covariate is doing real work and you owe the reader an explanation of why it is or is not part of the right specification. The discipline here links closely to [coefficient-stability bounds](#sec-coefficient-stability-bounds) and to [Rosenbaum bounds](#sec-rosenbaum-bounds) [@altonji2005selection]: both formalize the question of how much unobserved confounding would be needed to overturn your conclusion. Coefficient-stability bounds express the answer relative to the observed confounders, while Rosenbaum bounds express it as the factor by which hidden bias could change the odds of treatment between matched units. For the first kind, the usual benchmark is unobserved confounding as strong as all the observed confounders combined. If much less than that is enough to remove the effect, the result is fragile. If it would take more, the result is more reassuring. Marketing applications include @manchanda2015social and @shin2012fire. A complementary discipline, covered in the [bad controls](#sec-controls) chapter, is to make sure that the kitchen-sink set is not actually introducing bias by conditioning on colliders or post-treatment variables, an [overcontrol-bias](#sec-overcontrol-bias) problem that can flip the sign of the estimate.
 
 The second is **different functional forms**. If your conclusion depends on a particular linear or log specification, the worry is that you have absorbed a nonlinear pattern into the treatment coefficient. Re-estimate with non-linear, semi-parametric, or fully flexible specifications and check whether the sign and magnitude survive. When they do, the simpler specification is supported. When they do not, the sensitivity itself is informative. In [RD](#sec-regression-discontinuity) designs in particular, varying the polynomial order of the running-variable control is the standard form of this check.
 
@@ -183,7 +180,7 @@ The remainder of this section organizes the standard limitations around four que
 
 Every quasi-experimental method substitutes a specific identifying assumption for randomization. The shape of that assumption changes from method to method, but its function is always the same: to license a counterfactual comparison that the data alone cannot deliver.
 
-[Difference-in-Differences](#sec-difference-in-differences) rests on **parallel trends**: in the absence of treatment, the treated and control groups would have followed the same outcome trajectory. The assumption is unverifiable by definition, we never observe the treated group's untreated outcome after treatment, but it can be made more or less plausible by the pre-treatment data.
+[Difference-in-Differences](#sec-difference-in-differences) rests on **parallel trends**: in the absence of treatment, the treated and control groups would have followed the same outcome trajectory. The assumption is unverifiable by definition, because we never observe the treated group's untreated outcome after treatment, but it can be made more or less plausible by the pre-treatment data.
 
 [Regression Discontinuity](#sec-regression-discontinuity) rests on **continuity at the cutoff**: units just above and just below the threshold differ only in their treatment status, not in unobserved characteristics. The credibility of this assumption hinges on whether agents could precisely manipulate their position relative to the cutoff.
 
@@ -205,7 +202,7 @@ Even when the identifying assumption is well-stated, the design can fail through
 
 **Measurement error**, especially in the assignment variable, attenuates effects in [regression-discontinuity designs](#sec-regression-discontinuity) and biases the discontinuity estimate. The general theory of [classical](#sec-classical-measurement-error) and [non-classical measurement error](#sec-non-classical-measurement-error) is covered in the [measurement-error chapter](#sec-measurement-error). In [IV](#sec-instrumental-variables) settings, measurement error in the instrument exacerbates the [weak-instrument problem](#sec-weak-instruments-problem).
 
-**Manipulation or sorting around a cutoff** undermines the quasi-randomness that an RD design depends on; the dedicated discussion lives in [sorting, bunching, and manipulation](#sec-sorting-bunching-and-manipulation), and the standard formal diagnostic is the [McCrary density test](#sec-mccrary-sorting-test). If applicants can nudge their score from 79 to 81, a study that compares applicants on either side of an 80 cutoff is no longer comparing as-good-as-random units, and one common response is to switch to a [fuzzy RD](#sec-fuzzy-regression-discontinuity-design) that does not assume sharp compliance with the cutoff rule.
+**Manipulation or sorting around a cutoff** undermines the quasi-randomness that an RD design depends on; the dedicated discussion lives in [sorting, bunching, and manipulation](#sec-sorting-bunching-and-manipulation), and the standard formal diagnostic is the [McCrary density test](#sec-mccrary-sorting-test). If applicants can nudge their score from 79 to 81, a study that compares applicants on either side of an 80 cutoff is no longer comparing as-good-as-random units. Switching to a [fuzzy RD](#sec-fuzzy-regression-discontinuity-design) does not solve this, because a fuzzy design relaxes compliance with the cutoff rule but still requires that units cannot sort precisely across it. The usual responses are a doughnut-hole RD, which drops the observations next to the cutoff and extrapolates across the gap, and the manipulation-robust bounds of @gerard2020bounds.
 
 **Limited [overlap](#sec-overlap-positivity-assumption)** quietly restricts what the design identifies. Some IV studies estimate effects only on compliers; some [matching](#sec-matching-methods) studies on the small subpopulation where treated and control units share covariate values; some RD studies on the narrow band near the cutoff. The estimate is what the design supports, not what the policy debate would prefer.
 
@@ -225,7 +222,7 @@ A graphical robustness plot, coefficient estimates across, say, twenty plausible
 
 Even a clean estimate is, in the first instance, an answer for a particular sample, a particular setting, and a particular slice of the population the design happens to identify. Several concerns about external validity recur across the chapters that follow. Table \@ref(tab:quasi-exp-examples-limitation) catalogs the most common threats by design family, alongside a representative diagnostic and the standard remedy or check, so that a reader confronting any one of these methods has a quick map of what to look for.
 
-The first is the **scope of identification**: many designs deliver a Local Average Treatment Effect rather than the population ATE (see the [estimand glossary](#sec-notation-quasi-experimental) for the formal definitions). A [judge-IV / examiner-design](#sec-examiner-design) study identifies effects only for marginal defendants; an [RD](#sec-regression-discontinuity) identifies effects only at the cutoff; a [DiD](#sec-difference-in-differences) identifies the ATT on the treated. These are not bugs, they are the price of credibility, but they should be reported as the estimand, not relabeled as "the" effect.
+The first is the **scope of identification**: many designs deliver a Local Average Treatment Effect rather than the population ATE (see the [estimand glossary](#sec-notation-quasi-experimental) for the formal definitions). A [judge-IV / examiner-design](#sec-examiner-design) study identifies effects only for marginal defendants; an [RD](#sec-regression-discontinuity) identifies effects only at the cutoff; a [DiD](#sec-difference-in-differences) identifies the ATT. These are not bugs. They are the price of credibility, but they should be reported as the estimand, not relabeled as "the" effect.
 
 The second is **sample and setting specificity**. A policy evaluated in one state may not generalize to another with different labor markets, different demographics, or different baseline outcomes. A platform experiment in one product category may not generalize across categories. Generalization is a substantive claim that requires substantive argument, not a default.
 
@@ -235,13 +232,13 @@ The honest limitations section also points to future work. New sources of exogen
 
 ------------------------------------------------------------------------
 
-| **Threat**                          | **Example Design** | **Diagnostic Tool**               | **Remedy or Check**                          |
-|-------------------------------------|--------------------|-----------------------------------|----------------------------------------------|
-| Unobserved Confounding              | Matching, DiD      | Pre-trend test, covariate balance | Sensitivity analysis, falsification outcomes |
-| Violation of Parallel Trends        | DiD                | Pre-treatment trends plot         | Group-specific trends, triple differences    |
-| Manipulation of Assignment Variable | RD                 | Density test (McCrary)            | Exclude manipulated region, use fuzzy RD     |
-| Spillovers / Interference           | All                | Spatial or network data analysis  | Clustered design, SUTVA discussion           |
-| Narrow Population of Compliers      | IV                 | Covariate balance for compliers   | Bounding methods, report LATE clearly        |
+| **Threat** | **Example Design** | **Diagnostic Tool** | **Remedy or Check** |
+|----|----|----|----|
+| Unobserved Confounding | Matching, DiD | Pre-trend test, covariate balance | Sensitivity analysis, falsification outcomes |
+| Violation of Parallel Trends | DiD | Pre-treatment trends plot | Group-specific trends, triple differences |
+| Manipulation of Assignment Variable | RD | Density test (McCrary) | Doughnut-hole RD, manipulation-robust bounds |
+| Spillovers / Interference | All | Spatial or network data analysis | Clustered design, SUTVA discussion |
+| Narrow Population of Compliers | IV | Covariate balance for compliers | Bounding methods, report LATE clearly |
 
 Table: (\#tab:quasi-exp-examples-limitation) Examples of limitations and responses.
 
@@ -265,20 +262,20 @@ The remainder of this section walks through what each assumption means, when it 
 
 ### Stable Unit Treatment Value Assumption {#sec-sutva}
 
-SUTVA is the assumption you do not realize you are making until it is violated. Two components hold it together. The first, **consistency**, requires that the treatment indicator $Z \in {0,1}$ refers to a single, well-defined intervention, there are no hidden versions of "treatment" lumped together under one label, because if there were, the potential outcome we want to compute would not be unique. The second, **no interference**, requires that one unit's outcome does not depend on another unit's treatment assignment. Together, these two components are what make the symbol $Y_i(Z_i)$, unit $i$'s potential outcome under its own treatment $Z_i$, meaningful at all. They are the foundation of Rubin's Causal Model. When SUTVA is violated, estimators of the ATE can be both biased and report standard errors that are simultaneously off in unpredictable directions.
+SUTVA is the assumption you do not realize you are making until it is violated. Two components hold it together. The first, **consistency**, requires that the treatment indicator $D \in \{0,1\}$ refers to a single, well-defined intervention, so that there are no hidden versions of "treatment" lumped together under one label, because if there were, the potential outcome we want to compute would not be unique. The second, **no interference**, requires that one unit's outcome does not depend on another unit's treatment assignment. Together, these two components are what make the symbol $Y_i(D_i)$, unit $i$'s potential outcome under its own treatment $D_i$, meaningful at all. They are the foundation of Rubin's Causal Model. When SUTVA is violated, estimators of the ATE can be biased, and their standard errors can be wrong in either direction.
 
 ------------------------------------------------------------------------
 
-To see what SUTVA actually buys you, write out the unrestricted potential outcome for unit $i$ when there are $N$ units, each with a binary treatment, and let $\mathbf{Z} = (Z_1, \dots, Z_N)$ denote the full vector of treatment assignments. In full generality, unit $i$'s potential outcome is a function of the entire vector,
+To see what SUTVA actually buys you, write out the unrestricted potential outcome for unit $i$ when there are $N$ units, each with a binary treatment, and let $\mathbf{D} = (D_1, \dots, D_N)$ denote the full vector of treatment assignments. In full generality, unit $i$'s potential outcome is a function of the entire vector,
 
 $$
-Y_i(\mathbf{Z}) = Y_i(Z_i, \mathbf{Z}_{-i}),
+Y_i(\mathbf{D}) = Y_i(D_i, \mathbf{D}_{-i}),
 $$
 
-where $\mathbf{Z}_{-i}$ collects the treatment assignments of all units other than $i$. Under SUTVA, the potential outcome collapses to depend only on unit $i$'s own treatment:
+where $\mathbf{D}_{-i}$ collects the treatment assignments of all units other than $i$. Under SUTVA, the potential outcome collapses to depend only on unit $i$'s own treatment:
 
 $$
-Y_i(\mathbf{Z}) = Y_i(Z_i) \qquad \text{for all } \mathbf{Z}_{-i}.
+Y_i(\mathbf{D}) = Y_i(D_i) \qquad \text{for all } \mathbf{D}_{-i}.
 $$
 
 That collapse, from a function of $N$ arguments to a function of one, is what licenses every standard formula for the ATE you will see in the chapters that follow. Without it, the symbol $Y_i(1)$ is ambiguous because it could refer to many different potential outcomes depending on what everyone else got assigned.
@@ -295,21 +292,21 @@ $$
 
 and the estimators in the chapters that follow have a target to aim at. When SUTVA fails, the target itself becomes blurry, and the standard estimators will dutifully aim at whatever blurry thing they are pointed at, with confidence intervals that overstate their precision.
 
-Two failure modes recur. The first is [**interference**](#sec-no-interference), the treatment of one unit changes the outcome of another. A loyalty program rolled out to a fraction of customers may influence the untreated through word of mouth; a vaccine reduces infection risk for the unvaccinated; a tax break for one industry shifts labor and capital away from the others. The fix is not to deny that interference exists but to model it: spatial econometrics for geographic spillovers, network-based causal inference for social spillovers, randomized saturation designs for engineered ones.
+Two failure modes recur. The first is [**interference**](#sec-no-interference): the treatment of one unit changes the outcome of another. A loyalty program rolled out to a fraction of customers may influence the untreated through word of mouth; a vaccine reduces infection risk for the unvaccinated; a tax break for one industry shifts labor and capital away from the others. The fix is not to deny that interference exists but to model it: spatial econometrics for geographic spillovers, network-based causal inference for social spillovers, randomized saturation designs for engineered ones.
 
-The second is [**hidden treatment heterogeneity**](#sec-no-hidden-variations-in-treatment), what we call "the treatment" is in fact a mixture of distinguishable interventions. A sales promotion might mean a 10% discount for some customers and a 25% discount for others; a job-training program might run for six weeks in one site and twelve in another. Lumping these together estimates an average over an undefined mixture. The fix is to model the heterogeneity explicitly, either by defining the version of treatment that each unit received or by using principal stratification to characterize subpopulations whose response differs.
+The second is [**hidden treatment heterogeneity**](#sec-no-hidden-variations-in-treatment): what we call "the treatment" is in fact a mixture of distinguishable interventions. A sales promotion might mean a 10% discount for some customers and a 25% discount for others; a job-training program might run for six weeks in one site and twelve in another. Lumping these together estimates an average over an undefined mixture. The fix is to model the heterogeneity explicitly, either by defining the version of treatment that each unit received or by using principal stratification to characterize subpopulations whose response differs.
 
 Both failure modes are summarized in Table \@ref(tab:quasi-exp-violating-sutva).
 
-| **Issue**                      | **Consequence**                                                                                                                    |
-|--------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
-| **Bias in Estimators**         | If interference is ignored, treatment effects may be over- or underestimated.                                                      |
-| **Incorrect Standard Errors**  | Standard errors may be **underestimated** (if spillovers are ignored) or **overestimated** (if hidden treatment variations exist). |
-| **Ill-Defined Causal Effects** | If multiple treatment versions exist, it becomes unclear which causal effect is being estimated.                                   |
+| **Issue** | **Consequence** |
+|----|----|
+| **Bias in Estimators** | If interference is ignored, treatment effects may be over- or underestimated. |
+| **Incorrect Standard Errors** | Standard errors may be too small or too large. Spillovers, for example, create dependence across units that the usual formulas ignore. |
+| **Ill-Defined Causal Effects** | If multiple treatment versions exist, it becomes unclear which causal effect is being estimated. |
 
 Table: (\#tab:quasi-exp-violating-sutva) Consequences of violating SUTVA.
 
-When SUTVA is unlikely to hold, which is the case in most economic, marketing, and platform settings, researchers face a choice. They can argue that the violation is small enough to ignore (sometimes correct, often wishful thinking), they can adopt a methodology that explicitly models interference or treatment heterogeneity, or they can redesign the study at a higher level of aggregation where one cluster's "treatment" no longer leaks into another's "control". Each choice has implications for what the estimand is, and the next chapter on each method will return to this question repeatedly.
+When SUTVA is unlikely to hold, which is the case in most economic, marketing, and platform settings, researchers face a choice. They can argue that the violation is small enough to ignore (sometimes correct, often wishful thinking), they can adopt a methodology that explicitly models interference or treatment heterogeneity, or they can redesign the study at a higher level of aggregation where one cluster's "treatment" no longer leaks into another's "control". Each choice has implications for what the estimand is, and the chapter on each method will return to this question repeatedly.
 
 ------------------------------------------------------------------------
 
@@ -317,37 +314,37 @@ When SUTVA is unlikely to hold, which is the case in most economic, marketing, a
 
 The no-interference component of SUTVA says that one unit's treatment does not affect another unit's outcome. The phrase sounds anodyne in the abstract; in practice it is the most frequently violated assumption in this entire toolkit. Vaccines reduce community transmission, so the unvaccinated benefit from others' vaccinations. Online ads spill from targeted users to their friends through conversation, recommendations, and reshares. Cash transfers in a village shift local prices and labor supply, affecting non-recipients. To an epidemiologist these are spillovers; to an economist they are externalities; to a sociologist they are peer effects. To the statistician trying to define $Y_i(0)$, they all amount to the same problem: the "control" outcome depends on what was done to the treated, so it is no longer the counterfactual we want.
 
-Formally, with $\mathbf{Z} = (Z_1, \dots, Z_N)$ the full vector of treatment assignments, no interference means
+Formally, with $\mathbf{D} = (D_1, \dots, D_N)$ the full vector of treatment assignments, no interference means
 
 $$
-Y_i(\mathbf{Z}) = Y_i(Z_i),
+Y_i(\mathbf{D}) = Y_i(D_i),
 $$
 
 so unit $i$'s potential outcome is a function only of its own treatment. When this fails, a useful relaxation is to allow interference within a *neighborhood* of $i$, typically the set of social contacts, geographic neighbors, or trading partners that could plausibly transmit a spillover:
 
 $$
-Y_i(\mathbf{Z}) = Y_i(Z_i,\, \mathbf{Z}_{\mathcal{N}(i)}),
+Y_i(\mathbf{D}) = Y_i(D_i,\, \mathbf{D}_{\mathcal{N}(i)}),
 $$
 
-where $\mathcal{N}(i)$ is the neighborhood function for unit $i$. If $\mathcal{N}(i) \neq \emptyset$, SUTVA in its strictest form is violated, but the structure of $\mathcal{N}(i)$ tells us something useful, the spillover is local, and we can model it with spatial econometrics, network-based causal inference, or graph-based treatment-effect estimators rather than abandoning the design.
+where $\mathcal{N}(i)$ is the neighborhood function for unit $i$. If $\mathcal{N}(i) \neq \emptyset$, SUTVA in its strictest form is violated, but the structure of $\mathcal{N}(i)$ tells us something useful: the spillover is local, and we can model it with spatial econometrics, network-based causal inference, or graph-based treatment-effect estimators rather than abandoning the design.
 
 ------------------------------------------------------------------------
 
 ##### Special Cases of Interference
 
-Several patterns of interference recur often enough to deserve names. **Complete interference** lets every unit's outcome depend on every other unit's treatment, as in a small fully connected social network or a single market where prices clear globally. The estimation problem here is hard precisely because $\mathcal{N}(i)$ is the entire population. **Partial interference** restricts spillovers to within identifiable groups but not across them, students within a classroom influence each other but not students in other schools, customers within a retail catchment area but not in distant cities. Partial interference is the friendliest case empirically, because it lets you treat groups as independent units even when individuals within a group are not. **Network interference** sits in between: spillovers travel along a known graph (Twitter follows, supply-chain relationships, residential streets), and the goal is to use the graph structure to model the transmission of treatment effects rather than to assume it away. Each pattern calls for different identification arguments, and each is now a small literature in its own right.
+Several patterns of interference recur often enough to deserve names. **Complete interference** lets every unit's outcome depend on every other unit's treatment, as in a small fully connected social network or a single market where prices clear globally. The estimation problem here is hard precisely because $\mathcal{N}(i)$ is the entire population. **Partial interference** restricts spillovers to within identifiable groups but not across them: students within a classroom influence each other but not students in other schools, customers within a retail catchment area but not in distant cities. Partial interference is the friendliest case empirically, because it lets you treat groups as independent units even when individuals within a group are not. **Network interference** sits in between: spillovers travel along a known graph (Twitter follows, supply-chain relationships, residential streets), and the goal is to use the graph structure to model the transmission of treatment effects rather than to assume it away. Each pattern calls for different identification arguments, and each is now a small literature in its own right.
 
 ------------------------------------------------------------------------
 
 Statisticians and economists tend to talk about no-interference using two different vocabularies that mean roughly the same thing. Economists hear the phrase and immediately translate it into a battery of familiar bromides: "no externalities", "no peer effects", "partial equilibrium", "small shock in a big market", "no strategic interaction". Each of these is a way of saying *one agent's behavior does not influence another's outcomes*, with the emphasis on which channel is being assumed away. Table \@ref(tab:quasi-exp-no-interference) lines up the statistical phrasing alongside the economic phrasing and the underlying intuition, so a statistically trained reader can follow an economist's argument without translation lag and vice versa.
 
-| Statistical Term                        | Economic Translation            | Economic Intuition                                               |
-|-----------------------------------------|---------------------------------|------------------------------------------------------------------|
-| No interference between units           | No externalities                | My treatment does not affect your utility or production function |
-| Outcomes depend only on own treatment   | No peer effects                 | My grade is unaffected by whether my classmates are treated      |
-| Unit's treatment does not affect prices | Partial equilibrium             | Market prices remain fixed regardless of who is treated          |
-| Treated unit is infinitesimal           | No general equilibrium feedback | Treated fraction too small to shift aggregate supply/demand      |
-| No network dependence                   | No spillovers                   | No migration, contagion, or supply-chain effects to others       |
+| Statistical Term | Economic Translation | Economic Intuition |
+|----|----|----|
+| No interference between units | No externalities | My treatment does not affect your utility or production function |
+| Outcomes depend only on own treatment | No peer effects | My grade is unaffected by whether my classmates are treated |
+| Unit's treatment does not affect prices | Partial equilibrium | Market prices remain fixed regardless of who is treated |
+| Treated unit is infinitesimal | No general equilibrium feedback | Treated fraction too small to shift aggregate supply/demand |
+| No network dependence | No spillovers | No migration, contagion, or supply-chain effects to others |
 
 Table: (\#tab:quasi-exp-no-interference) No interference in economists' understanding.
 
@@ -355,14 +352,14 @@ Table: (\#tab:quasi-exp-no-interference) No interference in economists' understa
 
 In most economic settings, no-interference is a *very* strong assumption, and it is unlikely to hold exactly. Markets are connected, so a price change in one market can propagate to substitutes and complements. Agents are strategic, so competitors, consumers, and workers adjust their behavior in response to the treatment of others. Resources are scarce, so treatments that pull workers, capital, or credit toward one use draw them away from another. Networks of information, migration, and contagion link outcomes that the analyst would prefer to think of as separate.
 
-Economists routinely manage this difficulty by adopting a *partial equilibrium* view: analyze a slice of the market that is small enough that general equilibrium feedback can plausibly be ignored, and let everything else come along for the ride. Sometimes this is honest, a tiny shock in a large competitive market really does have negligible spillovers. Sometimes it is wishful, and the right response is either to model the spillover explicitly or to admit that the design identifies a partial-equilibrium quantity that the policy debate may not actually care about. Table \@ref(tab:quasi-exp-violations-econ) collects canonical violations and the channel through which each operates.
+Economists routinely manage this difficulty by adopting a *partial equilibrium* view: analyze a slice of the market that is small enough that general equilibrium feedback can plausibly be ignored, and let everything else come along for the ride. Sometimes this is honest: a tiny shock in a large competitive market really does have negligible spillovers. Sometimes it is wishful, and the right response is either to model the spillover explicitly or to admit that the design identifies a partial-equilibrium quantity that the policy debate may not actually care about. Table \@ref(tab:quasi-exp-violations-econ) collects canonical violations and the channel through which each operates.
 
-| Scenario                   | Why Interference Occurs                                       | Type of Spillover          |
-|----------------------------|---------------------------------------------------------------|----------------------------|
-| Housing voucher experiment | Treated households bid up rents in the same area              | Price-mediated spillover   |
-| Tax break to one industry  | Shifts labor and capital into that industry, affecting others | Factor market reallocation |
-| Vaccination program        | Reduces disease prevalence for all                            | Epidemiological spillover  |
-| New export subsidy         | Alters exchange rate, affecting other exporters               | Macroeconomic spillover    |
+| Scenario | Why Interference Occurs | Type of Spillover |
+|----|----|----|
+| Housing voucher experiment | Treated households bid up rents in the same area | Price-mediated spillover |
+| Tax break to one industry | Shifts labor and capital into that industry, affecting others | Factor market reallocation |
+| Vaccination program | Reduces disease prevalence for all | Epidemiological spillover |
+| New export subsidy | Alters exchange rate, affecting other exporters | Macroeconomic spillover |
 
 Table: (\#tab:quasi-exp-violations-econ) Violations in economics.
 
@@ -374,18 +371,18 @@ There are settings where no-interference is genuinely defensible rather than asp
 
 #### No Hidden Variations in Treatment {#sec-no-hidden-variations-in-treatment}
 
-The second leg of SUTVA insists that the treatment indicator $Z$ refers to a single, unambiguous intervention. Hidden variation in *how* the treatment was delivered, different dosages, different durations, different qualities of implementation, quietly turns "the" treatment into a mixture of several distinct treatments, and the causal effect we end up estimating is some weighted average over a mixture we never specified. The estimate is real; what it is an estimate *of* is unclear.
+The second leg of SUTVA insists that the treatment indicator $D$ refers to a single, unambiguous intervention. Hidden variation in *how* the treatment was delivered, different dosages, different durations, different qualities of implementation, quietly turns "the" treatment into a mixture of several distinct treatments, and the causal effect we end up estimating is some weighted average over a mixture we never specified. The estimate is real; what it is an estimate *of* is unclear.
 
 Formally, if different versions $v$ of the treatment exist, the potential outcome should be indexed by version,
 
 $$
-Y_i(Z, v),
+Y_i(D, v),
 $$
 
 and SUTVA is violated whenever
 
 $$
-Y_i(Z, v_1) \neq Y_i(Z, v_2)
+Y_i(D, v_1) \neq Y_i(D, v_2)
 $$
 
 for any two versions $v_1, v_2$. In practice, two diagnostic questions help: *did the treatment vary in measurable ways across units?* and *would those variations plausibly affect the outcome?* If the answer to both is yes, you have a hidden-versions problem.
@@ -400,7 +397,7 @@ When SUTVA is violated, the appropriate response is redesign rather than reassur
 
 A **randomized saturation design** is the most direct way to *measure* spillovers rather than assume them away. Treatment is assigned not just to individual units but to clusters at varying intensities, some clusters get 10% of units treated, others 30%, others 60%, so that the spillover function can be estimated from variation in saturation, not just from variation in own-treatment. The design recovers both the direct and the indirect effects, but it requires the ability to engineer the saturation, which usually means a partnership with the program implementer.
 
-**Network-based causal models** apply when units sit on an observable graph (a social network, a supply chain, a road network). Adjacency matrices and graph-based estimators let the spillover travel along the edges, so the model says "your outcome depends on your treatment plus a function of your neighbors' treatments" rather than "your outcome depends only on yours". The cost is having a credible network in hand, which is harder than it sounds, observed networks are typically noisy proxies for the true social structure.
+**Network-based causal models** apply when units sit on an observable graph (a social network, a supply chain, a road network). Adjacency matrices and graph-based estimators let the spillover travel along the edges, so the model says "your outcome depends on your treatment plus a function of your neighbors' treatments" rather than "your outcome depends only on yours". The cost is having a credible network in hand, which is harder than it sounds, because observed networks are typically noisy proxies for the true social structure.
 
 [**Instrumental variables**](#sec-instrumental-variables) are the right tool when SUTVA is violated by hidden treatment versions rather than by interference: an IV that shifts one specific dimension of the treatment can isolate the response along that dimension and ignore the others.
 
@@ -421,23 +418,23 @@ Once [SUTVA](#sec-sutva) gives us well-defined potential outcomes, the next ques
 The assumption travels under several names that all mean the same thing: **conditional ignorability**, **conditional exchangeability**, **no unobserved confounding**, **no omitted variable bias**. In the language of causal diagrams, it is the assumption that all backdoor paths from treatment to outcome have been blocked by the observed covariates $X$. Formally, we require that the potential outcomes are independent of treatment assignment, *given* $X$:
 
 $$
-Y(1), Y(0) \;\perp\!\!\!\perp\; Z \mid X.
+Y(1), Y(0) \;\perp\!\!\!\perp\; D \mid X.
 $$
 
-What this buys you is a license to compare treated and untreated units within strata of $X$ and to interpret the resulting differences as causal. What it does not buy you is *certainty*, because the assumption is fundamentally untestable, the only way to know it holds is to know all the relevant unobserved confounders, and if you knew them, they would not be unobserved.
+What this buys you is a license to compare treated and untreated units within strata of $X$ and to interpret the resulting differences as causal. What it does not buy you is *certainty*, because the assumption is fundamentally untestable: the only way to know it holds is to know all the relevant unobserved confounders, and if you knew them, they would not be unobserved.
 
 ------------------------------------------------------------------------
 
 There are two equivalent ways to write the assumption, and each is illuminating. The first writes it as a conditional independence between potential outcomes and treatment given covariates,
 
 $$
-P(Y(1), Y(0) \mid Z, X) \;=\; P(Y(1), Y(0) \mid X),
+P(Y(1), Y(0) \mid D, X) \;=\; P(Y(1), Y(0) \mid X),
 $$
 
 which says that within a stratum of $X$, the distribution of potential outcomes does not depend on whether the unit was treated. The second flips the conditioning around to talk about the treatment-assignment mechanism,
 
 $$
-P(Z = 1 \mid Y(1), Y(0), X) \;=\; P(Z = 1 \mid X),
+P(D = 1 \mid Y(1), Y(0), X) \;=\; P(D = 1 \mid X),
 $$
 
 which says that within a stratum of $X$, the probability of treatment does not depend on the potential outcomes. Both formulations express the same idea: once we know $X$, treatment is *as-if random*. The second is sometimes more intuitive when thinking about the assignment process, would two units with the same $X$ have had the same chance of being treated?, and it is the formulation that motivates the propensity-score machinery covered later in the [matching chapter](#sec-matching-methods).
@@ -445,7 +442,7 @@ which says that within a stratum of $X$, the probability of treatment does not d
 The payoff of ignorability is the identification formula for the ATE,
 
 $$
-\mathbb{E}[Y(1) - Y(0)] \;=\; \mathbb{E}\bigl[\,\mathbb{E}[Y \mid Z=1, X] \;-\; \mathbb{E}[Y \mid Z=0, X]\,\bigr],
+\mathbb{E}[Y(1) - Y(0)] \;=\; \mathbb{E}\bigl[\,\mathbb{E}[Y \mid D=1, X] \;-\; \mathbb{E}[Y \mid D=0, X]\,\bigr],
 $$
 
 which says that if you can estimate the conditional expectation of the outcome given treatment and $X$ (a regression problem), you can recover the average treatment effect by averaging the differences across the distribution of $X$. Standard regression, matching on $X$, propensity-score weighting, and modern doubly-robust estimators are all different ways of operationalizing this formula. They give different finite-sample answers and have different sensitivity to misspecification, but they share the same identifying assumption.
@@ -454,11 +451,11 @@ which says that if you can estimate the conditional expectation of the outcome g
 
 #### The Role of Causal Diagrams and Backdoor Paths
 
-Drawing a directed acyclic graph (DAG) is the cheapest way to make your identification assumption visible, to yourself and to the reader. A DAG forces you to commit to which variables affect which others, and it surfaces the *backdoor paths* that could contaminate the comparison between treated and untreated units. A backdoor path is any non-causal route from $Z$ to $Y$ that runs through some common cause. Confounding is exactly the existence of an open backdoor path; conditioning on the right covariates closes those paths and restores the as-if-random comparison that ignorability requires.
+Drawing a directed acyclic graph (DAG) is the cheapest way to make your identification assumption visible, to yourself and to the reader. A DAG forces you to commit to which variables affect which others, and it surfaces the *backdoor paths* that could contaminate the comparison between treated and untreated units. A backdoor path is any non-causal route from $D$ to $Y$ that runs through some common cause. Confounding is exactly the existence of an open backdoor path; conditioning on the right covariates closes those paths and restores the as-if-random comparison that ignorability requires.
 
 The simple DAG in Figure \@ref(fig:simple-dag) shows the basic geometry of the problem.
 
-```{r simple-dag, echo = FALSE, fig.cap='A directed acyclic graph illustrating a backdoor path. Treatment $Z$ and outcome $Y$ share a common cause $X$, creating the backdoor path $Z \\leftarrow X \\rightarrow Y$ that conditional ignorability requires us to block by conditioning on $X$.', fig.alt='A directed acyclic graph showing three nodes: X, Y, and Z. Arrows go from X to Z, X to Y, and Z to Y. Z is the treatment and Y is the outcome; X is a common cause of both, creating a backdoor path that confounds the Z-to-Y effect unless conditioned on.'}
+```{r simple-dag, echo = FALSE, fig.cap='A directed acyclic graph illustrating a backdoor path. Treatment $D$ and outcome $Y$ share a common cause $X$, creating the backdoor path $D \\leftarrow X \\rightarrow Y$ that conditional ignorability requires us to block by conditioning on $X$.', fig.alt="Directed acyclic graph with three nodes, X, D and Y. Arrows run from X to D, from X to Y, and from D to Y. D is the treatment, Y is the outcome, and X is a common cause of both."}
 # Load necessary libraries
 library(dagitty)
 library(ggdag)
@@ -467,10 +464,10 @@ library(ggplot2)
 # Define DAG with manual positions
 dag <- dagitty('dag {
   X [pos="0,1"]
-  Z [pos="1,0"]
+  D [pos="1,0"]
   Y [pos="2,1"]
   
-  X -> Z -> Y
+  X -> D -> Y
   X -> Y
 }')
 
@@ -481,11 +478,11 @@ ggdag(dag) +
     theme(plot.title = element_text(hjust = 0.5, size = 14))  # Center title.
 ```
 
-In this graph, $X$ is a common cause of both treatment $Z$ and outcome $Y$. The path $Z \leftarrow X \rightarrow Y$ is a backdoor path: it lets information flow from $Z$ to $Y$ through $X$ even when $Z$ has no causal effect on $Y$ at all. If we fail to condition on $X$, we will mistake this spurious correlation for a treatment effect; if we do condition on $X$, the backdoor path is blocked and what remains is the genuine causal flow $Z \to Y$ (if any).
+In this graph, $X$ is a common cause of both treatment $D$ and outcome $Y$. The path $D \leftarrow X \rightarrow Y$ is a backdoor path: it lets information flow from $D$ to $Y$ through $X$ even when $D$ has no causal effect on $Y$ at all. If we fail to condition on $X$, we will mistake this spurious correlation for a treatment effect; if we do condition on $X$, the backdoor path is blocked and what remains is the genuine causal flow $D \to Y$ (if any).
 
-The empirical task implied by this picture is to identify a *sufficient adjustment set*: a collection of observed covariates that, when conditioned upon, blocks every backdoor path between $Z$ and $Y$ without inadvertently opening new spurious paths (for example, by conditioning on a collider). This is partly a question of domain knowledge, what does theory tell us about which variables drive treatment and outcome?, and partly a question of formal causal structure: tools like the back-door criterion of Pearl, and software that operationalizes it (e.g., `dagitty` and `ggdag`), can compute valid adjustment sets directly from a candidate DAG.
+The empirical task implied by this picture is to identify a *sufficient adjustment set*: a collection of observed covariates that, when conditioned upon, blocks every backdoor path between $D$ and $Y$ without inadvertently opening new spurious paths (for example, by conditioning on a collider). This is partly a question of domain knowledge, what does theory tell us about which variables drive treatment and outcome?, and partly a question of formal causal structure: tools like the back-door criterion of Pearl, and software that operationalizes it (e.g., `dagitty` and `ggdag`), can compute valid adjustment sets directly from a candidate DAG.
 
-Two practical strategies follow. The first is to find a **minimal sufficient adjustment set**, the smallest collection of covariates that blocks all backdoor paths, because conditioning on irrelevant variables wastes degrees of freedom and can amplify the bias of weak instruments. The second is to use **propensity-score methods**: rather than adjusting directly for the often high-dimensional vector $X$, estimate the propensity score $e(X) = P(Z=1 \mid X)$ and adjust for that scalar via [matching](#sec-matching-methods), inverse-probability weighting, or stratification. The propensity-score reduction is one of the most useful tricks in observational causal inference precisely because it converts a high-dimensional balancing problem into a one-dimensional one.
+Two practical strategies follow. The first is to find a **minimal sufficient adjustment set**, the smallest collection of covariates that blocks all backdoor paths, because conditioning on variables that predict only the treatment lowers precision and can amplify the bias from any confounder that remains unmeasured. The second is to use **propensity-score methods**: rather than adjusting directly for the often high-dimensional vector $X$, estimate the propensity score $e(X) = P(D=1 \mid X)$ and adjust for that scalar via [matching](#sec-matching-methods), inverse-probability weighting, or stratification. The propensity-score reduction is one of the most useful tricks in observational causal inference precisely because it converts a high-dimensional balancing problem into a one-dimensional one.
 
 ------------------------------------------------------------------------
 
@@ -494,16 +491,16 @@ Two practical strategies follow. The first is to find a **minimal sufficient adj
 Ignorability fails when there is some variable $U$ that affects both treatment and outcome, and that we have not measured (or have measured badly enough that conditioning on its proxy fails to close the backdoor path). Formally,
 
 $$
-Y(1), Y(0) \;\not\perp\!\!\!\perp\; Z \mid X,
+Y(1), Y(0) \;\not\perp\!\!\!\perp\; D \mid X,
 $$
 
 so even after we condition on the covariates we observe, the treated and untreated potential outcomes still depend on whether the unit was treated. The estimated effect picks up the causal effect *plus* whatever the unobserved $U$ is contributing, and crucially, we have no direct way to tell which is which from the data alone.
 
-The downstream consequences are familiar but worth naming. Estimates are **confounded** in the literal sense: they mix the treatment effect with the unobserved confounder's contribution. Estimates can suffer from **selection bias** if the treatment assignment is correlated with factors that also drive the outcome and the sample composition itself. And the bias can run in either direction, confounders that make treated units look better than they would have anyway will inflate the estimated effect, while confounders that pull the other way will deflate it. The point is that without auxiliary evidence, you cannot infer the sign of the bias from the regression output, no matter how much the regression output flatters your story.
+The downstream consequences are familiar but worth naming. Estimates are **confounded** in the literal sense: they mix the treatment effect with the unobserved confounder's contribution. Estimates can suffer from **selection bias** if the treatment assignment is correlated with factors that also drive the outcome and the sample composition itself. And the bias can run in either direction: confounders that make treated units look better than they would have anyway will inflate the estimated effect, while confounders that pull the other way will deflate it. The point is that without auxiliary evidence, you cannot infer the sign of the bias from the regression output, no matter how much the regression output flatters your story.
 
 The classic illustration of confounding lives in the smoking-and-cancer literature; see Figure \@ref(fig:example-confounding-dag).
 
-```{r example-confounding-dag,echo=FALSE, fig.cap='Example of confounding in a causal diagram.', fig.alt='DAG showing confounding where Gene affects both Smoking and Cancer, potentially biasing the Smoking→Cancer effect.'}
+```{r example-confounding-dag,echo=FALSE, fig.cap='Example of confounding in a causal diagram.', fig.alt='Directed acyclic graph with three labeled nodes. Arrows run from Gene to Smoking, from Gene to Cancer, and from Smoking to Cancer. Gene is a common cause that confounds the effect of smoking on cancer.'}
 # Load necessary libraries
 library(dagitty)
 library(ggdag)
@@ -520,14 +517,22 @@ dag <- dagitty('dag {
 }')
 
 # Plot the DAG with better readability
-ggdag(dag, text = TRUE) + 
+ggplot(tidy_dagitty(dag), aes(x = x, y = y, xend = xend, yend = yend)) +
+  geom_dag_point(size = 28) +
+  geom_dag_edges_link(
+    start_cap = ggraph::circle(13, "mm"),
+    end_cap = ggraph::circle(13, "mm")
+  ) +
+  geom_dag_text(size = 4) +
   theme_void() +  # Remove background
+  scale_x_continuous(expand = expansion(mult = 0.15)) +
+  scale_y_continuous(expand = expansion(mult = 0.2)) +
   ggtitle("Example of Confounding") +
   theme(legend.position = "none") +  # Remove legend
   theme(plot.title = element_text(hjust = 0.5, size = 14))  # Center title
 ```
 
-Genetic predisposition affects both the propensity to smoke and the propensity to develop lung cancer. If genetics is unmeasured, the estimated effect of smoking on lung cancer will be biased even after conditioning on every other observed variable, because the genetic backdoor path remains open. The historical resolution of this debate did not come from cleverer statistics on the same observational data, it came from biology, twin studies, and eventually animal experiments that closed the backdoor path through evidence the original cross-sectional regression could not access.
+Genetic predisposition affects both the propensity to smoke and the propensity to develop lung cancer. If genetics is unmeasured, the estimated effect of smoking on lung cancer will be biased even after conditioning on every other observed variable, because the genetic backdoor path remains open. The historical debate was not settled by adding controls to a regression. Several kinds of evidence, epidemiologic and experimental, pointed the same way, and @cornfield1959smoking added an argument about magnitudes. The large excess risk among smokers could be produced by a hidden common cause only if that cause were itself at least as strongly associated with lung cancer as smoking is, and no such factor had been found. That argument is an ancestor of modern sensitivity analysis.
 
 ------------------------------------------------------------------------
 
@@ -535,15 +540,15 @@ Genetic predisposition affects both the propensity to smoke and the propensity t
 
 When ignorability is implausible, the right move is usually to *change the source of identification* rather than to keep adding controls and hope that something works. Each of the methods below replaces ignorability with a different assumption that is, in the right setting, more defensible.
 
-[**Instrumental Variables**](#sec-instrumental-variables) replace "all relevant confounders are observed" with "we have a variable $W$ that shifts treatment but is otherwise unrelated to the outcome". The classic example is a randomized incentive that encourages treatment uptake, the lottery is exogenous, the response to the lottery identifies the effect for those who comply, and unobserved confounders of the underlying treatment-outcome relationship no longer break identification. The cost is that IV identifies a LATE on compliers, not an ATE, and the exclusion restriction is itself an untestable assumption.
+[**Instrumental Variables**](#sec-instrumental-variables) replace "all relevant confounders are observed" with "we have a variable $Z$ that shifts treatment but is otherwise unrelated to the outcome". The classic example is a randomized incentive that encourages treatment uptake: the lottery is exogenous, the response to the lottery identifies the effect for those who comply, and unobserved confounders of the underlying treatment-outcome relationship no longer break identification. The cost is that IV identifies a LATE on compliers, not an ATE, and the exclusion restriction is itself an untestable assumption.
 
 [**Difference-in-Differences**](#sec-difference-in-differences) replaces ignorability with parallel trends: in the absence of treatment, the treated and control groups would have moved in parallel. Time-invariant unobserved confounders are differenced out, but time-varying ones (and confounders correlated with the timing of treatment) are not. The pre-trend is informally testable; the parallel-trends assumption itself is not.
 
 [**Regression Discontinuity**](#sec-regression-discontinuity) replaces ignorability with continuity at a known cutoff: units just above and just below the threshold are comparable except for treatment status. The local randomization argument is tight but identifies effects only at the cutoff, and only when agents could not precisely manipulate their position on the running variable.
 
-[**Propensity-Score Methods**](#sec-propensity-scores) work *within* the ignorability framework rather than replacing it. They convert the high-dimensional balancing problem into a one-dimensional problem on the estimated propensity score $e(X) = P(Z = 1 \mid X)$, then use matching, inverse-probability weighting, or stratification to construct comparable groups. They do not rescue you from unobserved confounding, but they often expose overlap problems that were hidden in a regression specification.
+[**Propensity-Score Methods**](#sec-propensity-scores) work *within* the ignorability framework rather than replacing it. They convert the high-dimensional balancing problem into a one-dimensional problem on the estimated propensity score $e(X) = P(D = 1 \mid X)$, then use matching, inverse-probability weighting, or stratification to construct comparable groups. They do not rescue you from unobserved confounding, but they often expose overlap problems that were hidden in a regression specification.
 
-**Sensitivity analysis** (notably [Rosenbaum's sensitivity bounds](#sec-rosenbaum-bounds)) asks the most useful question one can ask of any observational study: *how strong would unobserved confounding have to be to overturn this conclusion?* The answer is reported in the same units as the observed confounders, so a reader can ask whether confounding "as strong as the strongest variable I had to control for" is plausible in this setting. A study whose conclusions survive plausible levels of unobserved confounding is meaningfully stronger than a study whose conclusions assume away the question.
+**Sensitivity analysis** (notably [Rosenbaum's sensitivity bounds](#sec-rosenbaum-bounds)) asks the most useful question one can ask of any observational study: *how strong would unobserved confounding have to be to overturn this conclusion?* In Rosenbaum's approach the answer is $\Gamma$, the factor by which an unobserved variable could change the odds of treatment for two units with the same observed covariates. A reader can then ask whether a hidden variable that strong is plausible in this setting, for example by comparing it with how strongly the observed covariates predict treatment. A study whose conclusions survive plausible levels of unobserved confounding is meaningfully stronger than a study whose conclusions assume away the question.
 
 ------------------------------------------------------------------------
 
@@ -553,11 +558,11 @@ The most consequential decision in any ignorability-based analysis is which cova
 
 The first and most important is **domain knowledge**. Talk to people who know the institution, read the policy documents, understand the timing. Most omitted-variables problems are not statistical mysteries; they are facts about the setting that an outsider would not have known to ask about.
 
-The second is **formal causal-discovery methods**: structure-learning algorithms, DAG-based identification (using `dagitty` or similar), and Bayesian network methods that propose adjustment sets given a candidate causal structure. These are useful as a sanity check on a hand-drawn DAG, but they cannot substitute for institutional knowledge, they can only encode what you already believe.
+The second is **formal causal-discovery methods**: structure-learning algorithms, DAG-based identification (using `dagitty` or similar), and Bayesian network methods that propose adjustment sets given a candidate causal structure. These are useful as a sanity check on a hand-drawn DAG, but they cannot substitute for institutional knowledge. Tools such as `dagitty` only work out what your assumed graph implies, and structure learning needs strong assumptions of its own.
 
 The third is **balance diagnostics**: statistical tests of whether covariates are distributed similarly across treatment arms after adjustment. Imbalance after adjustment is a flag that the model is misspecified or that overlap is poor; balance is necessary but not sufficient for identification.
 
-The selection itself is a tradeoff. Including too few covariates leaves backdoor paths open and produces biased estimates. Including too many, particularly variables affected by treatment, post-treatment outcomes, or pure colliders, can introduce *new* backdoor paths or amplify variance. The cleanest discipline is to write the DAG first, derive the adjustment set from it, and resist the urge to add "just one more" variable that the DAG does not call for.
+The selection itself is a tradeoff. Including too few covariates leaves backdoor paths open and produces biased estimates. Including too many, particularly variables affected by treatment, post-treatment outcomes, or pure colliders, can open *new* non-causal paths or amplify variance. The cleanest discipline is to write the DAG first, derive the adjustment set from it, and resist the urge to add "just one more" variable that the DAG does not call for.
 
 ------------------------------------------------------------------------
 
@@ -568,21 +573,21 @@ The selection itself is a tradeoff. Including too few covariates leaves backdoor
 Formally, overlap requires
 
 $$
-0 < P(Z_i = 1 \mid X_i) < 1 \qquad \text{for all } X_i,
+0 < P(D_i = 1 \mid X_i) < 1 \qquad \text{for all } X_i,
 $$
 
 so that for every covariate value, there is a strictly positive probability of receiving both treatment and control. The covariate distributions of the treated and untreated units must overlap on the relevant support.
 
-When overlap fails, the consequences depend on *where* it fails. If overlap fails in the tails (a small region of $X$ where everyone is treated or no one is), the ATE is not identified globally but the ATT may still be, you can still ask what the effect was for people who actually got treated, even if you cannot ask what the effect would have been for people who never could have. When overlap fails badly in the middle of the distribution, even ATT is hard to identify, and researchers turn to a different estimand: the **Average Treatment Effect for the Overlap Population** (ATO), which focuses inference on the subpopulation where treatment was genuinely contestable, that is, where the propensity score was bounded away from $0$ and $1$ [@li2018balancing].
+When overlap fails, the consequences depend on *where* it fails. If overlap fails only in a region of $X$ where no one is treated, the ATE is not identified globally but the ATT still is, because every treated unit has comparable controls. You can still ask what the effect was for people who actually got treated, even if you cannot ask what the effect would have been for people who never could have. If overlap fails in a region where everyone is treated, the treated units there have no comparison, and the ATT for the full treated group is lost as well. When overlap fails badly in the middle of the distribution, even ATT is hard to identify, and researchers turn to a different estimand: the **Average Treatment Effect for the Overlap Population** (ATO), which focuses inference on the subpopulation where treatment was genuinely contestable, that is, where the propensity score was bounded away from $0$ and $1$ [@li2018balancing].
 
-The ATO is statistically robust but interpretively awkward, the "overlap population" is a weighting artifact, not a population a policymaker would readily recognize. When the field wants the ATT for interpretability or policy relevance but inverse-probability weights blow up under poor overlap, **balancing weights** are a useful alternative. They target covariate balance directly during estimation rather than constructing weights from a fitted propensity-score model, which keeps the weights bounded and the estimand familiar. @ben2023using show that balancing weights can recover the ATT even in settings where IPW fails due to poor overlap, offering a useful compromise between statistical stability and interpretability.
+The ATO is statistically robust but interpretively awkward: the "overlap population" is a weighting artifact, not a population a policymaker would readily recognize. When the field wants the ATT for interpretability or policy relevance but inverse-probability weights blow up under poor overlap, **balancing weights** are a useful alternative. They target covariate balance directly during estimation rather than constructing weights from a fitted propensity-score model, which keeps the weights bounded and the estimand familiar. @ben2023using show that balancing weights can recover the ATT even in settings where IPW fails due to poor overlap, offering a useful compromise between statistical stability and interpretability.
 
 ------------------------------------------------------------------------
 
 It is worth restating the assumption in plain terms. Overlap rules out *deterministic treatment assignment*: there is no value of $X_i$ for which the treatment is guaranteed to happen or guaranteed not to happen. Two consequences follow.
 
-1.  Positivity. Every unit has a strictly positive probability of receiving each treatment level, no one is structurally excluded from either arm.
-2.  No deterministic assignment. If $P(Z_i = 1 \mid X_i) = 0$ or $1$ for some value of $X_i$, the causal effect is not identified at that value of $X_i$, because there is no counterfactual observation in the data.
+1.  Positivity. Every unit has a strictly positive probability of receiving each treatment level, so no one is structurally excluded from either arm.
+2.  No deterministic assignment. If $P(D_i = 1 \mid X_i) = 0$ or $1$ for some value of $X_i$, the causal effect is not identified at that value of $X_i$, because there is no counterfactual observation in the data.
 
 When some subpopulation is always treated (because of a rule, an eligibility threshold, or a self-selection process so strong it produces near-certainty), and another subpopulation is never treated, the design has implicitly redefined what "the population" is. Inference is restricted to wherever both arms have support, and any extrapolation beyond that is a modeling assumption rather than data.
 
@@ -592,18 +597,18 @@ When some subpopulation is always treated (because of a rule, an eligibility thr
 
 The practical consequences of an overlap violation are subtle, because they show up not as failures of the regression to fit but as silent extrapolations the regression performs without flagging them. Table \@ref(tab:quasi-exp-consequences-overlap) summarizes the four most common patterns.
 
-| **Issue**                                        | **Consequence**                                                                         |
-|--------------------------------------------------|-----------------------------------------------------------------------------------------|
-| **Limited Generalizability of ATE**              | ATE cannot be estimated if there is poor overlap in covariate distributions.            |
-| **ATT May Still Be Identifiable**                | ATT can be estimated if some overlap exists, but it is restricted to the treated group. |
-| **Severe Violations Can Prevent ATT Estimation** | If there is no overlap, even ATT is not identifiable.                                   |
-| **Extrapolation Bias**                           | Weak overlap forces models to extrapolate, leading to unstable and biased estimates.    |
+| **Issue** | **Consequence** |
+|----|----|
+| **Limited Generalizability of ATE** | ATE cannot be estimated if there is poor overlap in covariate distributions. |
+| **ATT May Still Be Identifiable** | ATT can be estimated if every treated unit has comparable controls, even where some untreated units have no treated counterpart. |
+| **Severe Violations Can Prevent ATT Estimation** | If treated units have no comparable controls, even ATT is not identifiable. |
+| **Extrapolation Bias** | Weak overlap forces models to extrapolate, leading to unstable and biased estimates. |
 
 Table: (\#tab:quasi-exp-consequences-overlap) Consequences of violating the overlap assumption.
 
 ##### Example: Education Intervention and Socioeconomic Status
 
-A concrete case sharpens the intuition. Suppose we study an education intervention rolled out only in well-funded schools, so that every high-income student is treated ($P(Z = 1 \mid X = \text{high income}) = 1$) and no low-income student is ($P(Z = 1 \mid X = \text{low income}) = 0$). The treatment effect for high-income students is undefined because there is no untreated comparison; the treatment effect for low-income students is undefined because there is no treated comparison. A regression of outcomes on treatment and income will run, produce coefficients, and even produce confidence intervals, but the estimate is doing something other than what it is advertised to do, it is comparing the income groups themselves, with treatment status absorbed into the income contrast. No amount of clever covariate adjustment fixes this. The data simply do not support the inference.
+A concrete case sharpens the intuition. Suppose we study an education intervention rolled out only in well-funded schools, so that every high-income student is treated ($P(D = 1 \mid X = \text{high income}) = 1$) and no low-income student is ($P(D = 1 \mid X = \text{low income}) = 0$). The treatment effect for high-income students is undefined because there is no untreated comparison; the treatment effect for low-income students is undefined because there is no treated comparison. A regression of outcomes on treatment and the income indicator cannot separate the two, because in these data they are the same variable. Software will drop one of them, and the coefficient that remains compares the income groups themselves, with the treatment effect and the income difference mixed together. No amount of clever covariate adjustment fixes this. The data simply do not support the inference.
 
 ------------------------------------------------------------------------
 
@@ -611,7 +616,7 @@ A concrete case sharpens the intuition. Suppose we study an education interventi
 
 The good news is that overlap is one of the few assumptions in this part of the book that can be checked directly from the data, before any model is fit. Three diagnostics should be standard practice.
 
-The first is the **propensity-score distribution**. Estimate $e(X) = P(Z=1 \mid X)$ via a flexible model (logistic regression, random forest, gradient-boosted trees) and plot the distribution of estimated scores separately for treated and untreated units. Good overlap shows up as substantial mass from both groups in the same propensity-score region. Poor overlap shows up as a near-disjoint pair of distributions, one piling up near 0 and the other near 1, and is a clear signal that the regression you are about to run will lean heavily on extrapolation.
+The first is the **propensity-score distribution**. Estimate $e(X) = P(D=1 \mid X)$ via a flexible model (logistic regression, random forest, gradient-boosted trees) and plot the distribution of estimated scores separately for treated and untreated units. Good overlap shows up as substantial mass from both groups in the same propensity-score region. Poor overlap shows up as a near-disjoint pair of distributions, one piling up near 0 and the other near 1, and is a clear signal that the regression you are about to run will lean heavily on extrapolation.
 
 The second is **standardized mean differences** for individual covariates, comparing treated and untreated groups before and after adjustment. A large imbalance on a covariate suggests the model is being asked to compare units that differ substantially on that dimension, and the comparison may not be supported by the data.
 
@@ -625,15 +630,15 @@ The single most informative diagnostic in most applied settings is the propensit
 
 When the diagnostics flag a problem, several remedies can restore something close to a credible comparison, at the cost of a somewhat narrower estimand.
 
-The most common is **trimming non-overlapping units**: drop observations whose propensity scores are too close to $0$ or $1$, on the grounds that nothing comparable exists in the opposite arm. Trimming sharpens internal validity and lowers the noise of the estimate, but it also redefines the population the estimate refers to, a 5%-trimmed sample is no longer the original sample, and the read-out should make that clear.
+The most common is **trimming non-overlapping units**: drop observations whose propensity scores are too close to $0$ or $1$, on the grounds that nothing comparable exists in the opposite arm. Trimming sharpens internal validity and lowers the noise of the estimate, but it also redefines the population the estimate refers to: a 5%-trimmed sample is no longer the original sample, and the read-out should make that clear.
 
 A second is to **reweight** rather than trim. Overlap weights, $W_i = e(X_i)(1 - e(X_i))$, downweight extreme propensity scores rather than discarding them. The resulting estimand is the ATO discussed earlier, the average treatment effect for the population on which the propensity score is moderate, roughly speaking the population for which the treatment assignment was actually a meaningful question.
 
-A third is **propensity-score matching**, which is essentially trimming with a one-for-one structure: units that lack a comparable match in the opposite arm are discarded. This produces a sample that is, by construction, well-balanced on observed covariates, but it can throw away large fractions of the data and produces inference that is sensitive to how matches are formed.
+A third is **propensity-score matching**, which is essentially trimming with a one-for-one structure: units that lack a comparable match in the opposite arm are discarded. This often produces a sample that is better balanced on observed covariates, although balance must still be checked, but it can throw away large fractions of the data and produces inference that is sensitive to how matches are formed.
 
-A fourth is **covariate-balancing techniques** such as entropy balancing or covariate-balancing propensity scores, which solve directly for weights that balance the covariate distributions across arms. These often perform better than IPW under poor overlap because they do not require correctly modeling the propensity score.
+A fourth is **covariate-balancing techniques** such as entropy balancing or covariate-balancing propensity scores, which solve directly for weights that balance the covariate distributions across arms. These often perform better than IPW under poor overlap because they target covariate balance directly and depend less on the propensity score being modeled correctly.
 
-The fifth is to **report a sensitivity analysis**: how would the conclusion change if the unobserved confounding implied by the overlap pattern were correlated with the outcome at various levels? [Rosenbaum's sensitivity bounds](#sec-rosenbaum-bounds) are designed for exactly this purpose, and pairing them with any of the above strategies makes the eventual claim more defensible.
+The fifth is to **report a sensitivity analysis**: how does the conclusion change with the trimming threshold, the weights, or the outcome model used for extrapolation? [Rosenbaum's sensitivity bounds](#sec-rosenbaum-bounds) answer a different question, how much hidden bias the result can bear among the units that are compared, and pairing them with any of the above strategies makes the eventual claim more defensible.
 
 A practical rule: try several remedies, report several estimates, and let the reader see how much the conclusion depends on the choice. Inference that is stable across reasonable adjustments is strong; inference that swings wildly is telling you something about what the original specification was hiding.
 
@@ -648,7 +653,7 @@ When overlap is weak, the ATE may be unidentifiable globally, the ATT may be unc
 The ATO is operationalized via **overlap weights**:
 
 $$
-W_i \;=\; P(Z_i = 1 \mid X_i)(1 - P(Z_i = 1 \mid X_i)).
+W_i \;=\; P(D_i = 1 \mid X_i)(1 - P(D_i = 1 \mid X_i)).
 $$
 
 The weight peaks at $W_i = 0.25$ when the propensity score is exactly $0.5$ (the "most contestable" units) and falls to zero at the extremes (units who were essentially guaranteed treatment or non-treatment). This single feature is what makes the estimator robust under poor overlap: extreme propensity scores get downweighted toward zero rather than blowing up the variance, as they would under inverse-probability weighting. The estimate becomes a question about the subpopulation where treatment assignment was a real choice, not about subpopulations where the design effectively did not vary.
@@ -687,19 +692,19 @@ The three conditions stack. A shock can be exogenous (driven by external forces)
 
 Five examples illustrate the range of settings in which natural experiments arise, and the degree of work that goes into arguing each one is genuinely as-if random.
 
-The most famous in modern empirical economics is @card1993minimum on the **minimum wage and employment**. New Jersey raised its minimum wage in 1992 while neighboring Pennsylvania did not. The two states' fast-food labor markets had been moving in parallel up to that point, so the policy change provided a comparison: how did employment evolve in New Jersey relative to Pennsylvania after the policy took effect? The paper's central methodological contribution was to take seriously the comparability question, to argue, with data, that Pennsylvania served as a credible counterfactual for what New Jersey would have done absent the increase. The same DiD logic underlies hundreds of subsequent policy evaluations.
+The most famous in modern empirical economics is @card1993minimum on the **minimum wage and employment**. New Jersey raised its minimum wage in 1992 while neighboring Pennsylvania did not. The study surveyed fast-food restaurants in New Jersey and eastern Pennsylvania before and after the increase. If employment in the two neighboring areas would otherwise have moved together, the policy change provides a comparison: how did employment evolve in New Jersey relative to Pennsylvania after the policy took effect? The paper's central methodological contribution was to take seriously the comparability question, to argue, with data, that Pennsylvania served as a credible counterfactual for what New Jersey would have done absent the increase. The same DiD logic underlies hundreds of subsequent policy evaluations.
 
-A second class involves **advertising or product bans**. When one country (or state, or city) bans advertising for tobacco, alcohol, or processed food, while a comparable neighbor does not, the sudden divergence in legal exposure can be used to estimate the causal effect of the regulation on sales, prevalence, or consumption. The credibility of the design rests on whether the ban was passed for reasons unrelated to underlying consumption trends, if jurisdictions that were already moving away from a product are also more likely to ban it, the design conflates the policy with the trend that motivated it.
+A second class involves **advertising or product bans**. When one country (or state, or city) bans advertising for tobacco, alcohol, or processed food, while a comparable neighbor does not, the sudden divergence in legal exposure can be used to estimate the causal effect of the regulation on sales, prevalence, or consumption. The credibility of the design rests on whether the ban was passed for reasons unrelated to underlying consumption trends: if jurisdictions that were already moving away from a product are also more likely to ban it, the design conflates the policy with the trend that motivated it.
 
 A third, and a useful reminder that natural experiments need not come from government, is the **October 2021 Facebook outage**, when the platform's advertising infrastructure went dark for several hours globally. Firms that relied on Facebook ads experienced an unannounced, involuntary cessation of digital marketing, while firms that did not rely on Facebook were unaffected. Comparing sales and traffic for the two groups around the outage window approximates a randomized intervention, with the wrinkle that the "treatment" (going dark) is not what most firms would actually be considering. The estimate identifies the marginal value of being able to advertise, not the average value of advertising, and the design illustrates how unusual events sometimes deliver the cleanest variation.
 
-A fourth class are **lottery-based admissions** to oversubscribed schools or programs. Because applicants are admitted by random draw, the lottery itself constitutes a randomization that the researcher did not have to engineer. Studies of charter schools, magnet programs, and gifted-and-talented tracks have used these lotteries to estimate causal effects on later test scores, college attendance, and earnings. The cleanliness of the design depends on one detail: that the lottery is genuinely random, that take-up among lottery winners is high enough to support inference, and that lottery-losers do not have systematic access to similar programs through other channels.
+A fourth class are **lottery-based admissions** to oversubscribed schools or programs. Because applicants are admitted by random draw, the lottery itself constitutes a randomization that the researcher did not have to engineer. Studies of charter schools, magnet programs, and gifted-and-talented tracks have used these lotteries to estimate causal effects on later test scores, college attendance, and earnings. The cleanliness of the design depends on three details: that the lottery is genuinely random, that take-up among lottery winners is high enough to support inference, and that lottery-losers do not have systematic access to similar programs through other channels.
 
 A fifth class uses **premature deaths** as the shock, and it illustrates how much design work can be recovered from an event that is individually tragic and statistically informative. @balsmeier2026microfoundations study how firms absorb knowledge from other firms nearby, and they need variation in whether a given piece of knowledge is locally available without also varying how good that knowledge is. Their solution exploits collaborative patents whose inventors sit in different regions. When one of those inventors dies, the interpersonal channel through which that patent's knowledge circulated in the deceased inventor's region is cut, while the identical patent remains locally available in the co-inventor's region. Comparing subsequent citation behavior across the two regions holds the knowledge itself fixed by construction, since it is the same patent, and varies only the ease of learning about it in person. The paper then asks how the resulting gap depends on a potential citing inventor's own prior experience in the field, which is the quantity absorptive capacity theory says should govern the ability to recognize and use external knowledge.
 
 The credibility of a death design rests on two arguments that are worth separating. The first is that the timing of the death is unanticipated, so that neither the firm nor the surrounding inventors adjusted their behavior in advance of it. The second is that whatever makes an inventor more likely to die, including age, health, and the correlates of both, does not also independently determine the outcome. The within-patent comparison across regions is what does most of this work, since it removes any patent-level determinant of citation, and it is a useful template for settings where an analyst can find two units exposed to the same underlying object but differentially exposed to a shock.
 
-Each of these examples illustrates the same structural move, find variation the world supplied, argue that it is as-if random, and use it as the design backbone for a comparison the researcher could not otherwise have run.
+Each of these examples illustrates the same structural move: find variation the world supplied, argue that it is as-if random, and use it as the design backbone for a comparison the researcher could not otherwise have run.
 
 ------------------------------------------------------------------------
 
@@ -719,7 +724,7 @@ For the practitioner, the saga distills into four habits. Use multiple identific
 
 The appeal of natural experiments is straightforward: they substantially reduce the selection bias that plagues most observational studies. When treatment is assigned by an external shock rather than by self-selection, the units who got treated are no longer systematically different from the units who did not, at least, not for reasons that should bias the estimated effect. This is the closest thing to randomization that observational data can deliver, and it is why natural experiments dominate the modern applied empirical literature.
 
-But the appeal is not without strings. Treatment assignment in a natural experiment is *plausibly* random rather than *demonstrably* so, the as-if randomness is an interpretive claim about the world, not a property of the design that the researcher controlled. There is always the possibility that the shock correlates with unobserved factors driving the outcome, that anticipation of the shock changes behavior before it arrives, or that the units exposed to the shock differ from the units not exposed in ways that the researcher has not measured. A natural experiment relaxes the burden of justifying ignorability, but it does not abolish it.
+But the appeal is not without strings. Treatment assignment in a natural experiment is *plausibly* random rather than *demonstrably* so. The as-if randomness is an interpretive claim about the world, not a property of the design that the researcher controlled. There is always the possibility that the shock correlates with unobserved factors driving the outcome, that anticipation of the shock changes behavior before it arrives, or that the units exposed to the shock differ from the units not exposed in ways that the researcher has not measured. A natural experiment relaxes the burden of justifying ignorability, but it does not abolish it.
 
 A separate and increasingly recognized worry concerns the **reuse of the same natural experiment** across many studies. The same court ruling, the same lottery, the same regulatory change can support dozens or hundreds of papers, each examining a different outcome. The aggregate research enterprise then resembles a single dataset on which a great many hypotheses have been tested, and standard $p$-values lose their nominal meaning long before the literature realizes it. Recent simulation work has put numbers on this, and the figures should give any applied empiricist pause.
 
@@ -731,7 +736,7 @@ Selection bias, residual confounding, and multiple-testing inflation are the thr
 
 The reuse problem is straightforward to state and unsettling in magnitude. When a single natural experiment is mined for many outcomes, and the number of outcomes investigated greatly exceeds the number of outcomes on which the shock genuinely had an effect, the proportion of statistically significant findings that are false positives can exceed 50% even when each individual study is correctly conducted. The key empirical demonstration is @heath2023reusing, p. 2331, who simulate exactly this regime and show that conventional inference badly understates the false-positive rate.
 
-Three forces drive the inflation. The first is data snooping: the more hypotheses are tested against the same dataset, the higher the chance that at least one will reach significance by chance alone, and standard $p$-values do not penalize for the breadth of the search. The second is researcher degrees of freedom: the latitude in defining outcomes, choosing model specifications, and selecting robustness checks lets the analyst, often unconsciously, drift toward the version of the analysis that "works", a phenomenon that is statistically equivalent to running many tests and reporting only the favorable one. The third is dependence across tests: outcomes tested in the same dataset are typically correlated, so the standard multiple-testing corrections that assume independence understate the true Type I error rate.
+Two forces drive the inflation, and a third feature of the setting complicates the correction. The first is data snooping: the more hypotheses are tested against the same dataset, the higher the chance that at least one will reach significance by chance alone, and standard $p$-values do not penalize for the breadth of the search. The second is researcher degrees of freedom: the latitude in defining outcomes, choosing model specifications, and selecting robustness checks lets the analyst, often unconsciously, drift toward the version of the analysis that "works", a phenomenon that is statistically equivalent to running many tests and reporting only the favorable one. The third is dependence across tests: outcomes tested in the same dataset are typically correlated, so false positives tend to arrive in clusters, the number of effectively independent tests is hard to judge, and corrections that ignore positive dependence are usually too conservative.
 
 The conditions that exacerbate the problem are exactly the conditions of high-profile applied research: a salient policy change studied across many outcomes and many subgroups, in many papers, by many authors, over many years, with $p$-values reported as if the family of tests had a single member.
 
@@ -764,10 +769,10 @@ The literature on multiple-testing corrections is older and richer than most nat
 FWER procedures cap the probability of *any* false positive, which is the right target when even a single false positive would be costly. The simplest is the **Bonferroni correction**, which adjusts each $p$-value by the total number of tests:
 
 $$
-p_i^{*} \;=\; m \cdot p_i.
+p_i^{*} \;=\; \min(1,\, m \cdot p_i).
 $$
 
-It is conservative, intuitive, and correct under any dependence structure across tests. It is also blunt, it can throw away substantial power, especially when tests are correlated.
+It is conservative, intuitive, and correct under any dependence structure across tests. It is also blunt, and it can throw away substantial power, especially when tests are correlated.
 
 The **Holm-Bonferroni method** [@holm1979simple] is uniformly more powerful than Bonferroni: order the $p$-values from smallest to largest, then compare each to a stepwise threshold. It controls FWER under arbitrary dependence and is essentially a free improvement over Bonferroni. Section \@ref(sec-holm-adjusted-p-values) shows how to compute Holm-adjusted $p$-values for a family of regression estimates.
 
@@ -775,7 +780,7 @@ The **Šidák correction** [@vsidak1967rectangular] sharpens Bonferroni when tes
 
 The **Romano-Wolf stepwise correction** [@romano2005stepwise; @romano2016efficient] is the right default for natural-experiment research, because it explicitly accommodates the dependence across tests that arises when the same dataset is being interrogated repeatedly. The procedure resamples to learn the joint null distribution of the test statistics rather than assuming a parametric form, and it produces both adjusted $p$-values and adjusted critical values.
 
-**Hochberg's sharper FWER procedure** [@hochberg1988sharper] is a step-up alternative to Holm's step-down logic; it is more powerful than Holm's procedure when the test statistics are positively dependent in a sense that holds in many regression settings.
+**Hochberg's sharper FWER procedure** [@hochberg1988sharper] is a step-up alternative to Holm's step-down logic. It always rejects at least as many hypotheses as Holm's procedure, but it is guaranteed to control the FWER only when the test statistics are independent or positively dependent in a specific sense.
 
 #### False discovery rate (FDR) control
 
@@ -799,7 +804,7 @@ For applied researchers who want a defensible default rather than a long methodo
 
 A short demonstration of the two most useful corrections in this part of the book, Romano-Wolf via `wildrwolf` and the broader family of corrections via `multtest`, clarifies how the procedures behave on a small example.
 
-```{r, warning=FALSE}
+```{r, warning=FALSE, results="hide"}
 # Install required packages
 # install.packages("fixest")
 # install.packages("wildrwolf")
@@ -816,14 +821,21 @@ fit2 <- feols(Petal.Length ~ Sepal.Length, data = iris)
 fit3 <- feols(Petal.Width ~ Sepal.Length, data = iris)
 
 # Apply Romano-Wolf stepwise correction
+set.seed(123)
 res <- rwolf(
   models = list(fit1, fit2, fit3),
   param = "Sepal.Length",
   B = 500
 )
+```
 
+```{r}
+# rwolf() returns list columns, so flatten them before printing
+res[] <- lapply(res, unlist)
 res
 ```
+
+In the first row the adjusted $p$-value (0.110) is below the unadjusted one (0.152). This is not an error in the correction. The unadjusted column uses the conventional $t$ distribution, while the adjusted column uses a wild bootstrap distribution, and in a stepdown procedure the largest $p$-value in the family receives no further penalty.
 
 The `B = 500` argument controls the number of bootstrap iterations used to learn the joint null distribution; larger values trade compute for precision in the adjusted $p$-values. Runtimes scale roughly linearly in $B$ and in the number of models tested.
 
@@ -848,6 +860,7 @@ procs <-
       "TSBH")
 
 # Generate random p-values for demonstration
+set.seed(123)
 p_values <- runif(10)
 
 # Apply multiple testing corrections
@@ -855,8 +868,6 @@ adj_pvals <- mt.rawp2adjp(p_values, procs)
 
 # Print results in a readable format
 adj_pvals |> causalverse::nice_tab()
-
-# adj_pvals$adjp
 ```
 
 ------------------------------------------------------------------------
@@ -869,7 +880,7 @@ The distinction matters because it tells you where the credibility of an estimat
 
 Figure \@ref(fig:continuum-causal-inference-methods) places the most common quasi-experimental methods on this continuum.
 
-```{r continuum-causal-inference-methods, echo=FALSE, fig.cap='Continuum of causal inference methods.', fig.alt='Horizontal continuum showing causal inference methods from design-based like RCT and RDD to model-based like structural models, with methods like DiD, synthetic control, and IV in between.'}
+```{r continuum-causal-inference-methods, echo=FALSE, fig.cap='Continuum of causal inference methods. Positions are illustrative and show a rough order, not measured distances.', fig.alt='Dot chart with one row per method, placed between design based on the left and model based on the right. From left to right the order is randomized trial, regression discontinuity, synthetic difference in differences, difference in differences, changes in changes, synthetic control, event studies, instrumental variables, matching, interrupted time series, panel regression, and structural models.'}
 # Load necessary library
 library(ggplot2)
 
@@ -892,26 +903,17 @@ methods <- data.frame(
     Position = c(0.0, 0.1, 0.2, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6, 0.65, 0.75, 0.9)
 )
 
-# Create the plot
-ggplot(methods, aes(x = Position, y = 1)) +
-  geom_hline(yintercept = 1, color = "black", size = 1) +  # Spectrum line
-  geom_point(color = "blue", size = 4) +  # Plot methods as points
-    geom_text(
-        aes(label = Method),
-        vjust = -1,
-        size = 4,
-        angle = 30,
-        hjust = 0
-    ) +  # Add labels at an angle
-  scale_x_continuous(limits = c(-0.05, 1.05), breaks = NULL) +  # Adjust x-axis limits
-  scale_y_continuous(limits = c(0.5, 1.5), breaks = NULL) +  # Remove y-axis ticks
-  labs(title = "Continuum of Methods", 
-       x = "Design-Based <-------------> Model-Based",
-       y = "") +
+# Create the plot, one row per method so that no labels overlap
+ggplot(methods, aes(x = Position, y = reorder(Method, -Position))) +
+  geom_segment(aes(x = 0, xend = 1, yend = Method), color = "grey80") +
+  geom_point(color = "blue", size = 3) +
+  scale_x_continuous(limits = c(0, 1), breaks = c(0, 1),
+                     labels = c("Design-based", "Model-based")) +
+  labs(title = "Continuum of Methods", x = NULL, y = NULL) +
   theme_minimal() +
-  theme(axis.text.y = element_blank(), 
-        axis.ticks.y = element_blank(), 
+  theme(axis.text = element_text(size = 11, color = "black"),
         panel.grid = element_blank(),
+        plot.margin = margin(5, 45, 5, 5),
         plot.title = element_text(hjust = 0.5, size = 14))
 ```
 
@@ -919,13 +921,13 @@ Design-based causal inference anchors identification in the structure of the stu
 
 Model-based causal inference does the heavy lifting through statistical modeling rather than through external variation. It commits to a structure for the data-generating process, typically including some version of ignorability, sometimes a fully specified structural model, and uses that structure to compute counterfactuals from observational data. Propensity-score methods, structural causal models, regression-based covariate adjustment, and machine-learning-based causal estimators all live here. The approach is unavoidable when no exogenous source of variation is available, and it is often surprisingly accurate when the modeling assumptions are reasonable. Its central weakness is that the assumptions are not directly testable, and a misspecified model can produce a confidently estimated artifact.
 
-| **Aspect**      | **Design-Based**                           | **Model-Based**                    |
-|-----------------|--------------------------------------------|------------------------------------|
-| **Approach**    | Relies on study design                     | Relies on statistical models       |
-| **Assumptions** | Fewer, often intuitive (e.g., cutoff)      | Stronger, often less testable      |
-| **Examples**    | RCTs, natural experiments, RD, DiD         | Structural models, PSM             |
-| **Strengths**   | Transparent, robust to misspecification    | Useful when design is not possible |
-| **Weaknesses**  | Limited generalizability, context-specific | Sensitive to assumptions           |
+| **Aspect** | **Design-Based** | **Model-Based** |
+|----|----|----|
+| **Approach** | Relies on study design | Relies on statistical models |
+| **Assumptions** | Fewer, often intuitive (e.g., cutoff) | Stronger, often less testable |
+| **Examples** | RCTs, natural experiments, RD, DiD | Structural models, PSM |
+| **Strengths** | Transparent, robust to misspecification | Useful when design is not possible |
+| **Weaknesses** | Limited generalizability, context-specific | Sensitive to assumptions |
 
 Table: (\#tab:quasi-exp-comparison-perspectives) Comparison of two perspectives.
 
@@ -939,13 +941,12 @@ The design-based perspective begins with a question about the world, *what varia
 
 The design-based approach earns its keep precisely in the settings where standard observational inference is least defensible: when randomized trials are infeasible, when self-selection into treatment is severe, when ignorability would require strong claims about unobserved confounders. The price of using it is that one must find the variation. A study cannot will a discontinuity into existence, cannot manufacture a policy shock, cannot retroactively randomize an old dataset. Most empirical projects that draw on this part of the book begin with a literature review and a search for natural experiments; the choice of method is downstream of the variation that turns up.
 
-| **Method**                   | **Key Concept**                                    | **Assumptions**                                                        | **Example (Marketing & Economics)**                                     |
-|------------------------------|----------------------------------------------------|------------------------------------------------------------------------|-------------------------------------------------------------------------|
-| **Regression Discontinuity** | Units near a threshold are **as good as random**.  | No precise control over cutoff; outcomes continuous.                   | Loyalty program tiers, minimum wage effects.                            |
-| **Synthetic Control**        | Constructs a weighted synthetic counterfactual.    | Pre-treatment trends must match; no confounding post-treatment shocks. | National ad campaign impact, tax cut effects.                           |
-| **Event Studies**            | Measures how an event changes outcomes over time.  | Parallel pre-trends; no anticipatory effects.                          | Black Friday sales, stock price reactions.                              |
-| **Matching Methods**         | Matches similar treated & untreated units.         | Selection on observables; common support.                              | Ad exposure vs. non-exposure, education & earnings.                     |
-| **Instrumental Variables**   | Uses an exogenous variable to mimic randomization. | Instrument must be relevant; must not affect outcomes directly.        | Ad regulations as IV for ad exposure, lottery-based college admissions. |
+| **Method** | **Key Concept** | **Assumptions** | **Example (Marketing & Economics)** |
+|----|----|----|----|
+| **Regression Discontinuity** | Units near a threshold are **as good as random**. | No precise control over the running variable. Mean potential outcomes are continuous at the cutoff. | Loyalty program tiers, scholarship score cutoffs. |
+| **Synthetic Control** | Constructs a weighted synthetic counterfactual. | Pre-treatment trends must match; no confounding post-treatment shocks. | National ad campaign impact, tax cut effects. |
+| **Event Studies** | Measures how an event changes outcomes over time. | Parallel pre-trends; no anticipatory effects. | Black Friday sales, stock price reactions. |
+| **Instrumental Variables** | Uses an exogenous variable to mimic randomization. | Instrument must be relevant; must not affect outcomes directly. | Ad regulations as IV for ad exposure, lottery-based college admissions. |
 
 Table: (\#tab:quasi-exp-design-based-causal) Summary of design-based causal inference methods.
 
@@ -961,7 +962,7 @@ This is the least glamorous part of the toolkit and arguably the most consequent
 
 Four properties recur across model-based methods, and recognizing them helps in deciding which to trust.
 
-The first is **dependence on correct model specification**. The estimated effect is a function of how the regression, propensity score, or structural model is parameterized, get the functional form wrong, omit a key interaction, miscode a confounder, and the estimate is biased even with infinite data. This is not unique to model-based methods, but it is most central here because the model is doing the identifying work that a design would otherwise do.
+The first is **dependence on correct model specification**. The estimated effect is a function of how the regression, propensity score, or structural model is parameterized: get the functional form wrong, omit a key interaction, miscode a confounder, and the estimate is biased even with infinite data. This is not unique to model-based methods, but it is most central here because the model is doing the identifying work that a design would otherwise do.
 
 The second is the **absence of a need for exogenous variation**. Unlike design-based methods, the approach does not require finding a policy shock or a clean cutoff; it can be applied to any reasonably rich observational dataset. This is why the approach is the default in industry, where curated panel data is often abundant but exogenous shocks are not.
 
@@ -969,18 +970,18 @@ The third is the **assumption of ignorability**. The estimator's validity rests 
 
 The fourth is **flexibility and generalizability**. Model-based methods can be applied in a wide variety of settings, including settings where policy-driven variation does not exist. The estimand they target is typically the population ATE rather than a LATE on compliers or a treatment effect at a cutoff, which can be desirable for policy decisions about a broad population, provided the underlying assumptions hold.
 
-| **Method**                                             | **Key Concept**                                                                | **Assumptions**                                                       | **Example (Marketing & Economics)**                                                      |
-|--------------------------------------------------------|--------------------------------------------------------------------------------|-----------------------------------------------------------------------|------------------------------------------------------------------------------------------|
-| **Propensity Score Matching (PSM) / Weighting**        | Uses estimated probabilities of treatment to create comparable groups.         | Treatment assignment is modeled correctly; no unmeasured confounding. | Job training programs (matching participants to non-participants); Ad campaign exposure. |
-| **Structural Causal Models (SCMs) / DAGs**             | Specifies causal relationships using directed acyclic graphs (DAGs).           | Correct causal structure; no omitted paths.                           | Customer churn prediction; Impact of pricing on sales.                                   |
-| **Covariate Adjustment (Regression-Based Approaches)** | Uses regression to control for confounding variables.                          | Linear or nonlinear functional forms are correctly specified.         | Estimating the impact of online ads on revenue.                                          |
-| **Machine Learning for Causal Inference**              | Uses ML algorithms (e.g., causal forests, BART) to estimate treatment effects. | Assumes data-driven methods can capture complex relationships.        | Personalized marketing campaigns; Predicting loan default rates.                         |
+| **Method** | **Key Concept** | **Assumptions** | **Example (Marketing & Economics)** |
+|----|----|----|----|
+| **Propensity Score Matching (PSM) / Weighting** | Uses estimated probabilities of treatment to create comparable groups. | Treatment assignment is modeled correctly; no unmeasured confounding. | Job training programs (matching participants to non-participants); Ad campaign exposure. |
+| **Structural Causal Models (SCMs) / DAGs** | Specifies causal relationships using directed acyclic graphs (DAGs). | Correct causal structure; no omitted paths. | Effect of a retention offer on churn; Impact of pricing on sales. |
+| **Covariate Adjustment (Regression-Based Approaches)** | Uses regression to control for confounding variables. | Linear or nonlinear functional forms are correctly specified. | Estimating the impact of online ads on revenue. |
+| **Machine Learning for Causal Inference** | Uses ML algorithms (e.g., causal forests, BART) to estimate treatment effects. | No unmeasured confounding, overlap, and nuisance functions estimated well enough. | Personalized marketing campaigns; Heterogeneous effects of tax incentives. |
 
 Table: (\#tab:quasi-exp-model-based) Summary of model-based causal inference methods.
 
 #### Propensity Score Matching and Weighting
 
-Propensity-score methods reduce the high-dimensional problem of balancing covariates between treated and untreated units to a one-dimensional problem. The propensity score $e(X) = P(Z = 1 \mid X)$ is estimated, typically with logistic regression, although gradient-boosted trees and random forests are increasingly common, and units are then matched, weighted, or stratified on the score so that the resulting comparison resembles a randomized one. The intuition is that two units with the same probability of treatment should be exchangeable in expectation, so a comparison within a propensity-score stratum eliminates confounding from observed covariates.
+Propensity-score methods reduce the high-dimensional problem of balancing covariates between treated and untreated units to a one-dimensional problem. The propensity score $e(X) = P(D = 1 \mid X)$ is estimated, typically with logistic regression, although gradient-boosted trees and random forests are increasingly common, and units are then matched, weighted, or stratified on the score so that the resulting comparison resembles a randomized one. The intuition is that two units with the same probability of treatment should be exchangeable in expectation, so a comparison within a propensity-score stratum eliminates confounding from observed covariates.
 
 The method's identification rests on two assumptions. Correct specification of the propensity-score model: if the model omits a relevant covariate or imposes the wrong functional form, the propensity score does not correctly capture the assignment process and the resulting balance is illusory. Ignorability: all relevant confounders are observed and included. Both assumptions are familiar from the conditional-ignorability discussion above, and both are why propensity-score methods are model-based, the entire identification rests on the model being right, not on any feature of the design that is independent of modeling choices.
 
@@ -990,9 +991,9 @@ In practice, propensity-score methods shine in two kinds of applications. In **m
 
 Structural causal models (SCMs) take a different route into model-based identification: rather than estimating a propensity score, they specify the causal relationships among variables explicitly, using a directed acyclic graph and a system of structural equations. The graph encodes which variables affect which others; the structural equations parameterize the relationships. Once the SCM is specified, the do-calculus tells you exactly which adjustment sets identify which causal estimands, and many estimands can be read off the graph without further empirical work.
 
-The approach rests on two assumptions that are both stronger and more transparent than the propensity-score assumption. Correct DAG specification means that the graph captures the true causal structure: every relevant arrow is included, no incorrect arrow has been inserted, and no relevant variable has been omitted. Exclusion restrictions mean that some variables affect the outcome *only* through the specified causal pathway, with no direct or indirect alternative routes. SCMs are model-based in the strongest sense, the entire identification flows from the assumed graph and the assumed equations, with no role for external variation.
+The approach rests on two assumptions that are both stronger and more transparent than the propensity-score assumption. Correct DAG specification means that the graph captures the true causal structure: every relevant arrow is included, no incorrect arrow has been inserted, and no relevant variable has been omitted. Exclusion restrictions mean that some variables affect the outcome *only* through the specified causal pathway, with no direct or indirect alternative routes. SCMs are model-based in the strongest sense, since the entire identification flows from the assumed graph and the assumed equations, with no role for external variation.
 
-The advantage is that the identification logic is fully explicit. The disadvantage is that the graph is rarely beyond dispute: experts often disagree about whether an arrow should be included, removed, or reversed, and the identification result can change qualitatively across reasonable graphs. SCMs are most useful in settings with rich theoretical structure, where the relationships among variables are well-studied. In marketing, SCMs can model the joint causal impact of pricing, advertising, competitor actions, and seasonality on sales, separating the contribution of each. In economics, they are used to model the effect of education on wages while accounting for family background, school quality, and labor-market conditions. The estimates are only as credible as the underlying graph, but explicit graphs make disagreement productive, a critic can point to the arrow they reject, rather than vaguely complaining about identification.
+The advantage is that the identification logic is fully explicit. The disadvantage is that the graph is rarely beyond dispute: experts often disagree about whether an arrow should be included, removed, or reversed, and the identification result can change qualitatively across reasonable graphs. SCMs are most useful in settings with rich theoretical structure, where the relationships among variables are well-studied. In marketing, SCMs can model the joint causal impact of pricing, advertising, competitor actions, and seasonality on sales, separating the contribution of each. In economics, they are used to model the effect of education on wages while accounting for family background, school quality, and labor-market conditions. The estimates are only as credible as the underlying graph, but explicit graphs make disagreement productive: a critic can point to the arrow they reject, rather than vaguely complaining about identification.
 
 #### Covariate Adjustment (Regression-Based Approaches)
 
@@ -1004,7 +1005,7 @@ Like other model-based methods, regression-based adjustment depends entirely on 
 
 #### Machine Learning for Causal Inference
 
-Machine-learning methods for causal inference, causal forests, Bayesian Additive Regression Trees, double machine learning, relax the functional-form assumptions that constrain standard regression and propensity-score methods. The estimators use flexible learners to fit the conditional outcome and treatment-assignment functions, then combine them through influence-function-based formulas that retain valid statistical properties even when the underlying learners are mildly misspecified. The result is an approach that is both more flexible and more demanding than its predecessors.
+Machine-learning methods for causal inference, causal forests, Bayesian Additive Regression Trees, double machine learning, relax the functional-form assumptions that constrain standard regression and propensity-score methods. The estimators use flexible learners to fit the conditional outcome function and often the treatment-assignment function. Double machine learning, for example, combines the two through orthogonal scores, so that small errors in either fit have only a second-order effect on the estimate. The result is an approach that is both more flexible and more demanding than its predecessors.
 
 Two practical concerns govern when ML-based causal inference is appropriate. Data scale: flexible learners need substantial data to recover treatment heterogeneity reliably, and small samples can produce confident-looking estimates that are mostly noise. Interpretability: the black-box nature of many ML estimators makes it harder to communicate why an estimate is what it is, which can be a problem in regulatory or policy contexts where decision-makers need to understand the model that produced the number.
 
@@ -1012,7 +1013,7 @@ ML-based causal estimators are model-based for the same reason older methods are
 
 ### Placing Methods Along a Spectrum
 
-Most methods cannot be cleanly slotted into one camp. They blend design and modeling in characteristic ways, and the right way to read a method is to ask which features of its identification come from where. Strongly design-based methods include RCTs, clear natural experiments such as lotteries, and RD near the threshold, the variation that does the identifying is, by argument, very close to random. Hybrid or semi-design approaches include DiD, synthetic control, and many matching approaches: they lean on credible identifying assumptions (parallel trends, donor convex-hull match, conditional ignorability) that are partly empirical and partly modeled. Strongly model-based methods include SCMs, fully Bayesian causal inference, and propensity-score methods that rely entirely on specifying the assignment model correctly.
+Most methods cannot be cleanly slotted into one camp. They blend design and modeling in characteristic ways, and the right way to read a method is to ask which features of its identification come from where. Strongly design-based methods include RCTs, clear natural experiments such as lotteries, and RD near the threshold, where the variation that does the identifying is, by argument, very close to random. Hybrid or semi-design approaches include DiD, synthetic control, and many matching approaches: they lean on credible identifying assumptions (parallel trends, donor convex-hull match, conditional ignorability) that are partly empirical and partly modeled. Strongly model-based methods include SCMs, fully Bayesian causal inference, and propensity-score methods that rely entirely on specifying the assignment model correctly.
 
 The clarifying question to ask of any method, before you trust the estimate, is
 
@@ -1022,13 +1023,13 @@ If the answer is mostly "the design", failures will manifest as identifiable pro
 
 Most real-world studies sit somewhere in the middle, and the honest answer is "both, in roughly the following proportions". Table \@ref(tab:quasi-exp-model-vs-design) summarizes the two perspectives side by side.
 
-| **Feature**                            | **Design-Based Perspective**                                      | **Model-Based Perspective**                             |
-|----------------------------------------|-------------------------------------------------------------------|---------------------------------------------------------|
-| **Causal Identification**              | Based on external design (e.g., policy, cutoff, exogenous event). | Based on statistical modeling of treatment assignment.  |
-| **Reliance on Exogeneity**             | Yes, due to natural variation in treatment assignment.            | No, relies on observed data adjustments.                |
-| **Control for Confounders**            | Partially through design (e.g., RD exploits cutoffs).             | Entirely through covariate control.                     |
-| **Handling of Unobserved Confounders** | Often addressed through **design assumptions**.                   | Assumes **ignorability** (no unobserved confounders).   |
-| **Examples**                           | RD, DiD, IV, Synthetic Control.                                   | PSM, DAGs, Regression-Based, ML-Based Causal Inference. |
+| **Feature** | **Design-Based Perspective** | **Model-Based Perspective** |
+|----|----|----|
+| **Causal Identification** | Based on external design (e.g., policy, cutoff, exogenous event). | Based on statistical modeling of treatment assignment. |
+| **Reliance on Exogeneity** | Yes, due to natural variation in treatment assignment. | No, relies on observed data adjustments. |
+| **Control for Confounders** | Partially through design (e.g., RD exploits cutoffs). | Entirely through covariate control. |
+| **Handling of Unobserved Confounders** | Often addressed through **design assumptions**. | Assumes **ignorability** (no unobserved confounders). |
+| **Examples** | RD, DiD, IV, Synthetic Control. | PSM, DAGs, Regression-Based, ML-Based Causal Inference. |
 
 Table: (\#tab:quasi-exp-model-vs-design) Model-based vs. design-based causal inference: key differences.
 
@@ -1036,22 +1037,22 @@ Table: (\#tab:quasi-exp-model-vs-design) Model-based vs. design-based causal inf
 
 ## Notation Used in This Part {#sec-notation-quasi-experimental}
 
-The following notation is used consistently across the chapters of this part (Table \@ref(tab:quasi-exp-notation)). Individual chapters may add subscripts (e.g., time $t$, group $g$) where needed.
+The following notation is the default in this part (Table \@ref(tab:quasi-exp-notation)). Some sections and chapters keep the notation of the literature they follow, such as $T$ for treatment in the mediation section above and $W_{it}$ for treatment in the [synthetic DiD](#sec-synthetic-difference-in-differences) chapter, and they define it where it appears. Individual chapters may add subscripts (e.g., time $t$, group $g$) where needed.
 
-| **Symbol**              | **Meaning**                                                                                         |
-|------------------------|----------------------------------------------------------------------|
-| $i$                     | Unit index (individual, firm, state, country, etc.)                                                 |
-| $t$                     | Time index (period, year, calendar month)                                                           |
-| $D_i$, $D_{it}$         | Treatment indicator: $1$ if unit $i$ is treated (at time $t$), $0$ otherwise                        |
-| $Y_i$, $Y_{it}$         | Observed outcome for unit $i$ (at time $t$)                                                         |
-| $Y_i(d)$, $Y_{it}(d)$   | Potential outcome of unit $i$ (at time $t$) under treatment status $d \in {0, 1}$                 |
-| $X_i$                   | Covariates (or the running variable in [RD](#sec-regression-discontinuity))                         |
-| $Z_i$                   | Instrument (in [IV](#sec-instrumental-variables)); sometimes a running variable in RDiT             |
-| $G_i$                   | Group/cohort assignment: the first period in which unit $i$ is treated (staggered DiD)              |
-| $C_i$                   | Never-treated indicator                                                                             |
-| $\alpha_i$, $\lambda_t$ | Unit and time fixed effects                                                                         |
-| $c$                     | Cutoff value in RD designs                                                                          |
-| $\beta$, $\tau$         | Estimand of interest (treatment effect)                                                             |
+| **Symbol** | **Meaning** |
+|----|----|
+| $i$ | Unit index (individual, firm, state, country, etc.) |
+| $t$ | Time index (period, year, calendar month) |
+| $D_i$, $D_{it}$ | Treatment indicator: $1$ if unit $i$ is treated (at time $t$), $0$ otherwise |
+| $Y_i$, $Y_{it}$ | Observed outcome for unit $i$ (at time $t$) |
+| $Y_i(d)$, $Y_{it}(d)$ | Potential outcome of unit $i$ (at time $t$) under treatment status $d \in \{0, 1\}$ |
+| $X_i$ | Covariates (or the running variable in [RD](#sec-regression-discontinuity)) |
+| $Z_i$ | Instrument (in [IV](#sec-instrumental-variables)); sometimes a running variable in RDiT |
+| $G_i$ | Group/cohort assignment: the first period in which unit $i$ is treated (staggered DiD) |
+| $C_i$ | Never-treated indicator |
+| $\alpha_i$, $\lambda_t$ | Unit and time fixed effects |
+| $c$ | Cutoff value in RD designs |
+| $\beta$, $\tau$ | Estimand of interest (treatment effect) |
 
 Table: (\#tab:quasi-exp-notation) Notation conventions across the quasi-experimental part.
 
@@ -1068,36 +1069,36 @@ Table: (\#tab:quasi-exp-notation) Notation conventions across the quasi-experime
 
 ## Choosing a Method: A Decision Framework {#sec-choosing-a-quasi-experimental-method}
 
-No single quasi-experimental method dominates all others. The right choice depends on the structure of your data, the nature of the treatment, and the identifying assumption you are willing to defend. Table \@ref(tab:quasi-exp-method-selection) maps common research settings to the methods introduced in this part, ordered roughly by identification credibility.
+No single quasi-experimental method dominates all others. The right choice depends on the structure of your data, the nature of the treatment, and the identifying assumption you are willing to defend. Table \@ref(tab:quasi-exp-method-selection) maps common research settings to the methods introduced in this part, grouped by the kind of data and treatment assignment.
 
-| **Research setting**                                                                       | **Recommended first choice**                                       | **Key identifying assumption**                                    | **See**                                                       |
-|-------------------------------------------------|------------------------|-----------------------|----------|
-| Sharp policy cutoff on a continuous score; units just above/below are comparable           | [Sharp Regression Discontinuity](#sec-sharp-regression-discontinuity-design) | Continuity of potential outcomes at the cutoff                    | Ch. \@ref(sec-regression-discontinuity)                           |
-| Policy cutoff with imperfect compliance (score → eligibility → take-up)                    | [Fuzzy RD](#sec-fuzzy-regression-discontinuity-design)             | Continuity + monotonicity in treatment take-up                    | Ch. \@ref(sec-regression-discontinuity)                           |
-| A single known intervention date; no cross-sectional control group                         | [Interrupted Time Series](#sec-interrupted-time-series)            | No contemporaneous confounding events                             | Ch. \@ref(sec-temporal-discontinuity-designs)                     |
-| Running variable is time; sharp date-based treatment                                       | [RDiT](#sec-regression-discontinuity-in-time)                      | Continuity in time-indexed potential outcomes                     | Ch. \@ref(sec-temporal-discontinuity-designs)                     |
-| Panel data; treated and untreated groups; simple 2-period design                           | [DiD](#sec-difference-in-differences)                              | Parallel trends in untreated potential outcomes                   | Ch. \@ref(sec-difference-in-differences)                          |
-| Panel data with *staggered* treatment adoption                                             | [Callaway-Sant'Anna / Sun-Abraham](#sec-modern-estimators-for-staggered-adoption) | Parallel trends + no anticipation                                 | \@ref(sec-modern-estimators-for-staggered-adoption)               |
-| Panel data, but parallel trends is shaky *or* donor convex-hull fit is good                | [Synthetic DiD](#sec-synthetic-difference-in-differences)          | Either parallel trends OR pre-treatment convex-hull fit holds     | Ch. \@ref(sec-synthetic-difference-in-differences)                |
-| Panel data; interested in distributional (not just mean) effects                           | [Changes-in-Changes](#sec-changes-in-changes)                      | Rank invariance across groups/time                                | Ch. \@ref(sec-changes-in-changes)                                 |
-| Single treated unit; large pool of untreated "donors"                                      | [Synthetic Control](#sec-synthetic-control)                        | Treated unit lies inside donor convex hull                        | Ch. \@ref(sec-synthetic-control)                                  |
-| Stock/financial outcomes; precise event date                                               | [Event Study](#sec-event-studies)                                  | EMH + no confounding events + event date unanticipated            | Ch. \@ref(sec-event-studies)                                      |
-| Endogenous treatment; exogenous shifter available                                          | [Instrumental Variables](#sec-instrumental-variables)              | Relevance + exclusion + independence (+ monotonicity for LATE)    | Ch. \@ref(sec-instrumental-variables)                             |
-| Endogenous treatment; quasi-random assignment of decision-makers (judges, examiners, reps) | [Examiner Design](#sec-examiner-design)                            | As-good-as-random examiner + exclusion + monotonicity in leniency | \@ref(sec-examiner-design)                                        |
-| Observational data; rich covariates; selection on observables is plausible                 | [Matching](#sec-matching-methods) (often as preprocessing)         | Unconfoundedness + overlap                                        | Ch. \@ref(sec-matching-methods)                                   |
+| **Research setting** | **Recommended first choice** | **Key identifying assumption** | **See** |
+|----|----|----|----|
+| Sharp policy cutoff on a continuous score; units just above/below are comparable | [Sharp Regression Discontinuity](#sec-sharp-regression-discontinuity-design) | Continuity of potential outcomes at the cutoff | Ch. \@ref(sec-regression-discontinuity) |
+| Policy cutoff with imperfect compliance (score → eligibility → take-up) | [Fuzzy RD](#sec-fuzzy-regression-discontinuity-design) | Continuity + monotonicity in treatment take-up | Ch. \@ref(sec-regression-discontinuity) |
+| A single known intervention date; no cross-sectional control group | [Interrupted Time Series](#sec-interrupted-time-series) | Pre-intervention trend would have continued, with no contemporaneous confounding events | Ch. \@ref(sec-temporal-discontinuity-designs) |
+| Running variable is time; sharp date-based treatment | [RDiT](#sec-regression-discontinuity-in-time) | Continuity in time-indexed potential outcomes | Ch. \@ref(sec-temporal-discontinuity-designs) |
+| Panel data; treated and untreated groups; simple 2-period design | [DiD](#sec-difference-in-differences) | Parallel trends in untreated potential outcomes | Ch. \@ref(sec-difference-in-differences) |
+| Panel data with *staggered* treatment adoption | [Callaway-Sant'Anna / Sun-Abraham](#sec-modern-estimators-for-staggered-adoption) | Parallel trends + no anticipation | \@ref(sec-modern-estimators-for-staggered-adoption) |
+| Panel data, but parallel trends is shaky *or* donor convex-hull fit is good | [Synthetic DiD](#sec-synthetic-difference-in-differences) | Either parallel trends OR pre-treatment convex-hull fit holds | Ch. \@ref(sec-synthetic-difference-in-differences) |
+| Panel data; interested in distributional (not just mean) effects | [Changes-in-Changes](#sec-changes-in-changes) | Stable distribution of unobservables within each group over time | Ch. \@ref(sec-changes-in-changes) |
+| Single treated unit; large pool of untreated "donors" | [Synthetic Control](#sec-synthetic-control) | Treated unit lies inside donor convex hull | Ch. \@ref(sec-synthetic-control) |
+| Stock/financial outcomes; precise event date | [Event Study](#sec-event-studies) | EMH + no confounding events + event date unanticipated | Ch. \@ref(sec-event-studies) |
+| Endogenous treatment; exogenous shifter available | [Instrumental Variables](#sec-instrumental-variables) | Relevance + exclusion + independence (+ monotonicity for LATE) | Ch. \@ref(sec-instrumental-variables) |
+| Endogenous treatment; quasi-random assignment of decision-makers (judges, examiners, reps) | [Examiner Design](#sec-examiner-design) | As-good-as-random examiner + exclusion + monotonicity in leniency | \@ref(sec-examiner-design) |
+| Observational data; rich covariates; selection on observables is plausible | [Matching](#sec-matching-methods) (often as preprocessing) | Unconfoundedness + overlap | Ch. \@ref(sec-matching-methods) |
 
 Table: (\#tab:quasi-exp-method-selection) Decision framework matching research settings to methods.
 
 Several design principles cut across the table and are worth keeping in mind whenever the choice of method is in play.
 
--   Prefer sharper designs over softer ones when both are plausible. An [RD](#sec-regression-discontinuity) with a real cutoff is almost always more credible than a [DiD](#sec-difference-in-differences); a DiD with genuine exogenous timing is almost always more credible than [matching](#sec-matching-methods) alone. The slope of the credibility ladder roughly follows the order in which the methods appear in this part.
+- Prefer sharper designs over softer ones when both are plausible. An [RD](#sec-regression-discontinuity) with a real cutoff is almost always more credible than a [DiD](#sec-difference-in-differences); a DiD with genuine exogenous timing is almost always more credible than [matching](#sec-matching-methods) alone. The slope of the credibility ladder roughly follows the order in which the methods appear in this part. The main exception is [Interrupted Time Series](#sec-interrupted-time-series), which appears early but has no control group and leans on a model of the time trend.
 
--   Methods combine more often than they compete. Matching is frequently used to preprocess data before DiD or [IV](#sec-instrumental-variables); [event-study plots](#sec-event-studies) visualize DiD or RD dynamics; sensitivity analysis (such as [Rosenbaum bounds](#sec-rosenbaum-bounds) or [HonestDiD](#sec-relative-magnitude-restriction-honestdid)) should accompany any design that rests on an untestable assumption. A clean paper rarely uses one tool; it uses the right combination and is honest about which tool is doing what.
+- Methods combine more often than they compete. Matching is frequently used to preprocess data before DiD or [IV](#sec-instrumental-variables); [event-study plots](#sec-event-studies) visualize DiD or RD dynamics; sensitivity analysis (such as [Rosenbaum bounds](#sec-rosenbaum-bounds) or [HonestDiD](#sec-relative-magnitude-restriction-honestdid)) should accompany any design that rests on an untestable assumption. A clean paper rarely uses one tool; it uses the right combination and is honest about which tool is doing what.
 
--   Let the data structure discipline the choice. Staggered treatment adoption calls for the [modern estimators for staggered adoption](#sec-modern-estimators-for-staggered-adoption) rather than static [two-way fixed effects](#sec-two-way-fixed-effects), a single treated unit rules out DiD and points to [Synthetic Control](#sec-synthetic-control), distributional questions point to [Changes-in-Changes](#sec-changes-in-changes), and a [first-stage F](#sec-first-stage-f-statistic) below the standard threshold calls for [weak-instrument-robust inference](#sec-weak-instruments-problem) rather than standard 2SLS.
+- Let the data structure discipline the choice. Staggered treatment adoption calls for the [modern estimators for staggered adoption](#sec-modern-estimators-for-staggered-adoption) rather than static [two-way fixed effects](#sec-two-way-fixed-effects), a single treated unit makes conventional DiD inference unreliable [@conley2011inference] and points to [Synthetic Control](#sec-synthetic-control), distributional questions point to [Changes-in-Changes](#sec-changes-in-changes), and a [first-stage F](#sec-first-stage-f-statistic) below the standard threshold calls for [weak-instrument-robust inference](#sec-weak-instruments-problem) rather than standard 2SLS.
 
--   Match the estimand to the policy question. [LATE](#sec-instrumental-variables) on compliers, [ATT](#sec-difference-in-differences) on the treated, ATE at a [cutoff](#sec-regression-discontinuity), or the [ATO](#sec-overlap-positivity-assumption) on the overlap population all answer different questions. Pick the design whose estimand is what the decision-maker actually needs, and report that estimand explicitly rather than relabeling it as "the" effect.
+- Match the estimand to the policy question. [LATE](#sec-instrumental-variables) on compliers, [ATT](#sec-difference-in-differences) on the treated, ATE at a [cutoff](#sec-regression-discontinuity), or the [ATO](#sec-overlap-positivity-assumption) on the overlap population all answer different questions. Pick the design whose estimand is what the decision-maker actually needs, and report that estimand explicitly rather than relabeling it as "the" effect.
 
--   Take threats to identification as seriously as identification itself. A method's success depends not only on the assumption being plausible in principle but on the [diagnostic and robustness checks](#sec-robustness-checks-quasi-exp) that probe it in practice. Pre-specify the most threatening checks and report them prominently.
+- Take threats to identification as seriously as identification itself. A method's success depends not only on the assumption being plausible in principle but on the [diagnostic and robustness checks](#sec-robustness-checks-quasi-exp) that probe it in practice. Pre-specify the most threatening checks and report them prominently.
 
 Additional principles will surface as later chapters introduce method-specific concerns, and the list above is not meant to be exhaustive.

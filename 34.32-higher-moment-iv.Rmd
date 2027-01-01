@@ -15,7 +15,7 @@ assumption rather than with outside variation.
 
 #### Where the Identification Comes From
 
-Take the classical errors-in-variables model, centred for convenience:
+Take the classical errors-in-variables model, centered for convenience:
 
 $$
 y_i = \beta x_i^* + u_i, \qquad x_i = x_i^* + e_i,
@@ -38,7 +38,18 @@ $$
 \hat\beta = \frac{\widehat{\mathbb{E}}[y x^2]}{\widehat{\mathbb{E}}[x^3]}.
 $$
 
-The estimator needs $\mathbb{E}[x^{*3}] \neq 0$. If the true regressor is symmetric the
+This ratio is the simplest case. A second one drops the symmetry requirement. Because
+$\mathbb{E}[y^2 x] = \beta^2\, \mathbb{E}[x^{*3}]$, the third moment of the measurement error never
+enters
+
+$$
+\hat\beta_{\text{EW}} = \frac{\widehat{\mathbb{E}}[y^2 x]}{\widehat{\mathbb{E}}[y x^2]},
+$$
+
+which is the third-moment estimator that @erickson2000measurement build on. It needs $\beta \neq 0$ as well as
+a skewed true regressor, but the measurement error may have any shape.
+
+Both estimators need $\mathbb{E}[x^{*3}] \neq 0$. If the true regressor is symmetric the
 denominator is zero in population and the estimator has no content, which is the same structural
 warning that attaches to the copula method: the identifying feature is a departure from
 symmetry, and when the data are close to symmetric the estimator is near-singular rather than
@@ -52,10 +63,11 @@ higher, with covariates partialled out, which is what applied work in finance ac
 ```{r hmiv-demo, message=FALSE, warning=FALSE}
 set.seed(303)
 
-ew <- function(n = 5000, skew = TRUE) {
+ew <- function(n = 5000, skew = TRUE, skew_error = FALSE) {
   # True regressor: right-skewed when skew = TRUE, symmetric otherwise.
   xstar <- if (skew) (rchisq(n, 3) - 3) / sqrt(6) else rnorm(n)
-  e <- rnorm(n)            # symmetric measurement error: E[e^3] = 0
+  # Measurement error: E[e^3] = 0 unless skew_error = TRUE.
+  e <- if (skew_error) (rchisq(n, 3) - 3) / sqrt(6) else rnorm(n)
   u <- rnorm(n)
   beta <- 1.0
   y <- beta * xstar + u
@@ -63,23 +75,30 @@ ew <- function(n = 5000, skew = TRUE) {
 
   yc <- y - mean(y); xc <- x - mean(x)
   c(OLS = unname(coef(lm(y ~ x))[2]),
-    third_moment = mean(yc * xc^2) / mean(xc^3),
+    simple_ratio = mean(yc * xc^2) / mean(xc^3),
+    erickson_whited = mean(yc^2 * xc) / mean(yc * xc^2),
     skewness_of_x = mean(xc^3) / sd(x)^3)
 }
 
-out <- t(sapply(c(TRUE, FALSE), function(s)
-  c(skewed_regressor = s, round(rowMeans(replicate(200, ew(skew = s))), 3))))
+cases <- list(c(TRUE, FALSE), c(FALSE, FALSE), c(TRUE, TRUE))
+out <- t(sapply(cases, function(s)
+  c(skewed_regressor = s[1], skewed_error = s[2],
+    round(rowMeans(replicate(200, ew(skew = s[1], skew_error = s[2]))), 3))))
 knitr::kable(out, row.names = FALSE,
-  caption = paste("Third-moment estimator for the classical errors-in-variables",
-                  "model. True coefficient is 1.0. Identification requires the",
-                  "true regressor to be skewed."))
+  caption = paste("Third-moment estimators for the classical errors-in-variables",
+                  "model. True coefficient is 1.0. Both estimators require the",
+                  "true regressor to be skewed, and the simple ratio also requires",
+                  "symmetric measurement error."))
 ```
 
 With a skewed true regressor, least squares is attenuated to about one half of the truth while
-the third-moment estimator recovers 1.0 almost exactly. With a symmetric regressor the
-denominator is estimating zero, and the estimator returns noise. Nothing in the output flags
-this: there is no first-stage statistic to inspect, so the sample skewness of the observed
-regressor is the diagnostic, and it has to be reported.
+both third-moment estimators recover 1.0 almost exactly. With a symmetric regressor the
+denominators are estimating zero, and both estimators return noise. In the last row the
+measurement error is skewed too. The simple ratio falls to 0.50, no better than least squares,
+while the Erickson-Whited ratio still recovers the truth. Nothing in the output flags either
+failure. There is no first-stage statistic to inspect, so the sample skewness of the observed
+regressor is the diagnostic for the first, and it has to be reported. It cannot reveal the
+second, because skewed measurement error also makes the observed regressor skewed.
 
 #### What This Does and Does Not Buy
 
@@ -94,10 +113,12 @@ suggests, and that the apparent explanatory power of cash flow largely disappear
 claim about measurement, not about whether firms face financing frictions, and it stands or falls
 on whether average $q$ really does measure marginal $q$ with classical error.
 
-Three assumptions carry the result and none is testable from the estimation sample:
+Three assumptions matter, and they are at best partly testable, through the overidentifying
+restrictions of the higher-order GMM version:
 
-1.  Measurement error is symmetric. Skewed measurement error contaminates the denominator
-    directly, since $\mathbb{E}[x^3]$ then mixes $\mathbb{E}[x^{*3}]$ with $\mathbb{E}[e^3]$.
+1.  Measurement error is symmetric. Only the simple ratio needs this. Skewed measurement error
+    contaminates its denominator directly, since $\mathbb{E}[x^3]$ then mixes
+    $\mathbb{E}[x^{*3}]$ with $\mathbb{E}[e^3]$. The Erickson-Whited ratio does not need it.
 2.  Measurement error is independent of the true regressor, not merely uncorrelated. Independence
     is what licenses the higher-moment restrictions, and it is much stronger than what classical
     errors-in-variables needs at second order.

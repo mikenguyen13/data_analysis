@@ -78,14 +78,16 @@ This is difference GMM.
 @blundell1998initial point out that when the series is persistent, lagged levels are weak
 instruments for differences: if $\rho$ approaches one, $\Delta y_{i,t-1}$ is nearly unpredictable
 from past levels. They add a second block of moment conditions, using lagged differences as
-instruments for the equation in levels, under the extra assumption that the initial condition is
-uncorrelated with the firm effect. That is system GMM.
+instruments for the equation in levels, under the extra assumption that the deviation of the
+initial condition from the firm's long-run mean is uncorrelated with the firm effect. That is
+system GMM.
 
 The two identifying assumptions are worth separating clearly. Difference GMM needs no serial
 correlation in $\varepsilon_{it}$, which is testable in the sense that second-order serial
 correlation in the differenced residuals would refute it. System GMM needs that plus a
 restriction on the initial conditions, which is a statement about how the panel came to start
-where it did and is not testable at all.
+where it did. It can be checked only indirectly, with a difference-in-Hansen test of the extra
+moment conditions, which is weak when instruments are many.
 
 #### Replication: The Arellano-Bond Employment Equation
 
@@ -122,9 +124,9 @@ c(n_instruments = length(ab$W[[1]][1, ]),
 
 Read them in the right order. First-order serial correlation in the differenced residuals is
 expected and its presence is reassuring, not alarming, because differencing induces it
-mechanically. Second-order correlation is the one that matters: rejecting it would say the
-original errors were serially correlated and the lag structure is invalid. Here AR(1) rejects
-and AR(2) does not, which is the pattern the design requires. The Sargan test does not reject.
+mechanically. Second-order correlation is the one that matters: rejecting the null of
+none would say the original errors were serially correlated and the lag structure is invalid.
+Here AR(1) rejects and AR(2) does not, which is the pattern the design requires. The Sargan test does not reject.
 
 #### The Result That Should Worry You
 
@@ -164,10 +166,31 @@ setting where it bites harder, because here the instruments are all functions of
 and are about as far from independent as instruments can be. A non-rejecting Sargan or Hansen
 test in a dynamic panel is close to uninformative, and with enough instruments it is guaranteed.
 
-Difference and system GMM also disagree on these data. Fitting the system estimator returns a
-coefficient on lagged employment near 0.94 against the 0.47 from difference GMM, which is
-exactly the pattern @blundell1998initial predict when the series is persistent enough that
-lagged levels are weak instruments for differences. Whether that is the system estimator
+Difference and system GMM also disagree on these data.
+
+```{r dynpanel-system, message=FALSE, warning=FALSE}
+# The same equation as above, fitted by system GMM ("ld" = levels and differences)
+sys <- pgmm(log(emp) ~ lag(log(emp), 1:2) + lag(log(wage), 0:1) +
+              log(capital) + lag(log(output), 0:1) | lag(log(emp), 2:99),
+            data = EmplUK, effect = "twoways", model = "twosteps",
+            transformation = "ld")
+
+# The one-lag equation of Blundell and Bond (1998), from the plm help page
+bb <- pgmm(log(emp) ~ lag(log(emp), 1) + lag(log(wage), 0:1) +
+             lag(log(capital), 0:1) | lag(log(emp), 2:99) +
+             lag(log(wage), 2:99) + lag(log(capital), 2:99),
+           data = EmplUK, effect = "twoways", model = "onestep",
+           transformation = "ld")
+
+round(c(difference_two_lags = sum(coef(ab)[1:2]),
+        system_two_lags     = sum(coef(sys)[1:2]),
+        system_one_lag      = unname(coef(bb)[1])), 3)
+```
+
+The numbers are the sums of the coefficients on lagged employment, a summary of persistence. The
+same two-lag equation gives 0.42 by difference GMM and 0.95 by system GMM, and the one-lag
+equation of @blundell1998initial gives 0.94. That is the pattern they predict when the series is
+persistent enough that lagged levels are weak instruments for differences. Whether that is the system estimator
 correcting a weak-instrument bias or the extra initial-conditions assumption doing the work is
 not something the data will settle.
 

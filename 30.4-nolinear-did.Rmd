@@ -2,7 +2,7 @@
 
 Notation in this section follows the conventions of Table \@ref(tab:quasi-exp-notation) in the foundations chapter.
 
-The standard [Difference-in-Differences](#sec-difference-in-differences) estimator assumes that the untreated potential outcome trends linearly across groups: in the absence of treatment, the treated and control groups would have moved on parallel lines. This is a defensible assumption for continuous outcomes that range freely over the real line (log earnings, log expenditure, voter share), but it breaks down when the outcome is bounded, discrete, or otherwise constrained. A linear trend that produces an "untreated employment rate" of $-0.05$ or a "predicted churn proportion" of $1.13$ has not actually predicted anything, and an estimator built on top of such a prediction is mis-specified in a way the linear specification will not flag.
+The standard [Difference-in-Differences](#sec-difference-in-differences) estimator assumes that the untreated potential outcome trends in parallel across groups: in the absence of treatment, the treated and control groups would have moved on parallel paths. This is a defensible assumption for continuous outcomes that range freely over the real line (log earnings, log expenditure), but it breaks down when the outcome is bounded, discrete, or otherwise constrained. A linear trend that produces an "untreated employment rate" of $-0.05$ or a "predicted churn proportion" of $1.13$ has not actually predicted anything, and an estimator built on top of such a prediction is mis-specified in a way the linear specification will not flag.
 
 The cases where this matters are common in applied work:
 
@@ -10,7 +10,7 @@ The cases where this matters are common in applied work:
 -   Fractional outcomes, such as the proportion of a firm's customers who churned, the share of a portfolio invested in a particular asset, or the fraction of households in poverty. The outcome lies in $[0, 1]$.
 -   Count outcomes, such as the number of crimes in a neighborhood, the number of patents filed by a firm, or the number of insurance claims per policyholder. The outcome is a non-negative integer with a discrete distribution.
 
-For each of these, the natural model of the conditional mean is *nonlinear*: a logistic or probit link for binary and fractional outcomes, an exponential link for counts. Linear parallel trends imposed on such outcomes can produce qualitatively wrong inferences, including effects with the wrong sign in regions of the covariate space where the linear approximation is at its worst. The framework developed below, drawing on @wooldridge2023simple, replaces linear parallel trends with a *parallel trends in a transformed index*, which respects the constrained nature of the outcome while preserving the DiD logic of canceling unit and time fixed effects through differencing.
+For each of these, the natural model of the conditional mean is *nonlinear*: a logistic or probit link for binary and fractional outcomes, an exponential link for counts. Linear parallel trends imposed on such outcomes can produce qualitatively wrong inferences, including effects with the wrong sign in regions of the covariate space where the linear approximation is at its worst. The framework developed below, drawing on @wooldridge2023simple, replaces linear parallel trends with a *parallel trends in a transformed index*, which respects the constrained nature of the outcome while keeping the DiD logic of removing additive cohort and period effects, now on the scale of the index.
 
 The remainder of this section develops the framework in three parts: an overview of the nonlinear conditional-mean structure, the identifying assumptions (a conditional no-anticipation condition and a conditional index-parallel-trends condition), and two equivalent estimators (an imputation estimator and a pooled QMLE).
 
@@ -48,23 +48,23 @@ $$
 \mathbb{E}[Y_{it}(g) \mid D_g = 1, X] = \mathbb{E}[Y_{it}(0) \mid D_g = 1, X], \quad \forall t < g.
 $$
 
-In words, the cohort treated at $g$ does not adjust its behavior in anticipation of treatment in the periods before $g$. This is the same assumption as in linear DiD; the only difference is that it is now phrased in terms of the conditional mean of the *transformed* outcome rather than the level. Anticipation, where present, manifests as a divergence of the cohort's pre-treatment conditional means from the untreated counterfactual, and it can be diagnosed in the same way as in standard event-study plots.
+In words, the cohort treated at $g$ does not adjust its behavior in anticipation of treatment in the periods before $g$. This is the same assumption as in linear DiD; the only difference is that the conditional mean is now modeled as $G$ of an index rather than as a linear function. Anticipation, where present, manifests as a divergence of the cohort's pre-treatment conditional means from the untreated counterfactual, and it can be diagnosed in the same way as in standard event-study plots.
 
-The second is Conditional Index Parallel Trends: the untreated mean trends are parallel after passing through a known monotone transformation $G(\cdot)$. Formally,
+The second is Conditional Index Parallel Trends: the untreated mean trends are parallel after applying the inverse $G^{-1}(\cdot)$ of a known, strictly increasing function. Formally,
 
 $$
 \mathbb{E}[Y_{it}(0) \mid D, X] = G(\text{linear index in } D, X, t),
 $$
 
-where $G$ is strictly increasing and known up to its functional form (e.g., $G(\cdot) = \exp(\cdot)$ for Poisson outcomes, or the logistic CDF $G(\cdot) = \Lambda(\cdot)$ for binary outcomes). The choice of $G$ is dictated by the outcome: count outcomes call for the exponential, binary outcomes for the logistic or probit, and so on. The substantive content of the assumption is that on the *index* scale (the argument of $G$), trends are parallel across groups; on the outcome scale they are parallel only after the transformation, which is what allows the model to respect the bounds on the outcome.
+where $G$ is strictly increasing and known up to its functional form (e.g., $G(\cdot) = \exp(\cdot)$ for Poisson outcomes, or the logistic CDF $G(\cdot) = \Lambda(\cdot)$ for binary outcomes). The choice of $G$ is dictated by the outcome: count outcomes call for the exponential, binary outcomes for the logistic or probit, and so on. The substantive content of the assumption is that on the *index* scale (the argument of $G$), trends are parallel across groups; on the outcome scale they need not be, which is what allows the model to respect the bounds on the outcome.
 
-These assumptions are weaker than linear parallel trends in two ways. First, they accommodate bounded outcomes without imposing implausible counterfactuals. Second, they allow for cross-group differences in the transformation that the linear specification would force into the residual. The trade-off is that the analyst must commit to a specific link function $G$, and a mis-specified link can re-introduce some of the bias that the framework was meant to remove.
+These assumptions are neither weaker nor stronger than linear parallel trends. They impose parallel trends on a different scale, and when groups start from different levels, trends that are parallel on one scale are in general not parallel on another [@roth2023parallel]. The advantage of the index scale is that counterfactual means stay within the bounds of the outcome, and that changes in the mean may differ across groups that start from different levels. The trade-off is that the analyst must commit to a specific link function $G$, and a mis-specified link can re-introduce some of the bias that the framework was meant to remove.
 
 ------------------------------------------------------------------------
 
 #### Estimation
 
-Step 1: Imputation Estimator
+Option 1: Imputation Estimator
 
 1.  Estimate Parameters Using Untreated Observations Only:
 
@@ -72,7 +72,7 @@ Use all $(i,t)$ such that unit $i$ is untreated at $t$ (i.e., $W_{it} = 0$). Fit
 
 2.  Impute Counterfactual Outcomes for Treated Observations:
 
-For treated observations $(i,t)$ with $W_{it}=1$, predict $\widehat{Y}_{it}(0)$ using the model from Step 1.
+For treated observations $(i,t)$ with $W_{it}=1$, predict $\widehat{Y}_{it}(0)$ using the model fitted in item 1.
 
 3.  Compute ATT for Each Cohort $g$ and Time $r$:
 
@@ -80,35 +80,50 @@ $$ \hat{\tau}_{gr} = \frac{1}{N_{gr}} \sum_{i: D_g=1} \left( Y_{ir} - \widehat{Y
 
 ------------------------------------------------------------------------
 
-Step 2: Pooled QMLE Estimator (Equivalent When Using Canonical Link)
+Option 2: Pooled QMLE Estimator (Equivalent When Using Canonical Link)
 
 1.  Fit Model Using All Observations:
 
-Fit the pooled nonlinear model across all units and time: $$ Y_{it} = G\left(\alpha + \sum_g \beta_g D_g + X_i \kappa + D_g X_i \eta_g + \gamma_t + X_i \pi_t + \delta_r \cdot W_{it} + W_{it} X_i \xi \right) + \varepsilon_{it} $$
+Fit the pooled nonlinear model across all units and time, with a separate treatment coefficient for every treated cohort and period:
+
+$$
+\begin{aligned}
+Y_{it} = G\Big( & \alpha + \sum_g \beta_g D_g + X_i \kappa + \sum_g D_g X_i \eta_g + \gamma_t + X_i \pi_t \\
+& + \sum_{g} \sum_{r \geq g} \left[ \delta_{gr} + \dot{X}_{ig} \xi_{gr} \right] D_g \, \mathbf{1}\{t = r\} \Big) + \varepsilon_{it}
+\end{aligned}
+$$
 
 Where:
 
--   $W_{it} = 1$ if unit $i$ is treated at time $t$
+-   $D_g \, \mathbf{1}\{t = r\} = 1$ if unit $i$ belongs to cohort $g$ and the period is $r$, and since $r \geq g$ the unit is then treated ($W_{it} = 1$)
 
--   $W_{it} = 0$ otherwise
+-   $\dot{X}_{ig}$ is $X_i$ minus its mean in cohort $g$, so that $\delta_{gr}$ describes a unit with average covariates
 
-2.  Estimate $\delta_r$ as the ATT for cohort $g$ in period $r$:
+2.  Estimate $\delta_{gr}$ for each cohort $g$ and treated period $r$:
 
--   $\delta_r$ is interpreted as an event-time ATT
--   This estimator is consistent when $G^{-1}(\cdot)$ is the canonical link (e.g., log link for Poisson)
+-   $\delta_{gr}$ is the treatment effect for cohort $g$ in period $r$ on the index scale. It is an ATT only when $G$ is the identity. The ATT on the outcome scale is the average partial effect in item 3
+-   This estimator is consistent when the conditional mean is correctly specified. With the canonical link (e.g., the log link for Poisson), its ATT estimates also equal those of the imputation estimator
 
 3.  Average Partial Effect (APE) for ATT:
 
-$$ \hat{\tau}_{gr} = \frac{1}{N_g} \sum_{i: D_g=1} \left[ G\left( X_i\beta + \delta_r + \ldots \right) - G\left( X_i\beta + \ldots \right) \right] $$
+$$ \hat{\tau}_{gr} = \frac{1}{N_g} \sum_{i: D_g=1} \left[ G\left( \hat{m}_{ir} + \hat{\delta}_{gr} + \dot{X}_{ig} \hat{\xi}_{gr} \right) - G\left( \hat{m}_{ir} \right) \right] $$
+
+Here $\hat{m}_{ir}$ is the fitted index for unit $i$ in period $r$ without the treatment terms.
 
 Canonical Links in Practice
 
-| Conditional Mean              | LEF Density | Suitable For                               |
-|-------------------------------|-------------|--------------------------------------------|
-| $G(z) = z$                    | Normal      | Any response                               |
-| $G(z) = \exp(z)$              | Poisson     | Nonnegative/counts, no natural upper bound |
-| $G(z) = \text{logit}^{-1}(z)$ | Binomial    | Nonnegative, known upper bound             |
-| $G(z) = \text{logit}^{-1}(z)$ | Bernoulli   | Binary or fractional responses             |
+The type of outcome settles the choice of $G$ and of the quasi-likelihood. Table \@ref(tab:nldid-canonical-links) starts from the outcome and gives the matching choice in R. In each row the density is the member of the linear exponential family (LEF) for which $G$ is the canonical mean function, which is the pairing that @wooldridge2023simple recommends.
+
+Table: (\#tab:nldid-canonical-links) Choosing the mean function and the quasi-likelihood from the type of outcome.
+
+| Outcome | Example | Mean function $G(z)$ | LEF density | `family` in `glm()` |
+|:-------------------|:-----------------|:-----------------|:-------------|:----------------------|
+| Any real value | Log sales | $z$ | Normal | `gaussian()` |
+| Zero or positive, no upper limit | Number of orders | $\exp(z)$ | Poisson | `quasipoisson()` |
+| Yes or no, or a share | Purchase, market share | $1/(1+e^{-z})$ | Bernoulli | `quasibinomial()` |
+| Count with a known maximum $B$ | Days active in a week | $B/(1+e^{-z})$ | Binomial | `quasibinomial()` |
+
+For the last row, pass the outcome to `glm()` as `cbind(y, B - y)`.
 
 ------------------------------------------------------------------------
 
@@ -122,8 +137,9 @@ When Do Imputation and Pooled Methods Match?
 
 -   They are numerically identical when:
     -   Estimating with the canonical link function
-    -   Model is correctly specified
-    -   Same data used for both (i.e., `W_it = 0` and pooled)
+    -   The pooled model has a separate treatment indicator for every treated cohort and period, each interacted with the covariates
+    -   The pooled estimates are unique
+-   The equality is algebraic, so it holds whether or not the conditional mean is correctly specified
 
 ------------------------------------------------------------------------
 
@@ -131,7 +147,7 @@ When Do Imputation and Pooled Methods Match?
 
 The `etwfe` package provides a unified, user-friendly interface for estimating staggered treatment effects using generalized linear models. It is particularly well-suited for nonlinear outcomes, such as binary, fractional, or count data.
 
-We'll now demonstrate how to apply `etwfe` to estimate [Average Treatment Effect on the Treated] (ATT) under a nonlinear DiD framework using a Poisson model. This aligns with the exponential conditional mean assumption discussed earlier.
+We'll now demonstrate how to apply `etwfe` to estimate [Average Treatment Effect on the Treated] (ATT) on a simulated outcome that is already in logs. The example uses the linear model, which is the identity-link case of the framework above and the simplest way to see the workflow. For a count or another nonnegative outcome in levels, adding `family = "poisson"` to the `etwfe()` call fits the exponential-mean version, and the `emfx()` calls that follow stay the same. The estimated ATT is then in units of the outcome.
 
 1.  Install and load packages
 
@@ -159,7 +175,7 @@ Imagine a multi-period business panel where each "unit" is a *regional store* or
 
 -   Each store is observed over $T=10$ time periods (e.g., quarters or years).
 
--   The *true* "treatment effect on the treated" is constant at $\delta = -0.05$ for all *post*-treatment times. (Interpretation: the new marketing platform *reduced* log-sales by about 5 percent, though in real life one might expect a positive effect!)
+-   The *true* "treatment effect on the treated" is constant at $\delta = -0.05$ for all *post*-treatment times. (Interpretation: the new marketing platform *reduced* sales by about 5 percent, though in real life one might expect a positive effect!)
 
 -   Some stores are "staggered" in the sense that they adopt in different periods. We'll randomly draw their adoption date from $\{4,5,6\}$. Others never adopt at all.
 
@@ -275,7 +291,7 @@ modelsummary(
   output      = "kableExtra",
   title       = paste(
     "Event-study average treatment effects on the treated by period relative",
-    "to adoption, from the nonlinear difference-in-differences fit. Periods",
+    "to adoption, from the linear extended two-way fixed-effects fit. Periods",
     "before zero are the pre-treatment placebo check."
   ),
   notes       = "Std. errors are clustered at the id level"
@@ -306,7 +322,7 @@ Below we will:
 
 Figure \@ref(fig:nldid-event-vs-true) overlays the estimated ETWFE event-study with the known data-generating-process effect.
 
-```{r nldid-event-vs-true, fig.cap="ETWFE event-study point estimates and 95% confidence band overlaid on the known true dynamic effect from the data-generating process."}
+```{r nldid-event-vs-true, fig.cap="ETWFE event-study point estimates and 95% confidence band overlaid on the known true dynamic effect from the data-generating process.", fig.alt="Line chart against event time from minus 5 to 6. Before adoption the estimates range from about minus 0.04 to 0.02 and the shaded band includes zero. After adoption they lie between about minus 0.06 and minus 0.08, below the dashed true effect of minus 0.05. The band contains the true effect in every period after adoption."}
 # 6) Plot results vs. known effect
 est_df <- as.data.frame(mod_es)
 
@@ -357,7 +373,7 @@ ggplot() +
     scale_x_continuous(breaks = event_breaks) +
     labs(
         title = "Event-Study Plot vs. Known True Effect",
-        subtitle = "Business simulation with new marketing platform adoption",
+        subtitle = "Simulated marketing platform adoption",
         x = "Event time (periods relative to adoption)",
         y = "Effect on log-outcome (ATT)",
         caption = "Dashed red line = known true effect; Shaded area = 95% CI"
@@ -373,7 +389,7 @@ If the estimation works well (and your sample is big enough), the estimated even
 
 Alternatively, we could also use the `plot` function to produce a quick plot. Figure \@ref(fig:nldid-event-ribbon) shows the same event-study via the package's built-in ribbon plot.
 
-```{r nldid-event-ribbon, fig.cap="Default ribbon plot of the ETWFE event-study from marginaleffects::plot, showing the dynamic ATT estimates with their 95% confidence band."}
+```{r nldid-event-ribbon, fig.cap="Default ribbon plot of the ETWFE event-study from the plot method of the etwfe package, showing the dynamic ATT estimates with their 95% confidence band.", fig.alt="Line chart of the average effect on the treated against event time from minus 5 to 6, inside a grey confidence band that narrows to zero at the reference period, minus 1. The estimate is near zero before adoption, drops to about minus 0.08 at event time 0, and stays between about minus 0.06 and minus 0.08 afterward. The band excludes zero from event time 0 through 5 and includes it at 6."}
 plot(
     mod_es,
     type = "ribbon",
@@ -387,7 +403,7 @@ plot(
 
 7.  Double-check in a regression table (optional)
 
-If you like to see a clean numeric summary of the *dynamic* estimates by period, you can pipe your event-study object into `modelsummary`. The chunk below renders the resulting wide-format table.
+If you like to see a clean numeric summary of the *dynamic* estimates by period, you can pipe your event-study object into `modelsummary`. The chunk below lays the estimates out in wide format, with one column per event time. It is not run here because the numbers are those of Table \@ref(tab:nldid-event-study).
 
 ```{r nldid-event-modelsummary, eval = FALSE}
 # 7) Optional table for dynamic estimates
