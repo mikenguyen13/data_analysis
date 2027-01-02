@@ -1,0 +1,48 @@
+% Page layout for the PDF. Loaded after preamble.tex. Same file as in the Springer volume.
+
+% Fit wide tables to the page. A table wider than the text is shrunk to the text
+% width. One so wide that shrinking would make it unreadable is turned sideways.
+\usepackage{adjustbox}
+\usepackage{etoolbox}
+\newsavebox\widetablebox
+\newcommand\placewidetable{%
+  \ifdim\wd\widetablebox>1.7\linewidth
+    \adjustbox{max width=0.82\textheight, max totalheight=\linewidth, angle=90}{\usebox\widetablebox}%
+  \else
+    \adjustbox{max width=\linewidth}{\usebox\widetablebox}%
+  \fi}
+% threeparttable boxes its own tabular, and boxing it again is an error.
+\newbool{inthreeparttable}
+\AtBeginEnvironment{threeparttable}{\booltrue{inthreeparttable}}
+\BeforeBeginEnvironment{tabular}{\ifbool{inthreeparttable}{}{\begin{lrbox}{\widetablebox}}}
+\AfterEndEnvironment{tabular}{\ifbool{inthreeparttable}{}{\end{lrbox}\placewidetable}}
+
+% Long section titles ran past the margin in the running head. Cut them there.
+\usepackage{truncate}
+\usepackage{fancyhdr}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[LE,RO]{\thepage}
+\fancyhead[RE]{\truncate{0.85\headwidth}{\nouppercase{\itshape\leftmark}}}
+\fancyhead[LO]{\truncate{0.85\headwidth}{\nouppercase{\itshape\rightmark}}}
+
+% Narrow columns hold long package names. Smaller type and looser spacing keep
+% them out of the next column.
+\AtBeginEnvironment{longtable}{\footnotesize\sloppy}
+
+% Room for four-digit page numbers in the contents.
+\makeatletter
+\renewcommand\@pnumwidth{2.2em}
+\renewcommand\@tocrmarg{3.2em}
+\makeatother
+
+% A code box right after a heading covered the heading, and after a run-in
+% heading it was printed before it. Finish the heading first, then leave a gap.
+\makeatletter
+\renewenvironment{Shaded}{%
+  \if@noskipsec\leavevmode\par\nobreak\vskip 1.2ex\relax
+  \else\par\if@nobreak\nobreak\vskip 1.2ex\relax\fi\fi
+  \begin{snugshade}}{\end{snugshade}}
+\makeatother
