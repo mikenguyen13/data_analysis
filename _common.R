@@ -105,6 +105,20 @@ cap_tbl <- function(h, caption, label) {
         # one of these tables past the text block. wrap() lets a cell break
         # across lines instead.
         huxtable::wrap(h) <- TRUE
+
+        # huxtable does not recognise EPUB and falls back to a plain text table,
+        # which pandoc then reflows into an unreadable paragraph. Hand over HTML
+        # instead, with the label where bookdown looks for it in an EPUB, at the
+        # start of a bare <caption>. bookdown writes the id, so drop huxtable's.
+        if (isTRUE(grepl("^epub", knitr::pandoc_to()))) {
+            x <- huxtable::to_html(h)
+            x <- sub("<caption[^>]*>(\\s*[(]\\\\?#tab:[^)]*[)])?\\s*",
+                     paste0("<caption>(\\\\#tab:", label, ") "), x)
+            x <- sub(paste0(" id=\"tab:", label, "\""), "", x, fixed = TRUE)
+            # A cell that opens with "* " would be read as a bullet by pandoc.
+            x <- gsub(">* p &lt;", ">&#42; p &lt;", x, fixed = TRUE)
+            return(knitr::asis_output(x))
+        }
     }
     h
 }
